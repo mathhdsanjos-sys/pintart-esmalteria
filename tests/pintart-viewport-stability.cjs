@@ -424,7 +424,7 @@ async function main(){
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
   await profileInteractions(page);
-  await page.evaluate(()=>{StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="portalShare";tab="tabs";render()});
+  await page.evaluate(()=>{close();StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="portalShare";tab="tabs";render()});
   await page.locator('[data-act="portalTabMove:appointments:up"]').click();
   await page.waitForFunction(()=>state.settings.portalTabOrder[3]==="appointments");
   assert.equal(await page.locator("[data-portal-tab-order]").nth(3).getAttribute("data-portal-tab-order"),"appointments");
