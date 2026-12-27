@@ -151,13 +151,13 @@ function adminFixtures(){
 const photo="https://pintart.invalid/studio/logo-pintart.webp";
 const service={id:"s",name:"Manutenção básica de alongamento até 28 dias",category:"Alongamento",subcategory:"Manutenções",price:150,duration:60,maximum_days:28,description:"Exemplo de manutenção para o teste visual. Fotos completas, sem recorte.",photos:[{id:"p",image:photo,title:"Exemplo de manutenção básica"}],addons:[{id:"r",name:"Reposição de unha quebrada",price:15,duration:15,max_qty:10},{id:"c",name:"Reposição de cantinho descolado ou roído",price:10,duration:10,max_qty:10}]};
 const catalog={name:"Cliente fictícia com nome comprido",today:"2026-12-25",open:true,wait_open:true,services:[service,{id:"b",name:"Aplicação de blindagem",category:"Blindagem",price:120,duration:45},{id:"d",name:"Manutenção decorada de alongamento",category:"Alongamento",price:180,duration:90,photos:[{id:"p2",image:photo,title:"Exemplo de foto longa"}]}],content:{studio:"Pintart Esmalteria",professional:"Profissional de teste",phone:"+5547999999999",address:"Rua Teste, 123",pix:"12345678000199",pix_bank:"Banco Itaú Unibanco S.A.",special_hours:[{date:"2027-01-02",enabled:true,periods:[{start:"09:00",end:"15:00"}]}],email:"teste@example.invalid",about:"Sobre o estúdio. Conteúdo fictício de validação.",rules:"Agendamentos por categoria e serviço. Regras de teste.",weekly_hours:{1:{enabled:true,periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"21:00"}]}},media:[{id:"product",type:"products",title:"Produto fictício para cuidado das unhas",image:photo,category:"Cuidado",description:"Descrição de teste",url:"https://example.invalid/"},{id:"course",type:"courses",title:"Curso fictício",image:photo,description:"Curso de teste"}]}};
-const response={appointments:[{id:"a",service:"Manutenção de alongamento",date:"2027-01-08",time:"08:00",status:"Confirmado",price:150,duration:60}],requests:[],cashback:10,waitlist:[{id:"w",service:"Manutenção decorada",date:"2027-01-08",period:"morning",desired_dates:["2027-01-08","2027-01-09"],status:"Aguardando",note:"Também posso no próximo dia"}]};
+const response={appointments:[{id:"july",service:"Manutenção de julho",date:"2027-07-08",time:"13:00",status:"Confirmado",price:150,duration:60,repair_addons:[]},{id:"past",service:"Atendimento concluído",date:"2026-12-10",time:"09:00",status:"Concluído",price:100,duration:45,repair_addons:[]},{id:"a",service:"Manutenção de alongamento",date:"2027-01-08",time:"08:00",status:"Confirmado",price:150,duration:60,can_change:true,can_repair:true,repair_addons:[]},{id:"march",service:"Manutenção de março",date:"2027-03-11",time:"10:00",status:"Pendente",price:150,duration:60,repair_addons:[]}],requests:[],cashback:10,waitlist:[{id:"w",service:"Manutenção decorada",date:"2027-01-08",period:"morning",desired_dates:["2027-01-08","2027-01-09"],status:"Aguardando",note:"Também posso no próximo dia"}]};
 async function customerSetup(page){
  await page.goto("https://pintart.invalid/studio/customer-fixture");
  await page.addScriptTag({content:read("phone.js")});await page.addScriptTag({content:read("pix.js")});
- await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.fakeMine=${JSON.stringify(response)};window.PintartPortal={hasSession:()=>true,academy:async()=>[{id:"course",title:"Curso fictício de unhas",description:"Detalhes do curso para validar layout.",hours:20,student_code:"PTA-TESTE",progress:{percent:35,done:2,total:6}}],relationship:async()=>({unread:1,rows:[{id:"n",title:"Horário disponível",message:"Notificação fictícia da lista de espera.",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z"}]}),workspace:async a=>a==="financial_history"?{paid:150,pending:80,refunded:0,history_count:1,pending_rows:[{label:"Atendimento fictício pendente",day:"2027-01-08",amount:80,status:"scheduled"}],history:[{label:"Manutenção fictícia",day:"2026-12-25",amount:150,status:"paid",method:"Pix"}]}:a==="inspirations"?{studio:[{id:"i",kind:"studio",image:"${photo}",title:"Inspiração de decoração",service_id:"s"}],favorites:[],uploads:[],shared:[]}:a==="profile"?{name:"Cliente fictícia",birth:"2000-01-01",email:"teste@example.invalid",phone:"+5500000000000"}:window.fakeMine,rpc:async (a,args)=>{if(a==="catalog")return window.fixture;if(a==="accept_requirements"){window.acceptedItems=args.accepted;window.fixture.content.requirements=[];return {ok:true}}if(a==="requirements")return window.fixture.content.requirements||[];if(a==="mine")return window.fakeMine;if(a==="slots")return {price:150+15*(args.addons?.[0]?.qty||0),duration:60+15*(args.addons?.[0]?.qty||0),slots:window.noSlots?[]:["08:00","09:30","10:00","13:30","15:00","17:30"]};throw Error("Ação externa não permitida em teste: "+a)}};`});
+ await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.fakeMine=${JSON.stringify(response)};window.PintartPortal={hasSession:()=>true,academy:async()=>[{id:"course",title:"Curso fictício de unhas",description:"Detalhes do curso para validar layout.",hours:20,student_code:"PTA-TESTE",progress:{percent:35,done:2,total:6}}],relationship:async()=>({unread:1,rows:[{id:"n",title:"Horário disponível",message:"Notificação fictícia da lista de espera.",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z"}]}),workspace:async a=>a==="financial_history"?{paid:150,pending:80,refunded:0,history_count:1,pending_rows:[{label:"Atendimento fictício pendente",day:"2027-01-08",amount:80,status:"scheduled"}],history:[{label:"Manutenção fictícia",day:"2026-12-25",amount:150,status:"paid",method:"Pix"}]}:a==="inspirations"?{studio:[{id:"i",kind:"studio",image:"${photo}",title:"Inspiração de decoração",service_id:"s"}],favorites:[],uploads:[],shared:[]}:a==="profile"?{name:"Cliente fictícia",birth:"2000-01-01",email:"teste@example.invalid",phone:"+5500000000000"}:window.fakeMine,rpc:async (a,args)=>{if(a==="catalog")return window.fixture;if(a==="accept_requirements"){window.acceptedItems=args.accepted;window.fixture.content.requirements=[];return {ok:true}}if(a==="requirements")return window.fixture.content.requirements||[];if(a==="mine")return window.fakeMine;if(a==="repair_options"){const r=window.fakeMine.appointments.find(x=>x.id===args.appointment_id);return {date:r.date,time:r.time,price:r.price,duration:r.duration,current:r.repair_addons,options:[{id:"r",name:"Reposição de unha quebrada",price:15,duration:5,max_qty:10}]}}if(a==="repair_quote"){window.repairQuoted=args;const r=window.fakeMine.appointments.find(x=>x.id===args.appointment_id),qty=args.addons[0]?.qty||0;return {available:!window.repairConflict,reason:window.repairConflict?"A duração ajustada não cabe neste horário.":null,price:150+qty*15,duration:60+qty*5,current_price:r.price,current_duration:r.duration,quote_token:"synthetic-quote"}}if(a==="repair_apply"){if(window.repairConflict||args.quote_token!=="synthetic-quote")throw Error("Reparo indisponível");const r=window.fakeMine.appointments.find(x=>x.id===args.appointment_id),qty=args.addons[0]?.qty||0;window.appliedRepair=args;r.price=150+qty*15;r.duration=60+qty*5;r.repair_addons=qty?[{id:"r",name:"Reposição de unha quebrada",qty}]:[];return {applied:true}}if(a==="slots")return {price:150+15*(args.addons?.[0]?.qty||0),duration:60+15*(args.addons?.[0]?.qty||0),slots:window.noSlots?[]:["08:00","09:30","10:00","13:30","15:00","17:30"]};throw Error("Ação externa não permitida em teste: "+a)}};`});
  const src=read("cliente.js"),start=src.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);');assert.ok(start>0);
- await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.loginFixture=loginPage;})();'});
+ await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.loginFixture=loginPage;window.testPortalOrder=applyPortalTabOrder;})();'});
  await page.evaluate(()=>window.openFixture());
 }
 async function measure(page,kind){
@@ -369,6 +369,49 @@ async function webkitDialogGeometry(fixture){
   console.log("WebKit em perfil iPhone: campos e datas contidos; rolagem vertical preservada.",JSON.stringify(result));
  }finally{await browser.close()}
 }
+async function appointmentsInteractions(page){
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('[data-customer-tab="appointments"]').click();
+ const history=page.locator("#customer-history");
+ await history.locator('[data-appointment-month="2027-01"]').waitFor({state:"visible"});
+ assert.ok(await page.locator(".customer-grid").isHidden(),"A agenda de reservas não deve aparecer em Meus agendamentos");
+ assert.deepEqual(await history.locator("[data-appointment-month]").evaluateAll(nodes=>nodes.map(x=>x.dataset.appointmentMonth)),["2027-01","2027-03","2027-07"]);
+ await history.locator("#appointment-month").selectOption("2027-07");
+ assert.equal(await history.locator(".appointment-month-group").count(),1);
+ assert.match(await history.locator(".appointment-month-group").innerText(),/Manutenção de julho/);
+ await history.locator("#appointment-scope").selectOption("history");
+ assert.match(await history.locator(".appointment-month-group").innerText(),/Atendimento concluído/);
+ await history.locator("#appointment-scope").selectOption("upcoming");
+ await history.locator("#appointment-month").selectOption("2027-01");
+ await history.locator('[data-repair="a"]').click();
+ await history.locator('[name="needs_repair"][value="yes"]').check();
+ await history.locator('[data-repair-option="r"]').selectOption("2");
+ await page.evaluate(()=>window.repairConflict=true);
+ await history.locator(".appointment-repair-form button[type=submit]").click();
+ await history.locator("[data-repair-preview]").getByText("A duração ajustada não cabe neste horário.").waitFor({state:"visible"});
+ assert.equal(await history.locator("[data-confirm-repairs]").count(),0);
+ assert.equal(await page.evaluate(()=>window.fakeMine.appointments.find(x=>x.id==="a").price),150);
+ await page.evaluate(()=>window.repairConflict=false);
+ await history.locator(".appointment-repair-form button[type=submit]").click();
+ await history.locator("[data-confirm-repairs]").click();
+ await history.getByText("Reparos: 2x Reposição de unha quebrada").waitFor({state:"visible"});
+ assert.equal(await history.locator("#appointment-month").inputValue(),"2027-01");
+ assert.deepEqual(await page.evaluate(()=>window.appliedRepair.addons),[{id:"r",qty:2}]);
+ assert.equal(await page.evaluate(()=>window.fakeMine.appointments.find(x=>x.id==="a").duration),70);
+ await history.locator('[data-repair="a"]').click();
+ await history.locator('[name="needs_repair"][value="no"]').check();
+ await history.locator(".appointment-repair-form button[type=submit]").click();
+ await history.locator("[data-confirm-repairs]").click();
+ await history.getByText("Nenhum reparo informado").waitFor({state:"visible"});
+ assert.deepEqual(await page.evaluate(()=>window.appliedRepair.addons),[]);
+ await history.locator("#appointment-month").selectOption("");
+ await page.evaluate(()=>window.testPortalOrder({tab_order:["appointments","booking","overview"]}));
+ assert.deepEqual(await page.locator(".customer-tabs [data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(x=>x.dataset.customerTab)),["appointments","booking","overview"]);
+ assert.equal(await page.locator('[data-customer-tab="appointments"]').getAttribute("aria-current"),"page");
+ assert.ok(await history.isVisible());
+ console.log("Meus agendamentos: todos os meses em ordem, filtro, histórico, reparos, bloqueio de conflito e reordenação sem perder a aba.");
+ await page.evaluate(()=>window.testPortalOrder(window.fixture.content));
+}
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
@@ -381,6 +424,12 @@ async function main(){
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
   await profileInteractions(page);
+  await page.evaluate(()=>{StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="portalShare";tab="tabs";render()});
+  await page.locator('[data-act="portalTabMove:appointments:up"]').click();
+  await page.waitForFunction(()=>state.settings.portalTabOrder[3]==="appointments");
+  assert.equal(await page.locator("[data-portal-tab-order]").nth(3).getAttribute("data-portal-tab-order"),"appointments");
+  console.log("Ordem das abas: persistência administrativa e renderização imediata.");
+
   await page.evaluate(()=>{StudioCloud.save=async()=>{};window.confirm=()=>true;state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="finance";tab="installments";render();installmentForm()});
   await page.locator('#f_desc').fill('Compra fictícia');
   await page.locator('#f_cat').selectOption('__new__');
@@ -534,9 +583,10 @@ async function main(){
   }
   if(!onlyServices){await customerSetup(page);
   await studioRulesInteractions(page);
+  await appointmentsInteractions(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
-   for(const key of ["overview","notifications","services","booking","finance","inspirations","academy","products","profile","rules","about"]){
+   for(const key of ["overview","notifications","services","booking","appointments","finance","inspirations","academy","products","profile","rules","about"]){
     if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
     await page.locator('[data-customer-tab="'+key+'"]').click();
     if(key==="booking"){
@@ -552,6 +602,7 @@ async function main(){
       assert.equal(await page.evaluate(()=>window.scrollY),0);
     }
     await page.evaluate(()=>window.scrollTo(0,0));
+    if(key==="appointments"){await page.locator("#customer-history .appointment-month-group").first().waitFor({state:"visible"});}
     if(key==="finance"){await page.locator("#customer-finance .finance-customer-row").first().waitFor({state:"visible"});}
     if(key==="inspirations"){await page.locator('[data-album-tab="alongamento"]').click();await page.locator('[data-album-tab="alongamento"][aria-pressed="true"]').waitFor({state:"visible"});await page.locator(".inspiration-grid [data-book-inspiration]").first().waitFor({state:"visible"});}
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
