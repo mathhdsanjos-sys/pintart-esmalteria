@@ -13,3 +13,20 @@ assert.throws(()=>run("AlbumTabs.change(custom,'create','duplicate',{name:'cole�
 assert.deepEqual(arr(run("AlbumTabs.membership({albumTabIds:['custom']},[{cat:'Blindagem'}],AlbumTabs.change(custom,'remove','custom')).map(t=>t.id)")),[]);
 assert.equal(run("AlbumTabs.tabs([]).length"),0);assert.match(admin,/draft.settings.inspirationAlbumTabs=AlbumTabs.change/);assert.match(admin,/item.albumTabIds=albumTabs\(draft\)/);assert.match(client,/data-album-tab/);assert.match(client,/inspirationServices\(x\).some\(s=>AlbumTabs.matches\(selected,s\)\)/);
 console.log('OK — cinco abas independentes, classificação múltipla, preservação dos serviços, categorias renomeadas/removidas e filtro de combinação.');
+
+// Test the actual customer selection path using a DOM-shaped fixture.
+const repairCtx={};vm.createContext(repairCtx);
+vm.runInContext(client.slice(client.indexOf(' function customerAddonSelection('),client.indexOf(' function renderBookingAddons(')),repairCtx);
+const repairSelect={dataset:{customerAddon:'repair'},value:'2',disabled:true};
+const decorField={dataset:{customerAddon:'decor'},value:'1',disabled:false};
+let wantsRepair=false;
+repairCtx.form={querySelector(selector){if(selector==='#inspiration-repair-quantities')return this.rows;if(selector.includes('inspiration_repair_needed'))return {value:wantsRepair?'yes':'no'};return null;},querySelectorAll(){return [repairSelect,decorField]},rows:{hidden:true,querySelectorAll(){return [repairSelect]}}};
+const rr=()=>JSON.parse(JSON.stringify(vm.runInContext('syncRepairFallback(form);customerAddonSelection(form)',repairCtx)));
+assert.deepEqual(rr(),[{id:'decor',qty:1}]);assert.equal(repairCtx.form.rows.hidden,true);
+wantsRepair=true;assert.deepEqual(rr(),[{id:'repair',qty:2},{id:'decor',qty:1}]);assert.equal(repairCtx.form.rows.hidden,false);
+wantsRepair=false;assert.deepEqual(rr(),[{id:'decor',qty:1}]);assert.equal(repairSelect.value,'2');
+console.log('OK — reparos opcionais em inspiração, adicionais fixos preservados e quantidades excluídas do cálculo quando não solicitadas.');
+
+assert.match(admin,/btn\(albumPreview\?'Voltar à gestão':'Prévia da cliente','albumPreview','smallbtn'\)\+btn\('Gerenciar categorias','albumCategories'/);
+assert.doesNotMatch(admin,/servicePhotoCatalogTabs/);assert.doesNotMatch(client,/service_catalog_categories/);
+assert.match(client,/repairYes.checked=true/);

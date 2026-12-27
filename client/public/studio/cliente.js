@@ -814,6 +814,9 @@ const AlbumTabs=(()=>{
  function syncRepairFallback(form){
    const note=form.querySelector("#repair-unconfigured-note");
    if(note)note.hidden=!bookingRepairUnconfigured(form);
+   const rows=form.querySelector("#inspiration-repair-quantities");
+   if(rows){const yes=form.querySelector('[name="inspiration_repair_needed"]:checked')?.value==="yes";rows.hidden=!yes;rows.querySelectorAll("[data-customer-addon]").forEach(el=>el.disabled=!yes);}
+ 
  }
  function renderBookingAddons(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addons");if(!f||!target)return;
@@ -823,7 +826,7 @@ const AlbumTabs=(()=>{
    const allOptions=Array.isArray(service.addons)?service.addons:[];
    const options=locked?allOptions.filter(x=>isRepairAddon(x)||(selectedEditorial.addons||[]).some(a=>a.id===x.id)):allOptions;
    const repairOptions=options.filter(isRepairAddon),decorationOptions=options.filter(x=>!isRepairAddon(x));
-   const repairPrompt=isMaintenanceService(service)||repairOptions.length>0;
+   const repairPrompt=locked||isMaintenanceService(service)||repairOptions.length>0;
    const preset=new Map((selectedEditorial?.serviceId===service.id?selectedEditorial.addons||[]:[]).map(a=>[a.id,a.qty]));
    const quantityOptions=x=>{const min=preset.get(x.id)||0,max=locked&&!isRepairAddon(x)?min:Math.min(20,Math.max(1,Number(x.max_qty)||1));return Array.from({length:Math.max(0,max-min+1)},(_,i)=>{const qty=min+i;return '<option value="'+qty+'">'+qty+(qty===min&&min?' — Incluído':'')+'</option>'}).join("")};
    const contact=String(catalog.content?.phone||"").replace(/\D/g,"");
@@ -831,11 +834,13 @@ const AlbumTabs=(()=>{
    const fallback='<fieldset class="repair-choice"><legend>Precisa de reposição?</legend><label><input type="radio" name="repair_needed" value="no" checked>Não, nenhuma</label><label><input type="radio" name="repair_needed" value="yes">Sim, preciso</label></fieldset><div id="repair-unconfigured-note" class="callout repair-contact-note" hidden><p>Nenhuma reposição ou reparo está vinculado a este serviço. Se precisar de um reparo, fale com o estúdio antes de reservar.</p>'+contactLink+'</div>';
    const rowMarkup=x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade · '+e(x.duration)+' min</small>'+(preset.has(x.id)?'<small class="inspiration-included">Incluído nesta inspiração</small>':'')+'</label>'+(locked&&!isRepairAddon(x)?'<input type="hidden" data-customer-addon="'+e(x.id)+'" value="'+e(preset.get(x.id)||0)+'"><span>Incluído</span>':'<select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select>')+'</div>';
    const decorationMarkup=decorationOptions.length?'<div class="booking-decoration"><h3>'+e(locked?'Decoração da inspiração':'Adicionais de decoração')+'</h3><p class="small muted">'+e(locked?'A decoração escolhida pela profissional já está incluída.':'Escolha apenas os adicionais desejados.')+'</p>'+decorationOptions.map(rowMarkup).join("")+'</div>':'';
-   const repairMarkup=repairOptions.length?'<div class="booking-repairs"><h3>Reposição e reparos (opcional)</h3><p class="small muted">Selecione a quantidade das unhas quebradas ou dos cantinhos que precisam de reparo. Se não precisar, deixe em zero.</p>'+repairOptions.map(rowMarkup).join("")+'</div>':repairPrompt?fallback:'';
+   const hasPresetRepair=repairOptions.some(x=>Number(preset.get(x.id))>0);
+   const repairRows='<p class="small muted">Selecione quantas unhas precisam de reposição ou quantos cantinhos precisam de reparo.</p>'+repairOptions.map(rowMarkup).join("");
+   const repairMarkup=repairOptions.length?'<div class="booking-repairs"><h3>Reposição e reparos (opcional)</h3>'+(locked?'<fieldset class="repair-choice"><legend>Precisa repor alguma unha ou reparar algum canto?</legend><label><input type="radio" name="inspiration_repair_needed" value="no" '+(!hasPresetRepair?'checked':'')+'>Não</label><label><input type="radio" name="inspiration_repair_needed" value="yes" '+(hasPresetRepair?'checked':'')+'>Sim</label></fieldset><div id="inspiration-repair-quantities" '+(!hasPresetRepair?'hidden':'')+'>'+repairRows+'</div>':'<p class="small muted">Selecione a quantidade das unhas quebradas ou dos cantinhos que precisam de reparo. Se não precisar, deixe em zero.</p>'+repairOptions.map(rowMarkup).join(""))+'</div>':repairPrompt?fallback:'';
    target.innerHTML=(options.length||repairPrompt?'<div class="booking-addons-card">'+decorationMarkup+repairMarkup+(options.length?'<div class="booking-addon-total" id="booking-addon-total" aria-live="polite"></div>':'')+'</div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
    const contactButton=target.querySelector("#repair-contact");
    if(contactButton)contactButton.onclick=()=>root.querySelector('[data-customer-tab="about"]')?.click();
-   updateBookingAddonTotal();
+   syncRepairFallback(f);updateBookingAddonTotal();
  }
  function updateBookingAddonTotal(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addon-total");if(!f||!target)return;
@@ -927,7 +932,8 @@ const AlbumTabs=(()=>{
          if(keepPhoto){selectedEditorial={...oldRef,serviceId:next.id,addons:pkg.selection,locked:true};selectedInspiration=oldRef.ref;}else clearBookingReference();
          renderServiceExamples();renderBookingAddons();
          for(const row of transferable){const field=Array.from(f.querySelectorAll("[data-customer-addon]")).find(el=>el.dataset.customerAddon===row.id&&el.tagName==="SELECT");if(field&&Array.from(field.options).some(o=>o.value===String(row.qty)))field.value=String(row.qty);}
-         updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
+         const repairYes=f.querySelector('[name="inspiration_repair_needed"][value="yes"]');if(repairYes&&transferable.some(r=>isRepairAddon((next.addons||[]).find(x=>x.id===r.id)||{})))repairYes.checked=true;
+         syncRepairFallback(f);updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
        };
      };
      const renderSlots=(q,args,previousTime="",previousAck="")=>{
