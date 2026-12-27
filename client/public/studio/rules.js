@@ -91,19 +91,19 @@
   function preservedArchivedAddonLinks(state,primary){
     return (primary.allowedAddons||[]).filter(id=>state.services.some(x=>x.id===id&&x.archivedAt&&!x.deletedAt&&x.addonOnly));
   }
-  // The secondary catalogue defines the defaults. Existing per-procedure
-  // overrides are kept unless the professional elects to propagate changes.
+  // The secondary catalogue defines the defaults. Global edits always propagate
+  // each changed field to current links; procedure-specific edits are separate.
   const catalogRateFields=["name","price","duration","addonMax"];
-  function applySecondaryLinkChanges(draft,previous,current,selectedPrimaryIds,propagate=true){
+  function applySecondaryLinkChanges(draft,previous,current,selectedPrimaryIds){
     const selected=new Set(selectedPrimaryIds);
     const changed=catalogRateFields.filter(k=>String(previous?.[k]??"")!==String(current[k]??""));
     for(const primary of draft.services){
-      if(primary.id===current.id||primary.addonOnly||primary.archivedAt||primary.deletedAt)continue;
-      const links=primary.allowedAddons||[],was=links.includes(current.id),wanted=selected.has(primary.id);
+      if(primary.id===current.id||primary.addonOnly||primary.deletedAt)continue;
+      const links=primary.allowedAddons||[],was=links.includes(current.id),wanted=primary.archivedAt?was:selected.has(primary.id);
       if(wanted!==was)primary.allowedAddons=wanted?[...links,current.id]:links.filter(id=>id!==current.id);
       if(!wanted||!was){if(wanted!==was&&primary.addonRates)delete primary.addonRates[current.id];continue;}
       const rate=primary.addonRates?.[current.id];
-      if(propagate&&rate)for(const key of changed)rate[key]=current[key];
+      if(rate)for(const key of changed)rate[key]=current[key];
     }
     return draft;
   }
@@ -171,7 +171,7 @@
       if(!a||seen.has(a.id))throw Error("Adicional não compatível com o procedimento.");
       seen.add(a.id);
       const qty=number(row.qty,"Quantidade do adicional",1,number(a.addonMax||1,"Limite de quantidade",1,20,true),true);
-      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(a.linkedPrice?a.price:effectivePrice(state,a,date)),unitDuration:serviceDuration(a.duration,true),recipe:a.recipe||"",kit:a.kit||""};
+      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:serviceDuration(a.duration,true),recipe:a.recipe||"",kit:a.kit||""};
     }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   }
   function addonTotals(lines){
@@ -185,6 +185,20 @@
     const duration=serviceDuration(primary.duration)+extra.duration;
     if(duration>1440)throw Error("Duração excede um dia.");
     return {price:roundMoney(effectivePrice(state,primary,date)+extra.price),duration,addons};
+  }
+  function applyManualPriceChange(draft,previous,current,date,makeId){
+    if(!previous?.id||Number(previous.price)===Number(current.price))return draft;
+    const applicable=(draft.revisions||[]).filter(r=>r.service===current.id&&isDate(r.date)&&r.date<=date).sort((a,b)=>b.date.localeCompare(a.date));
+    if(!applicable.length)return draft;
+    if(applicable[0].date===date)applicable[0].price=current.price;
+    else draft.revisions.push({id:makeId(),service:current.id,date,price:current.price});
+    return draft;
+  }
+  function inspirationPriceChanges(state,serviceId,date,selection=[]){
+    const ids=new Set([serviceId,...selection.map(a=>a.id)]);
+    const dates=[...new Set((state.revisions||[]).filter(r=>ids.has(r.service)&&isDate(r.date)&&r.date>date).map(r=>r.date))].sort();
+    let previous=inspirationQuote(state,serviceId,date,selection).price;
+    return dates.flatMap(d=>{const q=inspirationQuote(state,serviceId,d,selection);if(q.price===previous)return [];previous=q.price;return [{date:d,price:q.price,duration:q.duration}];});
   }
   function bookingQuote(state,clientId,serviceId,date,extras,selection=[]){
     if(!isDate(date))throw Error("Data inválida.");
@@ -946,5 +960,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {applyManualPriceChange,inspirationPriceChanges,applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
