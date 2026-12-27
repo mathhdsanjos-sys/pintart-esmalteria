@@ -642,7 +642,7 @@ function finance(){
  return head('Financeiro','Acompanhe caixa, despesas, receitas e rentabilidade.',btn('Resumo de atendimentos','attendancePeriod','','download')+btn('Exportar CSV','export:ledger','','download')+btn('Compra parcelada','installmentNew','','wallet')+btn('Novo lançamento','newLedgerMenu','primary','plus'))+tabs+controls+
  '<div class="grid kpis">'+kpi('Faturamento recebido',reportMoney(c.received),'Entradas pagas','cash','green')+kpi('Despesas pagas',reportMoney(c.paid),'Saídas pagas','wallet','rose')+kpi('Resultado do período',signed(c.balance),c.balance>0?'Fechamento positivo':c.balance<0?'Fechamento negativo':'Fechamento equilibrado','chart',c.balance>0?'green':c.balance<0?'rose':'')+kpi('A receber / a pagar',reportMoney(c.receivable)+' / '+reportMoney(c.payable),'Valores pendentes; fora do resultado','clock','nude')+kpi('Saldo acumulado',money(sum(paidThrough,'Entrada')-sum(paidThrough,'Saída')),'Até '+shortDate(cutoff)+' · todas as origens','wallet')+kpi('Serviços concluídos',reportMoney(p.net),p.count+' atendimento(s) · receita líquida, separada do caixa','cash')+'</div>'+summary+
  (ledgerMethod&&ledgerMethod!=='Misto'?'<p class="small muted">O filtro inclui lançamentos mistos que contêm a forma selecionada; o lançamento aparece com seu valor integral.</p>':'')+
- table(['Data','Categoria / detalhe','Forma','Valor','Status',''],all.filter(match).sort((a,b)=>b.date.localeCompare(a.date)).map(x=>[fmt(x.date),'<strong>'+e(x.cat||x.desc||'Sem categoria')+'</strong>'+(x.desc&&x.cat&&x.desc!==x.cat?'<small>'+e(x.desc)+'</small>':'')+(x.receiptRef?'<small>Comprovante: '+e(x.receiptRef)+'</small>':'')+(x.financeAdjustment?'<small>Recebimento vinculado: '+e(x.relatedEntryId)+'</small>':'')+(x.expenseClientId?'<small>'+e(client(x.expenseClientId).name)+'</small>':''),paymentLabel(x),'<strong class="'+(x.type==='Entrada'?'positive':'negative')+'">'+(x.type==='Entrada'?'+':'−')+money(x.amount)+'</strong>',status(x.status),financeLedgerActions(x)]),ledgerFilterSelect('ledgerOrigin','Origem',[['','Todas as origens'],['courses','Cursos'],['services','Atendimentos'],['fixed','Despesas fixas'],['purchases','Compras'],['other','Outros']],ledgerOrigin)+ledgerFilterSelect('ledgerType','Tipo',[['','Entradas e saídas'],['Entrada','Entradas'],['Saída','Saídas']],ledgerType)+ledgerFilterSelect('ledgerMethod','Forma presente no lançamento',[['','Todas as formas'],...['Pix','Cartão','Dinheiro','Transferência','Misto','Cashback'].map(x=>[x,x])],ledgerMethod));
+ table(['Data','Categoria / detalhe','Forma','Valor','Status',''],all.filter(match).sort((a,b)=>b.date.localeCompare(a.date)).map(x=>[fmt(x.date),'<strong>'+e(x.cat||x.desc||'Sem categoria')+'</strong>'+(x.desc&&x.cat&&x.desc!==x.cat?'<small>'+e(x.desc)+'</small>':'')+(x.supplierId?'<small>Fornecedor: '+e(supplierName(x.supplierId))+'</small>':'')+(x.receiptRef?'<small>Comprovante: '+e(x.receiptRef)+'</small>':'')+(x.financeAdjustment?'<small>Recebimento vinculado: '+e(x.relatedEntryId)+'</small>':'')+(x.expenseClientId?'<small>'+e(client(x.expenseClientId).name)+'</small>':''),paymentLabel(x),'<strong class="'+(x.type==='Entrada'?'positive':'negative')+'">'+(x.type==='Entrada'?'+':'−')+money(x.amount)+'</strong>',status(x.status),financeLedgerActions(x)]),ledgerFilterSelect('ledgerOrigin','Origem',[['','Todas as origens'],['courses','Cursos'],['services','Atendimentos'],['fixed','Despesas fixas'],['purchases','Compras'],['other','Outros']],ledgerOrigin)+ledgerFilterSelect('ledgerType','Tipo',[['','Entradas e saídas'],['Entrada','Entradas'],['Saída','Saídas']],ledgerType)+ledgerFilterSelect('ledgerMethod','Forma presente no lançamento',[['','Todas as formas'],...['Pix','Cartão','Dinheiro','Transferência','Misto','Cashback'].map(x=>[x,x])],ledgerMethod));
 }
 function ledgerPeriodForm(){
  form('Intervalo personalizado',field('from','Data inicial',ledgerFrom,'date','required')+field('to','Data final',ledgerTo,'date','required'),v=>{
@@ -3246,6 +3246,12 @@ function financeDescription(v,cat,name,max=150){
 function newLedgerMenu(){
  dialog('Novo lançamento','<div class="ledger-entry-options">'+btn('Registrar entrada','ledgerEntryNew','primary','cash')+btn('Registrar despesa','newExpense','','wallet')+btn('Gasto com clientes','giftExpense','','gift')+'</div>',null);
 }
+function ledgerEvidenceField(l){
+ return '<div class="field full"><label for="ledgerEvidence">Comprovante (opcional)</label><input id="ledgerEvidence" name="evidence" type="file" accept="application/pdf,image/jpeg,image/png"><small class="muted">Foto ou PDF de até 2 MB. Pode salvar sem arquivo ou anexar depois.</small>'+ (l.receiptRef?'<small>Referência anterior: '+e(l.receiptRef)+'</small>':'')+'</div>';
+}
+function ledgerSupplierField(l){
+ return select('supplierId','Fornecedor (opcional)',[['','Sem fornecedor'],...state.suppliers.filter(s=>StudioDirectory.active(s)||s.id===l.supplierId).map(s=>[s.id,s.name+(StudioDirectory.active(s)?'':' (inativo)')])],l.supplierId||'',true);
+}
 function ledgerForm(lid='',kind='',occurrence=null){
  const stored=state.ledger.find(x=>x.id===lid);
  const l=stored||{id:id(),date:occurrence?.due||today,type:kind==='gift'||kind==='expense'||occurrence?'Saída':'Entrada',desc:occurrence?.name||'',cat:occurrence?.template?.cat||(kind==='gift'?'Lembrancinhas':occurrence?'Outras despesas fixas':kind==='expense'?'Outros':'Serviços'),amount:occurrence?.amount||0,status:occurrence?'A pagar':'Pago',method:occurrence?.method||'Pix',payments:occurrence?.payments,costCenter:occurrence?'Despesas fixas':kind==='gift'?'Relacionamento com clientes':undefined};
@@ -3255,8 +3261,9 @@ function ledgerForm(lid='',kind='',occurrence=null){
  const initialStatus=fixed&&kind==='fixedPay'?'Pago':l.status,initialDate=fixed&&initialStatus==='Pago'&&l.status!=='Pago'?today:l.date;
  form(fixed?'Despesa fixa · '+(month||''):kind==='gift'?'Gasto com clientes':stored?'Editar '+(l.type==='Saída'?'despesa':'entrada'):l.type==='Saída'?'Registrar despesa':'Registrar entrada',
  (fixed?'<div class="field full callout info">Vencimento: '+fmt(due,{day:'2-digit',month:'2-digit',year:'numeric'})+' · Uma ocorrência por mês. Informe a data efetiva ao pagar.</div>':stored?'<details class="finance-detail-option field full"><summary>Corrigir entrada ou saída (opcional)</summary><div class="finance-detail-content">'+select('type','Natureza do lançamento',['Entrada','Saída'],l.type,true)+'</div></details>':'')+
- financeCategoryFields(l.cat,kind==='gift'?['Lembrancinhas','Presentes de aniversário']:null)+financeDetailField('desc',l.desc,l.cat,500)+field('receiptRef','Referência do comprovante (opcional)',l.receiptRef||'','text','maxlength="200"',true)+
- (fixed?'':select('clientLink','Cliente vinculada (opcional)',[['','Sem vínculo'],...state.clients.filter(c=>!isArchived(c)||c.id===(l.clientId||l.expenseClientId)).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.clientId||l.expenseClientId||'',true))+
+ financeCategoryFields(l.cat,kind==='gift'?['Lembrancinhas','Presentes de aniversário']:null)+financeDetailField('desc',l.desc,l.cat,500)+ledgerEvidenceField(l)+
+ ((!fixed&&kind!=='gift'&&l.type==='Saída')?ledgerSupplierField(l):'')+
+ (!fixed&&(kind==='gift'||l.clientId||l.expenseClientId||l.type==='Entrada')?'<details class="finance-detail-option field full"'+(kind==='gift'||l.clientId||l.expenseClientId?' open':'')+'><summary>'+(kind==='gift'?'Identificar cliente do gasto':'Identificar cliente do lançamento (opcional)')+'</summary><div class="finance-detail-content">'+select('clientLink',l.type==='Entrada'?'Cliente que realizou o pagamento':'Cliente beneficiada',[['','Sem vínculo'],...state.clients.filter(c=>!isArchived(c)||c.id===(l.clientId||l.expenseClientId)).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.clientId||l.expenseClientId||'',true)+'<small class="muted">Vincula este valor ao histórico financeiro da cliente. Não preencha para lançamentos gerais.</small></div></details>':'')+
  select('status','Situação do pagamento',fixed?[['A pagar','Pendente de pagamento'],['Pago','Pago']]:['Pago','Pendente','A pagar'],initialStatus)+field('amount','Valor total (R$)',l.amount,'number','min=".01" step=".01" required')+
  field('date',fixed?(initialStatus==='Pago'?'Data do pagamento':'Data de vencimento'):'Data do pagamento / vencimento',initialDate,'date',fixed&&initialStatus!=='Pago'?'required readonly':'required')+paymentFields(l,fixed?(initialStatus==='Pago'?'Forma de pagamento':'Forma prevista'):'Forma de pagamento')+(fixed?'<p class="field full small muted">Somente despesas marcadas como pagas entram nas saídas do caixa. A situação é individual para cada mês.</p>':''),async v=>{
   if(!StudioRules.isDate(v.date))throw Error('Data inválida.');
@@ -3265,14 +3272,29 @@ function ledgerForm(lid='',kind='',occurrence=null){
   if(paid&&v.date>today)throw Error('Data de pagamento não pode ser futura.');
   if(fixed&&l.status==='Pago'&&!paid&&!window.confirm('Voltar esta despesa para pendente? A saída deixará de compor o caixa realizado.'))return;
   const {cat,costCenter}=financeCategoryInput(v,l),desc=financeDescription(v,cat,'desc',500);
-  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,receiptRef:v.receiptRef.trim(),date:fixed&&!paid?due:v.date,status:v.status,...payment};
+  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,date:fixed&&!paid?due:v.date,status:v.status,...payment};
   if(!row.desc||!row.cat)throw Error('Informe descrição e categoria.');
   if(payment.method!=='Misto')delete row.payments;
+  const attachment=v.evidence?.size?v.evidence:null;
+  if(attachment)await StudioAccounting.describeFile(attachment);
+  const supplier=String(v.supplierId||'');
+  if(type==='Saída'&&supplier){
+   if(!state.suppliers.some(s=>s.id===supplier&&(StudioDirectory.active(s)||s.id===l.supplierId)))throw Error('Selecione um fornecedor cadastrado.');
+   row.supplierId=supplier;
+  }else if(type==='Entrada'||v.supplierId!==undefined)delete row.supplierId;
   delete row.clientId;delete row.expenseClientId;
-  if(v.clientLink&&state.clients.some(c=>c.id===v.clientLink)){if(type==='Entrada')row.clientId=v.clientLink;else row.expenseClientId=v.clientLink;}
+  const clientLink=v.clientLink===undefined?(l.clientId||l.expenseClientId):v.clientLink;
+  if(clientLink&&state.clients.some(c=>c.id===clientLink)){if(type==='Entrada')row.clientId=clientLink;else row.expenseClientId=clientLink;}
   if(fixed)Object.assign(row,{fixedExpenseId:l.fixedExpenseId||occurrence.id,fixedMonth:month,dueDate:due});
   const draft=structuredClone(state);draft.ledger=[...draft.ledger.filter(x=>x.id!==row.id),row];
+  const epoch=workspaceEpoch;
   await masterCommit(draft,'Lançamento salvo.');
+  if(attachment&&epoch===workspaceEpoch&&state&&StudioCloud.hasSession()){
+   financeLoading=true;
+   try{await StudioCloud.uploadFinanceEvidence(row.id,attachment,'Comprovante','');if(epoch===workspaceEpoch)notify('Lançamento e comprovante salvos.');}
+   catch(err){if(epoch===workspaceEpoch){financeDocUploadForm(row.id);notify('Lançamento salvo. O comprovante não foi enviado: '+err.message+'. Reenvie o arquivo sem criar outro lançamento.');}}
+   finally{financeLoading=false}
+  }
  });
  bindFinanceCategory();bindPaymentFields();
  if(fixed){

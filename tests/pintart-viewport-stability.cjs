@@ -99,7 +99,14 @@ function adminFixtures(){
  assert.match(nodes.get("modal").innerHTML,/Registrar entrada/);
  assert.match(nodes.get("modal").innerHTML,/Registrar despesa/);
  out.push({name:"modal-novo-lancamento",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
- run('ledgerForm("","expense")');
+ run('state.suppliers.push({id:"supplier-fixture",name:"Fornecedor fictício",active:true});ledgerForm("","expense")');
+ assert.match(nodes.get("modal").innerHTML,/Fornecedor fictício/);
+ assert.match(nodes.get("modal").innerHTML,/name="supplierId"/);
+ assert.match(nodes.get("modal").innerHTML,/Comprovante \(opcional\)/);
+ assert.match(nodes.get("modal").innerHTML,/name="evidence" type="file"/);
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="evidence"[^>]*required/);
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="receiptRef"|name="clientLink"/);
+ out.push({name:"modal-despesa-fornecedor",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="type"/);
  assert.match(nodes.get("modal").innerHTML,/Registrar despesa/);
  run('ledgerForm()');
