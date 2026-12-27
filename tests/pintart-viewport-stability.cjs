@@ -109,6 +109,15 @@ function adminFixtures(){
  out.push({name:"modal-despesa-fornecedor",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="type"/);
  assert.match(nodes.get("modal").innerHTML,/Registrar despesa/);
+ run('ledgerForm("","gift")');
+ const giftModal=nodes.get("modal").innerHTML;
+ assert.match(giftModal,/Cliente vinculada/);
+ assert.match(giftModal,/Cliente fictícia/);
+ assert.match(giftModal,/Presentes de aniversário/);
+ assert.match(giftModal,/Criar nova categoria/);
+ assert.match(giftModal,/name="evidence" type="file"/);
+ assert.doesNotMatch(giftModal,/name="desc"|name="receiptRef"|name="costCenter"/);
+ out.push({name:"modal-gasto-cliente",html:nodes.get("app").innerHTML,modal:giftModal});
  run('ledgerForm()');
 
  assert.match(nodes.get("modal").innerHTML,/Criar nova categoria/);
@@ -345,6 +354,13 @@ async function main(){
   await page.locator('#modalForm button[type="submit"]').click();
   await page.waitForFunction(()=>window.evidenceUploads.length===1);
   assert.equal(await page.evaluate(()=>state.ledger.find(x=>x.id===window.evidenceUploads[0].lid)?.amount),41);
+  await page.evaluate(()=>{state.clients.push({id:"gift-client",name:"Cliente fictícia aniversário"});ledgerForm("","gift")});
+  assert.equal(await page.locator('#modalForm [name="desc"]').count(),0);
+  await page.locator('#f_clientLink').selectOption('gift-client');
+  await page.locator('#f_cat').selectOption('Presentes de aniversário');
+  await page.locator('#f_amount').fill('18');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.expenseClientId==="gift-client"&&x.cat==="Presentes de aniversário"&&x.amount===18&&x.costCenter==="Relacionamento com clientes"));
   console.log("Fornecedor cadastrado, dinheiro sem comprovante e anexo privado simulado vinculados ao lançamento.");
   console.log("Novo lançamento: categoria, direção predefinida e sem campos redundantes.");
 

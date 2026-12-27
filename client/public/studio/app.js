@@ -606,9 +606,11 @@ function installmentForm(){
 function installmentPayForm(lid){
  const row=state.ledger.find(x=>x.id===lid&&x.installmentGroupId);
  if(!row||row.status!=='A pagar')return notify('Parcela já paga ou indisponível.');
- form('Registrar pagamento da parcela','<div class="field full"><strong>'+e(row.desc)+'</strong><p>'+e(row.cardName)+' · Vencimento '+fmt(row.installmentDue)+' · '+money(row.amount)+'</p></div>'+field('date','Data efetiva do pagamento',today,'date','required max="'+today+'"')+field('receiptRef','Referência do comprovante (opcional)','','text','maxlength="200"',true),async v=>{
-   const updated=StudioFinancePlanning.settleInstallment(row,v.date,today,v.receiptRef),draft=structuredClone(state);
+ form('Registrar pagamento da parcela','<div class="field full"><strong>'+e(row.desc)+'</strong><p>'+e(row.cardName)+' · Vencimento '+fmt(row.installmentDue)+' · '+money(row.amount)+'</p></div>'+field('date','Data efetiva do pagamento',today,'date','required max="'+today+'"')+ledgerEvidenceField(row),async v=>{
+   const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch;
+   const updated=StudioFinancePlanning.settleInstallment(row,v.date,today,row.receiptRef||''),draft=structuredClone(state);
    draft.ledger=draft.ledger.map(x=>x.id===row.id?updated:x);await masterCommit(draft,'Pagamento da parcela registrado.');
+   await attachSavedFinanceEvidence(row.id,attachment,epoch);
  });
 }
 
@@ -689,12 +691,11 @@ function financeClosingForm(reopen){
 function financeAdjustmentForm(lid,kind){
  const l=state.ledger.find(x=>x.id===lid),available=StudioRules.adjustmentBalance(state,lid,kind);
  if(!StudioRules.adjustableReceipt(l)||available<=0){notify('Recebimento indisponível.');return}
- form(kind==='fee'?'Registrar taxa':'Registrar reembolso','<div class="callout warning field full">Recebimento: '+e(l.desc||l.id)+' · '+money(l.amount)+'. Saldo disponível para este ajuste: '+money(available)+'. Registre somente valor efetivamente pago e conferido. O sistema não movimentará dinheiro e o registro será imutável.</div>'+field('desc','Descrição / motivo','', 'text','required maxlength="500"',true)+field('amount','Valor pago (R$)',available,'number','min=".01" max="'+available+'" step=".01" required')+field('date','Data do pagamento',today,'date','min="'+e(l.date)+'" max="'+today+'" required')+select('method','Forma de pagamento',StudioRules.methods,l.method)+field('receiptRef','Referência do comprovante (opcional)','','text','maxlength="200"',true),v=>{
-  if(StudioCloud.hasPending()||StudioCloud.isBlocked())throw Error('Aguarde a sincronização.');
-  const next=StudioRules.addFinanceAdjustment(state,lid,kind,v,{id,today});
-  const submit=modalEl.querySelector('button[type=submit]');if(submit)submit.disabled=true;
-  state=next;lastSaved=JSON.stringify(next);
-  StudioCloud.save(next).then(()=>{close();render();notify('Ajuste financeiro registrado.')}).catch(err=>{const node=document.getElementById('modalError');if(node)node.textContent=err.message;else notify(err.message)}).finally(()=>{if(submit)submit.disabled=false});
+ form(kind==='fee'?'Registrar taxa':'Registrar reembolso','<div class="callout warning field full">Recebimento: '+e(l.desc||l.id)+' · '+money(l.amount)+'. Saldo disponível para este ajuste: '+money(available)+'. Registre somente valor efetivamente pago e conferido. O sistema não movimentará dinheiro e o registro será imutável.</div>'+field('desc','Descrição / motivo','', 'text','required maxlength="500"',true)+field('amount','Valor pago (R$)',available,'number','min=".01" max="'+available+'" step=".01" required')+field('date','Data do pagamento',today,'date','min="'+e(l.date)+'" max="'+today+'" required')+select('method','Forma de pagamento',StudioRules.methods,l.method)+ledgerEvidenceField(),async v=>{
+  const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch,adjustmentId=id();
+  const next=StudioRules.addFinanceAdjustment(state,lid,kind,v,{id:()=>adjustmentId,today});
+  await masterCommit(next,'Ajuste financeiro registrado.');
+  await attachSavedFinanceEvidence(adjustmentId,attachment,epoch);
  },'Registrar pagamento');
 }
 let financeDocsData=null,financeAuditData=null,accountingEmailData=null;
@@ -1175,7 +1176,7 @@ function taxTaskForm(key,suggest=false){
  field('amount','Valor confirmado (R$)',t.amount??'','number','min="0" max="1000000000" step=".01"')+
  select('status','Situação',['Pendente','Concluído'],t.status||'Pendente')+
  field('completedAt','Data de conclusão',t.completedAt||'','date','max="'+today+'"')+
- field('receiptRef','Referência de comprovante/protocolo',t.receiptRef||'','text','maxlength="200"',true)+
+ field('receiptRef','Protocolo fiscal (opcional)',t.receiptRef||'','text','maxlength="200"',true)+
  field('note','Fonte da data / observação',t.note||'','text','maxlength="500" required',true)+
  '<div class="callout info full">Confirme o vencimento no canal oficial antes de salvar. Concluído significa apenas que você registrou a conclusão.</div>',v=>{
  const title=v.title.trim(),note=v.note.trim(),receiptRef=v.receiptRef.trim(),competence=v.competence.trim(),completedAt=v.completedAt||'';
@@ -1561,13 +1562,15 @@ function courseSalePaymentForm(iid){
  field('amount','Valor recebido (R$)',i.remaining,'number','min=".01" max="'+e(i.remaining)+'" step=".01" required')+paymentFields({method:i.method})+
  select('card_kind','Tipo de cartão (se utilizado)',[['','Não se aplica / não informado'],['Crédito','Crédito'],['Débito','Débito']],'',true)+
  field('fee','Taxa efetivamente descontada (R$)',0,'number','min="0" max="'+e(i.remaining)+'" step=".01" required')+select('fee_method','Forma da taxa',StudioRules.methods,i.method==='Cartão'?'Cartão':'Pix')+
- field('proof_ref','Referência do comprovante (opcional)','','text','maxlength="200"',true)+check('confirmed','Confirmei o crédito ou o dinheiro recebido.',false)+
+ ledgerEvidenceField()+check('confirmed','Confirmei o crédito ou o dinheiro recebido.',false)+
  '<p class="field full small muted">Recebimentos parciais mantêm o saldo pendente. A taxa é uma saída separada. Se a parcela pertencer a mês fechado, reabra-o com justificativa.</p>',async v=>{
   if(!v.confirmed)throw Error('Confirme que recebeu o pagamento.');
   const payment=getPayment(v),fee=StudioRules.number(v.fee,'Taxa',0,payment.amount);
   if(payment.amount>Number(i.remaining)||fee>payment.amount||!StudioRules.isDate(v.payment_date)||v.payment_date<s.sale_date||v.payment_date>today)throw Error('Confira valor, taxa e data.');
   if(!window.confirm('Confirmar recebimento de '+money(payment.amount)+'?'))return;
-  await courseSalesCommit('payment',{sale:s.id,installment:i.id,id:rid,...payment,fee,fee_method:v.fee_method,card_kind:v.card_kind,payment_date:v.payment_date,proof_ref:v.proof_ref,confirmed:true},'Recebimento e saldo atualizados.');
+  const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch;
+  await courseSalesCommit('payment',{sale:s.id,installment:i.id,id:rid,...payment,fee,fee_method:v.fee_method,card_kind:v.card_kind,payment_date:v.payment_date,proof_ref:'',confirmed:true},'Recebimento e saldo atualizados.');
+  if(epoch===workspaceEpoch&&state)await attachSavedFinanceEvidence(state.ledger.find(x=>x.coursePaymentId===rid&&x.courseEntryKind==='paid')?.id,attachment,epoch);
  },'Confirmar recebimento');
  bindPaymentFields();document.getElementById('modalForm').elements.confirmed.required=true;
 }
@@ -1584,18 +1587,20 @@ function courseSaleAdjustForm(pid,kind){
  const title={refund:'Registrar reembolso',reverse:'Registrar estorno',correct:'Corrigir recebimento',annul:'Anular recebimento incorreto'}[kind],id=crypto.randomUUID(),replacement=crypto.randomUUID();
  const intro='<div class="field full callout warning">'+e(s.client_name)+' · '+e(s.course_name)+' · '+money(net)+'<p>'+ (correction?'Use apenas para corrigir um lançamento incorreto. Não representa devolução de dinheiro. O histórico será mantido.':'Registre apenas a devolução realizada fora da plataforma. Este formulário não transfere dinheiro. O saldo da parcela será reaberto.')+' O recibo original, se houver, será cancelado. Meses fechados exigem reabertura.</p></div>';
  const fields=annul?'':field(correction?'payment_date':'adjustment_date',correction?'Data correta do recebimento':'Data da devolução',correction?p.payment_date:today,'date','min="'+e(correction?s.sale_date:p.payment_date)+'" max="'+today+'" required')+field('amount',correction?'Valor correto (R$)':'Valor devolvido (R$)',net,'number','min=".01" max="'+e(max)+'" step=".01" required')+paymentFields({method:p.method==='Misto'?'Pix':p.method})+
- (correction?select('card_kind','Tipo de cartão',[['','Não se aplica / não informado'],['Crédito','Crédito'],['Débito','Débito']],p.card_kind||'',true)+field('fee','Taxa correta (R$)',p.fee,'number','min="0" max="'+e(max)+'" step=".01" required'):field('fee_recovered','Taxa realmente recuperada (R$)',0,'number','min="0" max="'+e(feeNet)+'" step=".01" required'))+select('fee_method','Forma da taxa',StudioRules.methods,p.fee_method||'Pix')+field('proof_ref','Referência do comprovante (opcional)',correction?p.proof_ref:'','text','maxlength="200"',true);
+ (correction?select('card_kind','Tipo de cartão',[['','Não se aplica / não informado'],['Crédito','Crédito'],['Débito','Débito']],p.card_kind||'',true)+field('fee','Taxa correta (R$)',p.fee,'number','min="0" max="'+e(max)+'" step=".01" required'):field('fee_recovered','Taxa realmente recuperada (R$)',0,'number','min="0" max="'+e(feeNet)+'" step=".01" required'))+select('fee_method','Forma da taxa',StudioRules.methods,p.fee_method||'Pix')+ledgerEvidenceField({receiptRef:correction?p.proof_ref:''});
  form(title,intro+fields+area('reason','Justificativa obrigatória')+check('revoke_access','Revogar acesso desta aluna ao curso',false)+check('confirmed',correction?'Confirmo que o registro original está incorreto.':'Confirmo que a devolução realmente aconteceu.',false),async v=>{
   if(!v.confirmed||v.reason.trim().length<3||v.reason.trim().length>300)throw Error('Confirme o ajuste e informe justificativa de 3 a 300 caracteres.');
   const args={sale:s.id,payment:p.id,id,reason:v.reason,confirmed:true,revoke_access:!!v.revoke_access};
   if(!annul){
    const payment=getPayment(v);if(payment.amount>max)throw Error('Valor acima do saldo ajustável.');
-   Object.assign(args,payment,{fee_method:v.fee_method,proof_ref:v.proof_ref});
+   Object.assign(args,payment,{fee_method:v.fee_method,proof_ref:correction?p.proof_ref||'':''});
    if(correction)Object.assign(args,{replacement_id:replacement,payment_date:v.payment_date,card_kind:v.card_kind,fee:StudioRules.number(v.fee,'Taxa',0,payment.amount)});
    else Object.assign(args,{adjustment_date:v.adjustment_date,fee_recovered:StudioRules.number(v.fee_recovered,'Taxa recuperada',0,feeNet)});
   }
   if(!window.confirm(title+'? O ajuste ficará no histórico financeiro.'))return;
+  const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch;
   await courseSalesCommit(correction?'correct':kind,args,'Ajuste registrado; saldo e caixa atualizados.');
+  if(epoch===workspaceEpoch&&state)await attachSavedFinanceEvidence(state.ledger.find(x=>correction?x.coursePaymentId===replacement&&x.courseEntryKind==='paid':x.courseAdjustmentId===id&&x.type==='Saída')?.id,attachment,epoch);
  },title);
  if(!annul)bindPaymentFields();const f=document.getElementById('modalForm');f.elements.confirmed.required=true;f.elements.reason.maxLength=300;f.elements.reason.required=true;
 }
@@ -2917,11 +2922,15 @@ function clientMoneyForm(cid,mode,lid=''){
  (old?'<div class="field full summary">'+e(old.desc)+' · Saldo '+money(old.amount)+'</div>':field('desc','Descrição / motivo','','text','required maxlength="500"',true))+
  field('date',charge?'Vencimento':'Data efetiva do recebimento',today,'date','required '+(charge?'':'max="'+today+'"'))+
  field('amount','Valor (R$)',old?.amount??'','number','min=".01" step=".01" required '+(old?'max="'+old.amount+'"':''))+
- (charge?'':paymentFields({method:'Pix'})+cardTypeField()+field('receiptRef','Referência do comprovante (opcional)','','text','maxlength="200"',true)+check('confirmed','Conferi o recebimento efetivo.',false)),
+ (charge?'':paymentFields({method:'Pix'})+cardTypeField()+ledgerEvidenceField(old||{})+check('confirmed','Conferi o recebimento efetivo.',false)),
  async v=>{
-  const input={...v,mode,parts:paymentParts(v),confirmed:!!v.confirmed};
-  const draft=old?StudioRules.settleClientCharge(state,cid,lid,input,{id,today}):StudioRules.addClientEntry(state,cid,input,{id,today});
+  const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch,newId=id();
+  const input={...v,mode,parts:paymentParts(v),confirmed:!!v.confirmed,receiptRef:old?.receiptRef||''};
+  const ctx={id:()=>newId,today};
+  const draft=old?StudioRules.settleClientCharge(state,cid,lid,input,ctx):StudioRules.addClientEntry(state,cid,input,ctx);
+  const target=draft.ledger.find(x=>x.id===newId&&x.status==='Pago')?.id||lid;
   await masterCommit(draft,charge?'Cobrança criada.':'Recebimento registrado no financeiro.',()=>clientAccount(cid));
+  await attachSavedFinanceEvidence(target,attachment,epoch);
  },charge?'Criar cobrança':'Registrar recebimento');
  if(!charge){bindPaymentFields();bindCardType();}
 }
@@ -3187,7 +3196,7 @@ function discardPackageForm(pid){
  const x=(state.stockPackages||[]).find(x=>x.id===pid),p=state.stock.find(p=>p.id===x?.product);if(!x||!p)return;
  form('Registrar descarte','<div class="callout warning field full">'+e(p.name)+' · '+e(x.lot||'Lote não informado')+' · '+num(x.remaining)+' '+e(p.measure)+'. O descarte é definitivo no histórico e não gera pagamento.</div>'+area('reason','Motivo obrigatório'),v=>{state=StudioRules.discardPackage(state,pid,v.reason,{id,today});save();close();render();notify('Descarte registrado. Saldo atualizado.');},'Confirmar descarte');
 }
-function purchase(pid=''){if(!activeRows('stock').length){notify('Cadastre um insumo antes de registrar uma compra.');return}form('Registrar compra de insumos',select('product','Insumo',activeRows('stock').map(p=>[p.id,p.name]),pid,true)+select('supplier','Fornecedor da compra',[['','Não informado'],...state.suppliers.filter(StudioDirectory.active).map(f=>[f.id,f.name])],state.suppliers.some(f=>f.id===state.stock.find(p=>p.id===pid)?.supplier&&StudioDirectory.active(f))?state.stock.find(p=>p.id===pid).supplier:'',true)+field('qty','Quantidade de embalagens',1,'number','min="1" step="1" required')+field('total','Valor total pago (R$)',(state.stock.find(p=>p.id===pid)||activeRows('stock')[0])?.cost||0,'number','min="0" step=".01" required')+field('date','Data da compra',today,'date','required')+select('method','Forma de pagamento',[['','Selecione'],...StudioRules.methods],'',true)+field('lot','Número do lote','','text')+field('expiry','Validade','','date'),v=>{state=StudioRules.registerPurchase(state,v,{id,method:v.method,today});save();close();render();notify('Compra registrada no estoque e no financeiro.')});const picker=modalEl.querySelector('#f_product'),supplier=modalEl.querySelector('#f_supplier');picker?.addEventListener('change',()=>{const p=state.stock.find(p=>p.id===picker.value);supplier.value=state.suppliers.some(f=>f.id===p?.supplier&&StudioDirectory.active(f))?p.supplier:''})}
+function purchase(pid=''){if(!activeRows('stock').length){notify('Cadastre um insumo antes de registrar uma compra.');return}form('Registrar compra de insumos',select('product','Insumo',activeRows('stock').map(p=>[p.id,p.name]),pid,true)+select('supplier','Fornecedor da compra',[['','Não informado'],...state.suppliers.filter(StudioDirectory.active).map(f=>[f.id,f.name])],state.suppliers.some(f=>f.id===state.stock.find(p=>p.id===pid)?.supplier&&StudioDirectory.active(f))?state.stock.find(p=>p.id===pid).supplier:'',true)+field('qty','Quantidade de embalagens',1,'number','min="1" step="1" required')+field('total','Valor total pago (R$)',(state.stock.find(p=>p.id===pid)||activeRows('stock')[0])?.cost||0,'number','min="0" step=".01" required')+field('date','Data da compra',today,'date','required')+select('method','Forma de pagamento',[['','Selecione'],...StudioRules.methods],'',true)+field('lot','Número do lote','','text')+field('expiry','Validade','','date')+ledgerEvidenceField(),async v=>{const attachment=await optionalFinanceEvidence(v),epoch=workspaceEpoch;const draft=StudioRules.registerPurchase(state,v,{id,method:v.method,today}),row=draft.ledger.at(-1);await masterCommit(draft,'Compra registrada no estoque e no financeiro.');await attachSavedFinanceEvidence(row.id,attachment,epoch);});const picker=modalEl.querySelector('#f_product'),supplier=modalEl.querySelector('#f_supplier');picker?.addEventListener('change',()=>{const p=state.stock.find(p=>p.id===picker.value);supplier.value=state.suppliers.some(f=>f.id===p?.supplier&&StudioDirectory.active(f))?p.supplier:''})}
 function kitForm(kid=''){if(kid&&archiveRows('kits').some(x=>x.id===kid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let k=state.kits.find(x=>x.id===kid)||{id:id(),name:'',items:[]};form('Kit de descartáveis',field('name','Nome do kit',k.name,'text','required',true)+area('items','Um item por linha: nome | preço da embalagem | quantidade | consumo por serviço',k.items.map(x=>[x.name,x.cost,x.qty,x.consume].join(' | ')).join('\n'))+'<div class="callout info field full">Exemplo: Palito de laranjeira | 15 | 100 | 2</div><div class="summary field full" id="kitQuote">Custo por atendimento: '+money(kitCost(k))+'</div>',v=>{let items=parseKit(v.items);saveItem(state.kits,{...k,name:v.name,items})});modalEl.querySelector('textarea').addEventListener('input',ev=>{try{document.getElementById('kitQuote').textContent='Custo por atendimento: '+money(kitCost({items:parseKit(ev.target.value)}))}catch{document.getElementById('kitQuote').textContent='Confira o formato dos itens.'}})}
 function parseKit(t){return t.split('\n').filter(x=>x.trim()).map(x=>{let [name,cost,qty,consume]=x.split('|').map(v=>v.trim());if(!name||!Number.isFinite(+cost)||+cost<0||!Number.isFinite(+qty)||+qty<=0||!Number.isFinite(+consume)||+consume<0)throw Error('Use o formato nome | preço | quantidade | consumo.');return {name,cost:+cost,qty:+qty,consume:+consume}})}
 const payOptions=[...StudioRules.methods,'Misto'];
@@ -3228,8 +3237,8 @@ function financeCategoryInput(v,existing=null){
 function financeCategoryFields(value,options=null){
  const allowed=options||expenseCategoryOptions(), choices=[...allowed];
  if(value&&!choices.includes(value))choices.push(value);
- return select('cat','Categoria',[...choices,...(options?[]:[['__new__','+ Criar nova categoria…']])],value,true)+
- (options?'':'<div id="newFinanceCategory" hidden style="grid-column:1/-1"><div class="field"><label for="f_newCategory">Nome da nova categoria</label><input id="f_newCategory" name="newCategory" type="text" maxlength="150" disabled></div></div>');
+ return select('cat','Categoria',[...choices,['__new__','+ Criar nova categoria…']],value,true)+
+ '<div id="newFinanceCategory" hidden style="grid-column:1/-1"><div class="field"><label for="f_newCategory">Nome da nova categoria</label><input id="f_newCategory" name="newCategory" type="text" maxlength="150" disabled></div></div>';
 }
 function bindFinanceCategory(){
  const sel=document.getElementById('f_cat'),wrap=document.getElementById('newFinanceCategory'),input=document.getElementById('f_newCategory');
@@ -3246,8 +3255,22 @@ function financeDescription(v,cat,name,max=150){
 function newLedgerMenu(){
  dialog('Novo lançamento','<div class="ledger-entry-options">'+btn('Registrar entrada','ledgerEntryNew','primary','cash')+btn('Registrar despesa','newExpense','','wallet')+btn('Gasto com clientes','giftExpense','','gift')+'</div>',null);
 }
-function ledgerEvidenceField(l){
+function ledgerEvidenceField(l={}){
  return '<div class="field full"><label for="ledgerEvidence">Comprovante (opcional)</label><input id="ledgerEvidence" name="evidence" type="file" accept="application/pdf,image/jpeg,image/png"><small class="muted">Foto ou PDF de até 2 MB. Pode salvar sem arquivo ou anexar depois.</small>'+ (l.receiptRef?'<small>Referência anterior: '+e(l.receiptRef)+'</small>':'')+'</div>';
+}
+async function optionalFinanceEvidence(v){
+ const file=v.evidence;
+ if(!file||(!file.size&&!file.name))return null;
+ await StudioAccounting.describeFile(file);
+ return file;
+}
+async function attachSavedFinanceEvidence(ledgerId,file,epoch){
+ if(!file||epoch!==workspaceEpoch||!state||!StudioCloud.hasSession())return;
+ if(!state.ledger.some(row=>row.id===ledgerId)){notify('Lançamento registrado. Consulte o financeiro para anexar o comprovante correspondente.');return;}
+ financeLoading=true;
+ try{await StudioCloud.uploadFinanceEvidence(ledgerId,file,'Comprovante','');if(epoch===workspaceEpoch)notify('Lançamento e comprovante salvos.');}
+ catch(err){if(epoch===workspaceEpoch){financeDocUploadForm(ledgerId);notify('Lançamento salvo. O comprovante não foi enviado: '+err.message+'. Reenvie o arquivo sem criar outro lançamento.');}}
+ finally{financeLoading=false}
 }
 function ledgerSupplierField(l){
  return select('supplierId','Fornecedor (opcional)',[['','Sem fornecedor'],...state.suppliers.filter(s=>StudioDirectory.active(s)||s.id===l.supplierId).map(s=>[s.id,s.name+(StudioDirectory.active(s)?'':' (inativo)')])],l.supplierId||'',true);
@@ -3257,26 +3280,25 @@ function ledgerForm(lid='',kind='',occurrence=null){
  const l=stored||{id:id(),date:occurrence?.due||today,type:kind==='gift'||kind==='expense'||occurrence?'Saída':'Entrada',desc:occurrence?.name||'',cat:occurrence?.template?.cat||(kind==='gift'?'Lembrancinhas':occurrence?'Outras despesas fixas':kind==='expense'?'Outros':'Serviços'),amount:occurrence?.amount||0,status:occurrence?'A pagar':'Pago',method:occurrence?.method||'Pix',payments:occurrence?.payments,costCenter:occurrence?'Despesas fixas':kind==='gift'?'Relacionamento com clientes':undefined};
  if(l.installmentGroupId)return installmentPayForm(l.id);
  if(l.courseSaleId||l.appointmentId||l.purchaseId||l.pixAdvanceFor||l.pixRefundFor||l.financeAdjustment||state.ledger.some(x=>x.relatedEntryId===l.id)){notify('Lançamento vinculado ao registro de origem.');return}
- const fixed=!!(occurrence||l.fixedExpenseId),due=occurrence?.due||l.dueDate,month=occurrence?.month||l.fixedMonth;
+ const gift=kind==='gift'||(l.type==='Saída'&&(l.costCenter==='Relacionamento com clientes'||['Lembrancinhas','Presentes de aniversário'].includes(l.cat))),fixed=!!(occurrence||l.fixedExpenseId),due=occurrence?.due||l.dueDate,month=occurrence?.month||l.fixedMonth;
  const initialStatus=fixed&&kind==='fixedPay'?'Pago':l.status,initialDate=fixed&&initialStatus==='Pago'&&l.status!=='Pago'?today:l.date;
- form(fixed?'Despesa fixa · '+(month||''):kind==='gift'?'Gasto com clientes':stored?'Editar '+(l.type==='Saída'?'despesa':'entrada'):l.type==='Saída'?'Registrar despesa':'Registrar entrada',
- (fixed?'<div class="field full callout info">Vencimento: '+fmt(due,{day:'2-digit',month:'2-digit',year:'numeric'})+' · Uma ocorrência por mês. Informe a data efetiva ao pagar.</div>':stored?'<details class="finance-detail-option field full"><summary>Corrigir entrada ou saída (opcional)</summary><div class="finance-detail-content">'+select('type','Natureza do lançamento',['Entrada','Saída'],l.type,true)+'</div></details>':'')+
- financeCategoryFields(l.cat,kind==='gift'?['Lembrancinhas','Presentes de aniversário']:null)+financeDetailField('desc',l.desc,l.cat,500)+ledgerEvidenceField(l)+
- ((!fixed&&kind!=='gift'&&l.type==='Saída')?ledgerSupplierField(l):'')+
- (!fixed&&(kind==='gift'||l.clientId||l.expenseClientId||l.type==='Entrada')?'<details class="finance-detail-option field full"'+(kind==='gift'||l.clientId||l.expenseClientId?' open':'')+'><summary>'+(kind==='gift'?'Identificar cliente do gasto':'Identificar cliente do lançamento (opcional)')+'</summary><div class="finance-detail-content">'+select('clientLink',l.type==='Entrada'?'Cliente que realizou o pagamento':'Cliente beneficiada',[['','Sem vínculo'],...state.clients.filter(c=>!isArchived(c)||c.id===(l.clientId||l.expenseClientId)).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.clientId||l.expenseClientId||'',true)+'<small class="muted">Vincula este valor ao histórico financeiro da cliente. Não preencha para lançamentos gerais.</small></div></details>':'')+
+ form(fixed?'Despesa fixa · '+(month||''):gift?'Gasto com clientes':stored?'Editar '+(l.type==='Saída'?'despesa':'entrada'):l.type==='Saída'?'Registrar despesa':'Registrar entrada',
+ (fixed?'<div class="field full callout info">Vencimento: '+fmt(due,{day:'2-digit',month:'2-digit',year:'numeric'})+' · Uma ocorrência por mês. Informe a data efetiva ao pagar.</div>':stored&&!gift?'<details class="finance-detail-option field full"><summary>Corrigir entrada ou saída (opcional)</summary><div class="finance-detail-content">'+select('type','Natureza do lançamento',['Entrada','Saída'],l.type,true)+'</div></details>':'')+
+ financeCategoryFields(l.cat,gift?[...new Set(['Lembrancinhas','Presentes de aniversário',...state.ledger.filter(x=>x.type==='Saída'&&x.costCenter==='Relacionamento com clientes').map(x=>x.cat).filter(Boolean)])]:null)+(gift?'':financeDetailField('desc',l.desc,l.cat,500))+ledgerEvidenceField(l)+
+ ((!fixed&&!gift&&l.type==='Saída')?ledgerSupplierField(l):'')+
+ (gift?select('clientLink','Cliente vinculada (opcional)',[['','Sem vínculo / gasto geral'],...state.clients.filter(c=>!isArchived(c)||c.id===l.expenseClientId).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.expenseClientId||'',true):!fixed&&(l.clientId||l.expenseClientId||l.type==='Entrada')?'<details class="finance-detail-option field full"'+(kind==='gift'||l.clientId||l.expenseClientId?' open':'')+'><summary>'+(kind==='gift'?'Identificar cliente do gasto':'Identificar cliente do lançamento (opcional)')+'</summary><div class="finance-detail-content">'+select('clientLink',l.type==='Entrada'?'Cliente que realizou o pagamento':'Cliente beneficiada',[['','Sem vínculo'],...state.clients.filter(c=>!isArchived(c)||c.id===(l.clientId||l.expenseClientId)).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.clientId||l.expenseClientId||'',true)+'<small class="muted">Vincula este valor ao histórico financeiro da cliente. Não preencha para lançamentos gerais.</small></div></details>':'')+
  select('status','Situação do pagamento',fixed?[['A pagar','Pendente de pagamento'],['Pago','Pago']]:['Pago','Pendente','A pagar'],initialStatus)+field('amount','Valor total (R$)',l.amount,'number','min=".01" step=".01" required')+
  field('date',fixed?(initialStatus==='Pago'?'Data do pagamento':'Data de vencimento'):'Data do pagamento / vencimento',initialDate,'date',fixed&&initialStatus!=='Pago'?'required readonly':'required')+paymentFields(l,fixed?(initialStatus==='Pago'?'Forma de pagamento':'Forma prevista'):'Forma de pagamento')+(fixed?'<p class="field full small muted">Somente despesas marcadas como pagas entram nas saídas do caixa. A situação é individual para cada mês.</p>':''),async v=>{
   if(!StudioRules.isDate(v.date))throw Error('Data inválida.');
-  const type=fixed?'Saída':stored?v.type||l.type:l.type,paid=v.status==='Pago',payment=getPayment(v);
+  const type=fixed||gift?'Saída':stored?v.type||l.type:l.type,paid=v.status==='Pago',payment=getPayment(v);
   if(!['Entrada','Saída'].includes(type))throw Error('Natureza do lançamento inválida.');
   if(paid&&v.date>today)throw Error('Data de pagamento não pode ser futura.');
   if(fixed&&l.status==='Pago'&&!paid&&!window.confirm('Voltar esta despesa para pendente? A saída deixará de compor o caixa realizado.'))return;
-  const {cat,costCenter}=financeCategoryInput(v,l),desc=financeDescription(v,cat,'desc',500);
-  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,date:fixed&&!paid?due:v.date,status:v.status,...payment};
+  const {cat,costCenter}=financeCategoryInput(v,l),desc=gift?(stored&&stored.desc&&stored.desc!==stored.cat?stored.desc:cat):financeDescription(v,cat,'desc',500);
+  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':gift||['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,date:fixed&&!paid?due:v.date,status:v.status,...payment};
   if(!row.desc||!row.cat)throw Error('Informe descrição e categoria.');
   if(payment.method!=='Misto')delete row.payments;
-  const attachment=v.evidence?.size?v.evidence:null;
-  if(attachment)await StudioAccounting.describeFile(attachment);
+  const attachment=await optionalFinanceEvidence(v);
   const supplier=String(v.supplierId||'');
   if(type==='Saída'&&supplier){
    if(!state.suppliers.some(s=>s.id===supplier&&(StudioDirectory.active(s)||s.id===l.supplierId)))throw Error('Selecione um fornecedor cadastrado.');
@@ -3289,12 +3311,7 @@ function ledgerForm(lid='',kind='',occurrence=null){
   const draft=structuredClone(state);draft.ledger=[...draft.ledger.filter(x=>x.id!==row.id),row];
   const epoch=workspaceEpoch;
   await masterCommit(draft,'Lançamento salvo.');
-  if(attachment&&epoch===workspaceEpoch&&state&&StudioCloud.hasSession()){
-   financeLoading=true;
-   try{await StudioCloud.uploadFinanceEvidence(row.id,attachment,'Comprovante','');if(epoch===workspaceEpoch)notify('Lançamento e comprovante salvos.');}
-   catch(err){if(epoch===workspaceEpoch){financeDocUploadForm(row.id);notify('Lançamento salvo. O comprovante não foi enviado: '+err.message+'. Reenvie o arquivo sem criar outro lançamento.');}}
-   finally{financeLoading=false}
-  }
+  await attachSavedFinanceEvidence(row.id,attachment,epoch);
  });
  bindFinanceCategory();bindPaymentFields();
  if(fixed){
