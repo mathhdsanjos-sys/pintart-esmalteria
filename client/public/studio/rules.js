@@ -209,7 +209,7 @@
   }
   // Read-only selection from the same scheduling rules as the admin calendar.
   function adminBookingHeld(rows,date,now=Date.now()){
-    return (rows||[]).filter(r=>r.date===date&&r.payment_required&&r.status==='Solicitado'&&(!r.payment_expires_at||new Date(r.payment_expires_at).getTime()>now));
+    return (rows||[]).filter(r=>r.date===date&&(!r.kind||r.kind==='booking')&&r.status==='Solicitado'&&(!r.payment_expires_at||new Date(r.payment_expires_at).getTime()>now));
   }
   function assertAdminBookingHold(rows,date,time,duration,now=Date.now()){
     const start=minutes(time);
@@ -221,7 +221,7 @@
     const hours=workHours(state.settings,date),clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
     const busy=[...(state.appointments||[]).filter(a=>a.date===date&&activeStatuses.has(a.status)).map(a=>({start:minutes(a.time),end:minutes(a.time)+Number(a.duration),kind:'Atendimento'})),
       ...blocksOn(state,date).map(b=>({start:minutes(b.start),end:minutes(b.end),kind:'Bloqueio pessoal'})),
-      ...adminBookingHeld(rows,date,now).map(r=>({start:minutes(r.time),end:minutes(r.time)+Number(r.duration),kind:'Pré-reserva Pix'}))].sort((a,b)=>a.start-b.start);
+      ...adminBookingHeld(rows,date,now).map(r=>({start:minutes(r.time),end:minutes(r.time)+Number(r.duration),kind:r.payment_required?'Pré-reserva Pix':'Reserva pendente'}))].sort((a,b)=>a.start-b.start);
     const candidates=new Set();
     for(const period of hours?.periods||[]){
       const start=minutes(period.start),end=minutes(period.end);
