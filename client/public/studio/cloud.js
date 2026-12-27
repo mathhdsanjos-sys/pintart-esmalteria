@@ -458,6 +458,11 @@
    portalBusy=true;
    try{await validateSession();return await http("/rest/v1/rpc/pintart_academy",{method:"POST",body:JSON.stringify({token:"",action,args})},true)}finally{portalBusy=false}
  }
+ async function appointmentCenter(args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   portalBusy=true;
+   try{await validateSession();return await http("/rest/v1/rpc/pintart_appointment_center",{method:"POST",body:JSON.stringify({args})},true)}finally{portalBusy=false}
+ }
  async function clientHistory(args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
    portalBusy=true;
@@ -653,7 +658,7 @@
    if(!Array.isArray(rows)||rows.length!==1)throw Error("A bio foi alterada em outra sessão ou sua conta não possui autorização. Reabra a edição.");
    return rows[0];
  }
- window.StudioCloud=Object.freeze({publicBio,emailTransport,relationship,clientHistory,registerClientContact,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,syncDisplayOrder,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({publicBio,emailTransport,relationship,appointmentCenter,clientHistory,registerClientContact,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,syncDisplayOrder,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
 

@@ -11,7 +11,7 @@ function authPage(message=''){
  a.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+title+'</h1><p class="muted">Gestão do Studio · acesso restrito às contas autorizadas.</p>'+(!StudioCloud.configured?'<div class="callout">O projeto Supabase da Pintart ainda não foi configurado. Esta versão não permite armazenar dados no navegador.</div>':'<form id="authForm"><div class="field"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" name="email" autocomplete="email" required></div><div class="field"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" name="password" autocomplete="'+(authMode==='register'?'new-password':'current-password')+'" required minlength="8"></div><div id="authMessage" class="auth-message" role="status">'+e(message)+'</div><button class="btn primary" type="submit">'+(authMode==='register'?'Criar conta e confirmar e-mail':'Entrar')+'</button>'+(StudioCloud.registrationOpen?'<button class="btn" type="button" data-act="authMode">'+(authMode==='register'?'Já tenho conta':'Primeiro acesso')+'</button>':'')+'</form>')+'<p class="small muted" style="margin:16px 0 0">Acesso administrativo restrito. Clientes convidadas utilizam a área da cliente.</p>'+(StudioCloud.hasRemembered?.()?'<div class="auth-register"><p class="small muted">'+(StudioCloud.isRememberedLocked?.()?'Navegador lembrado. Entre com a mesma conta para desbloquear sem novo código.':'Há uma sessão lembrada neste navegador.')+'</p>'+(!StudioCloud.isRememberedLocked?.()?btn('Retomar sessão lembrada','resumeRemembered','smallbtn'):'')+btn('Esquecer este navegador','forgetBrowser','smallbtn')+'</div>':'')+'</section></div>';
 }
 function openAdministrativePayload(payload){state=hydrate(payload);lastSaved=JSON.stringify(state);render();refreshPortal();if(page==='launch')refreshLaunch();if(page==='automations')loadAutomation().finally(()=>refreshCare());if(page==='care')refreshCare()}
-function resetAdministrativeSession(message=''){serviceOpenCategories.clear();projectionStart=currentMonth;projectionDetail=currentMonth;projectionHorizon=12;cardFilter='';installmentOpenGroups.clear();portalRowsError='';portalWaitError='';period='month';ledgerAnchor=today;ledgerFrom=today.slice(0,7)+'-01';ledgerTo=today;ledgerOrigin='';ledgerMethod='';ledgerType='';salesRows=null;salesCourses=[];salesCurrent=null;salesFilter='';academyRows=null;academyCurrent=null;academyLesson=null;careRows=null;careFilter='all';productMetrics=null;sidebarScroll=0;workspaceEpoch++;workspaceBalances=null;recSelected='';recDraft=null;clearReceipts();document.querySelector('.cloud-block')?.remove();taxScenario={};quoteProduct='';supplierCategory='';financeHistory=null;financeDocsData=null;financeAuditData=null;accountingEmailData=null;launchInfo=null;launchError='';portalRows=null;portalWaitRows=null;automationRows=null;emailStatus=null;relationshipRows=null;relationshipFilter='all';relationshipKind='all';dailyReportData=null;dailyHistoryFrom='';dailyHistoryTo='';dailyHistoryOffset=0;productMetrics=null;state=null;lastSaved=null;page='dashboard';authMode='login';close();authPage(message)}
+function resetAdministrativeSession(message=''){serviceOpenCategories.clear();projectionStart=currentMonth;projectionDetail=currentMonth;projectionHorizon=12;cardFilter='';installmentOpenGroups.clear();portalRowsError='';portalWaitError='';period='month';ledgerAnchor=today;ledgerFrom=today.slice(0,7)+'-01';ledgerTo=today;ledgerOrigin='';ledgerMethod='';ledgerType='';salesRows=null;salesCourses=[];salesCurrent=null;salesFilter='';academyRows=null;academyCurrent=null;academyLesson=null;careRows=null;careFilter='all';productMetrics=null;sidebarScroll=0;workspaceEpoch++;workspaceBalances=null;recSelected='';recDraft=null;clearReceipts();document.querySelector('.cloud-block')?.remove();taxScenario={};quoteProduct='';supplierCategory='';financeHistory=null;financeDocsData=null;financeAuditData=null;accountingEmailData=null;launchInfo=null;launchError='';portalRows=null;portalWaitRows=null;portalEventRows=[];appointmentCenterRows=new Map();centerFilter={name:'',period:'90',basis:'activity',from:'',to:'',origin:'',situation:'',onlyUnread:false,offset:0};centerError='';automationRows=null;emailStatus=null;relationshipRows=null;relationshipFilter='all';relationshipKind='all';dailyReportData=null;dailyHistoryFrom='';dailyHistoryTo='';dailyHistoryOffset=0;productMetrics=null;state=null;lastSaved=null;page='dashboard';authMode='login';close();authPage(message)}
 function mfaLoginPage(factors){
  const app=document.getElementById('app');
  app.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Verificação em dois fatores</h1><p class="muted">Abra seu aplicativo autenticador e digite o código atual de seis dígitos para continuar.</p><form id="mfaLoginForm"><div class="field"><label for="mfaFactor">Autenticador</label><select id="mfaFactor">'+factors.map(f=>'<option value="'+e(f.id)+'">'+e(f.name)+'</option>').join('')+'</select></div><div class="field"><label for="mfaCode">Código de verificação</label><input id="mfaCode" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div>'+(StudioCloud.canRemember?.()?'<label class="checkbox field" style="display:flex;flex-direction:row"><input id="mfaRemember" type="checkbox" checked> Lembrar este navegador por 30 dias (somente dispositivo particular)</label><p class="small muted">Quem usar este navegador poderá acessar a sessão. Desmarque em computadores compartilhados.</p>':'<p class="small muted">Neste navegador, a sessão não pode ser lembrada com segurança. Você precisará autenticar novamente após fechar a página.</p>')+'<div id="mfaLoginMessage" class="auth-message" role="status" aria-live="polite"></div><button class="btn primary" type="submit">Confirmar código e entrar</button><button class="btn" type="button" id="mfaCancel">Voltar ao login</button></form><p class="small muted" style="margin-top:16px">Não envie o código por mensagens. Se perdeu o autenticador, use outro previamente cadastrado ou procure o administrador.</p></section></div>';
@@ -2435,11 +2435,28 @@ async function masterCommit(draft,message,after){
  try{await StudioCloud.save(draft);if(!StudioCloud.hasSession())return;state=hydrate(draft);lastSaved=JSON.stringify(state);launchInfo=null;render();notify(message);if(after)after();else close();}
  finally{masterBusy=false}
 }
+let appointmentCenterRows=new Map(),centerFilter={name:'',period:'90',basis:'activity',from:'',to:'',origin:'',situation:'',onlyUnread:false,offset:0},centerLoading=false,centerError='';
+function centerMeta(a){return appointmentCenterRows.get(a.id)||{}}
+function centerPending(a){return centerMeta(a).pending_change||(portalRows||[]).find(r=>r.appointment_id===a.id&&['cancel','reschedule'].includes(r.kind))||null}
+function centerKey(a){const pending=centerPending(a);return 'appointment:'+a.id+':'+a.date+':'+a.time+':'+a.status+(pending?':'+pending.kind+':'+pending.id:'')}
+function centerOrigin(a){return centerMeta(a).tracking?.origin||'unknown'}
+function centerActorLabel(origin){return origin==='online'?'Cliente pelo portal':origin==='manual'?'Profissional':'Origem não identificada'}
+function centerTimestamp(value){const d=new Date(value||'');return isNaN(d)?'Não registrado':d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})}
+function centerAttendance(a){const x=StudioRules.attendanceProgress(a);if(!x.arrival)return null;const diff=mins(x.arrival)-mins(a.time);return {arrival:x.arrival,diff}}
+function centerSituation(a){
+ if(a.status==='Cancelado')return {key:'cancelled',label:'Cancelado',tone:'red'};
+ if(a.status==='No show')return {key:'noshow',label:'Não compareceu',tone:'red'};
+ if(a.status==='Concluído')return {key:'completed',label:'Concluído',tone:'green'};
+ const att=centerAttendance(a);
+ if(att)return att.diff>0?{key:'late',label:'Atrasou '+att.diff+' min',tone:'amber'}:att.diff<0?{key:'early',label:'Chegou '+Math.abs(att.diff)+' min antes',tone:'green'}:{key:'ontime',label:'Chegou no horário',tone:'green'};
+ return centerMeta(a).tracking?.presence_status==='confirmed'?{key:'confirmed',label:'Confirmado',tone:'green'}:{key:'pending',label:'A confirmar',tone:'amber'};
+}
 function allNotifications(){
  if(!state)return [];
  return [
- ...(portalEventRows||[]).map(x=>({key:'event:'+x.id,name:x.client,detail:x.message,act:String(x.title||'').includes('especial')?'specialRequests':'clientProfile:'+x.client_id,link:String(x.title||'').includes('especial')?'Ver pedidos especiais':'Ver cliente'})),
- ...(portalRows||[]).map(x=>({key:'portal-request:'+x.id,name:x.client,detail:'Solicitação pendente · '+x.service+' · '+fmt(x.date),act:'portalRefresh',link:'Ver pedidos'})),
+ ...state.appointments.map(a=>({key:centerKey(a),name:client(a.client).name,detail:service(a.service).name,appointment:a.id,act:'centerStatus:'+a.id,link:'Ver atendimento'})),
+ ...(portalEventRows||[]).filter(x=>!['appointment','portal_requests','portal_changes'].includes(x.kind)).map(x=>({key:'event:'+x.id,name:x.client,detail:x.message,act:String(x.title||'').includes('especial')?'specialRequests':'clientProfile:'+x.client_id,link:String(x.title||'').includes('especial')?'Ver pedidos especiais':'Ver cliente',created:x.created_at})),
+ ...(portalRows||[]).filter(x=>!(['cancel','reschedule'].includes(x.kind)&&state.appointments.some(a=>a.id===x.appointment_id))).map(x=>({key:'portal-request:'+x.id,name:x.client,detail:(x.kind==='cashback'?'Resgate de cashback':x.payment_required?'Pré-reserva · sinal':'Solicitação pendente')+' · '+x.service+' · '+fmt(x.date)+' às '+(x.time||'')+(x.price!=null?' · '+money(x.price):''),act:'centerRequests',link:'Ver pedidos',created:x.created_at})),
  ...(portalWaitRows||[]).filter(x=>x.status==='Aguardando').map(x=>({key:'portal-wait:'+x.id,name:x.client,detail:'Nova solicitação de fila de espera · '+fmt(x.date),act:'waitNotice:'+x.id,link:'Ver fila'})),
  ...(portalWaitRows||[]).filter(x=>x.status==='Aceita'&&(portalRows||[]).some(r=>r.id===x.request_id)).map(x=>({key:'portal-wait-accepted:'+x.id,name:x.client,detail:'Horário escolhido pela cliente · '+fmt(x.offer_date||x.date)+' às '+x.offer_time,act:'waitNotice:'+x.id,link:'Confirmar na agenda'})),
  ...state.stock.filter(stockAlert).map(p=>({key:'stock:'+p.id+':'+stockReason(p)+':'+usableSealed(p)+':'+stockVisits(p),name:p.name,detail:stockReason(p),act:'stockDetail:'+p.id,link:'Ver insumo'})),
@@ -2451,29 +2468,126 @@ function allNotifications(){
  ];
 }
 function unreadNotifications(){return allNotifications().filter(n=>!state.notificationReads?.[n.key])}
+const centerSituations=[['','Todas as situações'],['pending','A confirmar'],['confirmed','Confirmado'],['early','Chegou antecipada'],['ontime','Chegou no horário'],['late','Atrasou'],['cancelled','Cancelado'],['noshow','Não compareceu'],['completed','Concluído'],['cancel_request','Cancelamento solicitado'],['reschedule_request','Reagendamento solicitado']];
+function centerDateRange(){
+ const f=centerFilter,last=attendanceToday();
+ if(f.period==='all')return ['',''];
+ if(f.period==='custom')return [f.from,f.to];
+ return [day(1-Number(f.period||90),last),last];
+}
+function centerLocalDate(v){const d=new Date(v||'');return isNaN(d)?'':d.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})}
+function centerSearchText(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function centerActivityDate(a){const m=centerMeta(a);return [m.tracking?.created_at,m.last_change?.when,centerPending(a)?.created_at].filter(Boolean).sort().at(-1)||''}
+function centerFilteredAppointments(){
+ const f=centerFilter,[from,to]=centerDateRange(),q=centerSearchText(f.name);
+ return state.appointments.filter(a=>{
+  const m=centerMeta(a),origin=centerOrigin(a),when=f.basis==='appointment'?a.date:centerLocalDate(f.basis==='activity'?centerActivityDate(a):m.tracking?.created_at);
+  if(q&&!centerSearchText(client(a.client).name).includes(q))return false;
+  if(f.origin&&origin!==f.origin)return false;
+  const pending=centerPending(a);
+  if(f.situation==='cancel_request'&&pending?.kind!=='cancel'||f.situation==='reschedule_request'&&pending?.kind!=='reschedule')return false;
+  if(f.situation&&!['cancel_request','reschedule_request'].includes(f.situation)&&centerSituation(a).key!==f.situation)return false;
+  // Unknown creation times are not guessed; show them with an explicit label in the default creation view.
+  if((from||to)&&when&&(from&&when<from||to&&when>to))return false;
+  if((from||to)&&!when&&f.period==='custom')return false;
+  if(f.onlyUnread&&state.notificationReads?.[centerKey(a)])return false;
+  return true;
+ }).sort((a,b)=>String(f.basis==='activity'?centerActivityDate(b):centerMeta(b).tracking?.created_at||'').localeCompare(String(f.basis==='activity'?centerActivityDate(a):centerMeta(a).tracking?.created_at||''))||String(b.date+' '+b.time).localeCompare(String(a.date+' '+a.time))||String(a.id).localeCompare(String(b.id)));
+}
+function centerCard(a){
+ const m=centerMeta(a),t=m.tracking||{},s=centerSituation(a),pending=centerPending(a),change=m.last_change,read=!!state.notificationReads?.[centerKey(a)];
+ const origin=t.origin==='online'?'Agendado pela cliente · online':t.origin==='manual'?'Agendado manualmente pela profissional':'Origem não registrada';
+ const terminal=['Cancelado','No show','Concluído'].includes(a.status),professional=t.professional||state.settings.professional||'Profissional do estúdio';
+ const changeText=change?.kind==='reschedule'?'Reagendado: '+fmt(change.old_date)+' às '+change.old_time+' → '+fmt(change.new_date)+' às '+change.new_time:change?.kind==='status'&&change.new_status==='Cancelado'?'Cancelado':change?.kind==='status'&&change.new_status==='No show'?'Não compareceu':'';
+ return '<article class="center-appointment'+(read?'':' center-unread')+'" data-center-appointment="'+e(a.id)+'"><div class="center-appointment-head"><strong>'+e(client(a.client).name)+'</strong>'+btn(s.label,'centerStatus:'+a.id,'smallbtn center-status center-status-'+s.tone)+'</div><div class="center-appointment-body"><div class="center-appointment-information"><p class="center-slot">'+icon('calendar')+' <strong>'+e(fmt(a.date,{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}))+' · '+e(a.time)+'</strong></p><p>'+icon('palette')+' <span>'+e(service(a.service).name)+' · '+num(a.duration)+' min</span></p><p>'+icon('profile')+' <span>'+e(professional)+'</span></p></div><strong class="center-price">'+money(a.price)+'</strong></div><div class="center-appointment-meta"><span>'+e(origin)+'</span><span>Criado em: '+e(centerTimestamp(t.created_at))+'</span>'+(!terminal&&a.status==='Pendente'?'<span class="small muted">Reserva pendente pelas regras do estúdio.</span>':!terminal?'<span class="small muted">Horário reservado · presença independente.</span>':'')+'</div>'+
+ (pending?'<div class="center-change center-pending">'+e(pending.kind==='cancel'?'Cancelamento solicitado pela cliente':'Reagendamento solicitado pela cliente')+' · '+e(centerTimestamp(pending.created_at))+' '+btn('Analisar pedido','centerRequests','smallbtn')+'</div>':'')+
+ (changeText?'<div class="center-change">'+e(changeText)+' · '+e(centerActorLabel(change.actor_origin))+' · '+e(centerTimestamp(change.when))+'</div>':'')+
+ '<div class="actions center-card-actions">'+btn('Ver atendimento','appointment:'+a.id,'smallbtn')+btn('Ver cliente','clientProfile:'+a.client,'smallbtn')+(!read?btn('Marcar como lido','noticeRead:'+encodeURIComponent(centerKey(a)),'smallbtn','check'):'<span class="small muted">Lida</span>')+'</div></article>';
+}
+function centerPaint(){
+ const list=document.getElementById('centerAppointments'),other=document.getElementById('centerOther');if(!list||!other||!state)return;
+ const rows=centerFilteredAppointments(),f=centerFilter,limit=40;
+ if(f.offset>=rows.length)f.offset=Math.max(0,Math.floor(Math.max(0,rows.length-1)/limit)*limit);
+ list.innerHTML='<div class="center-count"><span>'+rows.length+' agendamento(s) · '+(f.basis==='created'?'ordem de criação':f.basis==='activity'?'movimentações mais recentes':'filtro por data de atendimento')+'</span></div>'+
+ (rows.length?rows.slice(f.offset,f.offset+limit).map(centerCard).join(''):'<p class="muted center-empty">Nenhum agendamento neste filtro.</p>')+
+ (rows.length>limit?'<div class="actions">'+(f.offset?btn('Anterior','centerPage:'+Math.max(0,f.offset-limit),'smallbtn'):'')+(f.offset+limit<rows.length?btn('Próxima','centerPage:'+(f.offset+limit),'smallbtn'):'')+'<span class="small muted">'+(f.offset+1)+'–'+Math.min(rows.length,f.offset+limit)+' de '+rows.length+'</span></div>':'');
+ const alerts=unreadNotifications().filter(n=>!n.appointment);
+ const otherOpen=other.querySelector('details')?.open??alerts.some(n=>n.key.startsWith('portal-request:'));other.innerHTML=alerts.length?'<details class="center-other" '+(otherOpen?'open':'')+'><summary>Outros avisos e solicitações ('+alerts.length+')</summary><div class="center-alert-list">'+alerts.map(n=>'<article class="center-alert"><strong>'+e(n.name)+'</strong><p>'+e(n.detail)+'</p>'+(n.created?'<p class="small muted">'+e(centerTimestamp(n.created))+'</p>':'')+'<div class="actions">'+btn(n.link,n.act,'smallbtn')+btn('Marcar como lido','noticeRead:'+encodeURIComponent(n.key),'smallbtn','check')+'</div></article>').join('')+'</div></details>':'';
+ [list,other].forEach(el=>el.querySelectorAll('button[data-act]').forEach(b=>b.type='button'));
+ const error=document.getElementById('centerError');if(error)error.textContent=centerError;
+}
 function notificationsDialog(){
- const unread=unreadNotifications();
- dialog('Central de notificações',unread.length?'<div class="actions" style="justify-content:flex-end;margin-bottom:12px">'+btn('Marcar todas como lidas','noticeReadAll','smallbtn','check')+'</div>'+unread.map(n=>'<div class="notification-row listrow"><div><strong>'+e(n.name)+'</strong><p class="muted small">'+e(n.detail)+'</p></div><div class="actions">'+btn(n.link,n.act,'smallbtn')+btn('Marcar como lido','noticeRead:'+encodeURIComponent(n.key),'smallbtn','check')+'</div></div>').join(''):empty('Você está em dia. Não há notificações pendentes.'),null);
+ const f=centerFilter;
+ dialog('Central de notificações','<div id="notification-center"><div class="center-toolbar"><div class="formgrid center-filters">'+
+ field('center_name','Buscar cliente',f.name,'search','autocomplete="off"')+
+ select('center_period','Período',[['7','Últimos 7 dias'],['15','Últimos 15 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['365','Último ano'],['all','Todos os períodos'],['custom','Personalizado']],f.period)+
+ select('center_basis','Buscar pela data',[['activity','Criação ou última movimentação'],['created','Criação do agendamento'],['appointment','Dia do atendimento']],f.basis)+select('center_situation','Situação',centerSituations,f.situation)+
+ select('center_origin','Origem',[['','Todas'],['online','Cliente · online'],['manual','Profissional · manual'],['unknown','Não registrada']],f.origin)+
+ '<div class="field center-unread-filter"><label><input type="checkbox" id="center_unread" '+(f.onlyUnread?'checked':'')+'> Apenas não lidas</label></div>'+
+ '<div id="center_custom" class="field full center-custom" '+(f.period!=='custom'?'hidden':'')+'>'+field('center_from','De',f.from,'date')+field('center_to','Até',f.to,'date')+'</div></div>'+
+ '<div class="actions center-toolbar-actions">'+btn('Atualizar','centerRefresh','smallbtn')+btn('Marcar todas como lidas','noticeReadAll','smallbtn','check')+'</div><p id="centerError" class="small negative" role="status"></p></div><div id="centerAppointments" class="center-appointments"></div><div id="centerOther"></div></div>',null);
+ const bind=(id,key,event='change')=>{const el=document.getElementById(id);if(!el)return;el.addEventListener(event,()=>{centerFilter[key]=el.type==='checkbox'?el.checked:el.value;centerFilter.offset=0;document.getElementById('center_custom').hidden=centerFilter.period!=='custom';centerPaint()})};
+ bind('f_center_name','name','input');bind('f_center_period','period');bind('f_center_basis','basis');bind('f_center_situation','situation');bind('f_center_origin','origin');bind('center_unread','onlyUnread');bind('f_center_from','from');bind('f_center_to','to');
+ centerPaint();
 }
 async function openNotifications(refresh=false){
- if(masterBusy)return;
- if(refresh&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked()&&StudioCloud.hasSession()){
-  masterBusy=true;
-  try{const p=await StudioCloud.load();if(!StudioCloud.hasSession())return;state=hydrate(p);lastSaved=JSON.stringify(state);render()}
-  catch(err){notify('Não foi possível atualizar: '+err.message)}
-  finally{masterBusy=false}
- }
- if(state){try{portalEventRows=await StudioCloud.portalEvents();}catch(err){notify("Não foi possível atualizar todos os avisos: "+err.message)}notificationsDialog();}
+ if(centerLoading||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return notify('Aguarde a sincronização e tente novamente.');
+ if(!state)return;centerLoading=true;const epoch=workspaceEpoch;const already=!!document.getElementById('notification-center');
+ if(!already){centerError='Consultando agendamentos…';notificationsDialog();}
+ try{
+  if(refresh){masterBusy=true;try{const p=await StudioCloud.load();if(epoch!==workspaceEpoch||!StudioCloud.hasSession())return;state=hydrate(p);lastSaved=JSON.stringify(state);}finally{masterBusy=false;}}
+  const rows=await StudioCloud.appointmentCenter({action:'list'});if(epoch!==workspaceEpoch||!state)return;
+  if(!Array.isArray(rows))throw Error('Resposta inválida da central.');
+  appointmentCenterRows=new Map(rows.map(x=>[x.id,x]));centerError='';
+  try{portalEventRows=await StudioCloud.portalEvents();}catch{}
+  try{portalRows=await StudioCloud.portalAdminList();}catch{}
+  try{const wait=await StudioCloud.portalWaitlist(false);portalWaitRows=wait?.waitlist||[];}catch{}
+  if(epoch===workspaceEpoch&&state){render();centerPaint();}
+ }catch(err){if(epoch===workspaceEpoch&&state){centerError='Não foi possível atualizar todos os dados: '+err.message;centerPaint();}}
+ finally{centerLoading=false;}
 }
 async function markNotifications(key){
+ if(centerLoading||masterBusy)return notify('Aguarde a atualização da central.');
  const pending=unreadNotifications().filter(n=>!key||n.key===key);
- if(!pending.length)return notificationsDialog();
- const draft=structuredClone(state),read={};
- for(const n of allNotifications())if(state.notificationReads?.[n.key])read[n.key]=state.notificationReads[n.key];
- for(const n of pending)read[n.key]=new Date().toISOString();
- draft.notificationReads=read;
- try{await masterCommit(draft,'Notificações marcadas como lidas.',notificationsDialog)}catch(err){notify(err.message)}
+ if(!pending.length){centerPaint();return;}
+ const draft=structuredClone(state);draft.notificationReads={...(state.notificationReads||{})};
+ for(const n of pending)draft.notificationReads[n.key]=new Date().toISOString();
+ try{await masterCommit(draft,'Notificações marcadas como lidas.',()=>{centerPaint()})}catch(err){notify(err.message)}
 }
+function centerStatusForm(aid){
+ if(centerLoading||masterBusy)return notify('Aguarde a atualização da central.');
+ const a=state.appointments.find(x=>x.id===aid);if(!a)return;
+ const current=centerSituation(a),terminal=['Cancelado','No show','Concluído'].includes(a.status),meta=centerMeta(a);
+ if(terminal){dialog('Situação · '+client(a.client).name,'<div class="center-terminal"><strong>'+e(current.label)+'</strong><p>Registro encerrado. Consulte o atendimento e o histórico para conferir a origem e as alterações.</p>'+btn('Ver atendimento','appointment:'+aid,'smallbtn')+btn('Voltar à central','centerBack','smallbtn')+'</div>',null);return;}
+ const options=centerSituations.filter(([k])=>['pending','confirmed','early','ontime','late','cancelled','noshow','completed'].includes(k));
+ form('Situação · '+client(a.client).name,'<div class="field full"><strong>'+e(fmt(a.date))+' às '+e(a.time)+'</strong><p class="small muted">A confirmação de presença é independente da reserva, do sinal e da disponibilidade. Registre após a resposta da cliente.</p></div>'+
+ select('presence','Situação',options,current.key,true)+field('minutes','Minutos',Math.abs(centerAttendance(a)?.diff||0)||5,'number','min="1" max="1439" step="1"')+
+ '<div id="centerStatusHint" class="field full small muted"></div><div class="field full">'+btn('Voltar à central','centerBack','smallbtn')+'</div>',async v=>{
+  const row=state.appointments.find(x=>x.id===aid);if(!row||row.date!==a.date||row.time!==a.time)throw Error('O agendamento mudou. Atualize a central.');
+  if(v.presence==='completed'){complete(aid,()=>returnToCenter());return;}
+  if(['pending','confirmed'].includes(v.presence)){
+   const result=await StudioCloud.appointmentCenter({action:'set_presence',appointment_id:aid,presence_status:v.presence,expected_date:a.date,expected_time:a.time});
+   appointmentCenterRows.set(aid,{...meta,tracking:result});notify('Confirmação de presença registrada. O horário não foi alterado.');notificationsDialog();return;
+  }
+  if(['late','early','ontime'].includes(v.presence)){
+   if(row.date>attendanceToday())throw Error('Registre a chegada no dia do atendimento ou depois.');
+   const delta=v.presence==='ontime'?0:StudioRules.number(v.minutes,'Minutos',1,1439,true)*(v.presence==='early'?-1:1),arrival=mins(row.time)+delta;
+   if(arrival<0||arrival>=1440)throw Error('O registro precisa pertencer ao dia do atendimento.');
+   const draft=StudioRules.updateAttendance(state,aid,{...(row.attendance||{}),arrival:hour(arrival)});
+   await masterCommit(draft,'Pontualidade registrada no histórico.',()=>returnToCenter());return;
+  }
+  if(v.presence==='noshow'&&(row.date>attendanceToday()||row.date===attendanceToday()&&row.time>attendanceNow()))throw Error('O horário ainda não ocorreu.');
+  if(['cancelled','noshow'].includes(v.presence)){
+   if(!window.confirm(v.presence==='cancelled'?'Cancelar o atendimento e liberar o horário?':'Registrar ausência e aplicar a política de faltas?'))return;
+   const draft=StudioRules.changeStatus(state,aid,v.presence==='cancelled'?'Cancelado':'No show');
+   await masterCommit(draft,'Situação registrada no histórico.',()=>returnToCenter());return;
+  }
+  throw Error('Situação inválida.');
+ },'Salvar situação');
+ const fieldNode=document.getElementById('f_minutes'),statusNode=document.getElementById('f_presence'),hint=document.getElementById('centerStatusHint');
+ const update=()=>{const show=['late','early'].includes(statusNode.value);fieldNode.closest('.field').hidden=!show;fieldNode.disabled=!show;fieldNode.required=show;hint.textContent=statusNode.value==='completed'?'A conclusão abrirá o recebimento e os controles financeiros existentes.':statusNode.value==='cancelled'?'O cancelamento libera a reserva e respeita sinais e estornos.':statusNode.value==='noshow'?'A falta fica no histórico e aplica as regras do estúdio.':'';};statusNode.onchange=update;update();
+}
+function returnToCenter(){notificationsDialog();setTimeout(()=>{if(document.getElementById('notification-center'))openNotifications(true)},0)}
 async function phoneManage(cid,action='status'){
  if(action==='enable'&&isArchived(client(cid)))return notify('Restaure a cliente antes de liberar seu acesso.');
  if(masterBusy)return;
@@ -2950,7 +3064,7 @@ function appointmentAddonsForm(aid){
  const update=()=>{const el=document.getElementById('addon-edit-quote');try{const n=quote();el.textContent=money(n.price)+' · '+n.duration+' min';if(n.duration>a.duration){const warn=StudioRules.adminSlotWarnings(state,n,a.id);if(warn.length)el.innerHTML+='<div class="callout">'+warn.map(w=>'<p>'+e(w)+'</p>').join('')+'</div>'}}catch(err){el.textContent=err.message}};
  document.getElementById('modalForm').addEventListener('input',update);update();
 }
-function complete(aid){
+function complete(aid,after=null){
  const a=state.appointments.find(x=>x.id===aid);if(!a||['Concluído','Cancelado','No show'].includes(a.status))return;
  const adv=StudioRules.pixAdvance(state,aid).received,remaining=StudioRules.roundMoney(StudioRules.netPrice(a)-adv);
  const summary='<div class="summary field full">Valor total: <strong>'+money(a.price)+'</strong><p>Desconto de cashback: '+money(StudioRules.discount(a))+'</p><p>Sinal já recebido: '+money(adv)+'</p><p>Saldo a receber: <strong>'+money(remaining)+'</strong></p></div>';
@@ -2965,7 +3079,7 @@ function complete(aid){
    const extra=extraAmount>0?{amount:extraAmount,method:v.extraMethod,desc:v.extraReason,confirmed:!!v.extraConfirmed}:null;
    const method=remaining>0?v.method:StudioRules.netPrice(a)===0&&StudioRules.discount(a)>0?'Cashback':'Pix';
    const draft=StudioRules.completeAppointment(state,aid,{today,id,method,parts:paymentParts(v),cardKind:v.cardKind,extra});
-   await masterCommit(draft,'Atendimento concluído; recebimentos e fidelidade atualizados.',()=>appointment(aid));
+   await masterCommit(draft,'Atendimento concluído; recebimentos e fidelidade atualizados.',after||(()=>appointment(aid)));
   },'Confirmar conclusão e recebimento');
  if(remaining>0){bindPaymentFields(remaining);bindCardType();}
 }
@@ -3072,7 +3186,7 @@ function clientMoneyForm(cid,mode,lid=''){
    Do not store them in the studio snapshot or the browser cache. */
 const historySources={
  clients:'Cadastro',client_details:'Dados e observações',customer_details:'Dados pessoais e emergência',customer_access_events:'Acesso ao portal',first_access:'Primeiro acesso',
- appointments:'Agendamento e atendimento',appointment_details:'Detalhes do atendimento',technical_records:'Ficha técnica',stock_movements:'Materiais utilizados',
+ appointments:'Agendamento e atendimento',appointment_tracking:'Origem e confirmação de presença',appointment_attendance:'Pontualidade do atendimento',appointment_details:'Detalhes do atendimento',technical_records:'Ficha técnica',stock_movements:'Materiais utilizados',
  ledger_entries:'Financeiro',ledger_details:'Detalhes financeiros',pix_movements:'Movimentação Pix',finance_evidence:'Comprovante',receipts:'Recibo',customer_balance_events:'Crédito e débito',
  relationship_notices:'Notificação / WhatsApp',email_outbox:'E-mail',automation_alerts:'Acompanhamento',manual_contact:'Contato registrado',portal_activity:'Atividade no portal',
  portal_acknowledgments:'Ciência e termo',portal_requests:'Agendamento online',portal_changes:'Reagendamento e cancelamento',portal_waitlist:'Lista de espera',
@@ -3081,13 +3195,13 @@ const historySources={
  academy_payment_adjustments:'Ajuste de pagamento',academy_progress:'Progresso do curso',academy_comments:'Comentário em aula',academy_certificates:'Certificado'
 };
 const historyOperations={insert:'Registrado',update:'Alterado',delete:'Removido do cadastro atual',contact_attempt:'Tentativa registrada',contact_confirmed:'Contato confirmado pela profissional'};
-const historyFields={name:'Nome',client_name:'Cliente',service_name:'Serviço',appointment_date:'Data',start_time:'Horário',duration_minutes:'Duração (min)',price:'Valor',cost:'Custo',entry_date:'Data do lançamento',entry_type:'Tipo de lançamento',description:'Descrição',category:'Categoria',amount:'Valor',status:'Situação',payment_method:'Forma de pagamento',payments:'Pagamentos',notes:'Observações',note:'Observação',message:'Mensagem',title:'Título',channel:'Canal',result:'Resultado',old_date:'Data anterior',new_date:'Nova data',old_time:'Horário anterior',new_time:'Novo horário',repair_count:'Reparos',reason:'Motivo',kind:'Tipo',addons:'Adicionais',consent:'Consentimento',email_changed:'E-mail alterado',phone_changed:'Telefone alterado',birth_date_changed:'Nascimento alterado',cashback:'Cashback',no_show_count:'Faltas',last_visit:'Última visita',technical_record_changed:'Ficha técnica alterada',completed_at:'Concluído em',manual_sent_at:'Envio registrado em',manual_dismissed_at:'Dispensado em',read_at:'Lido em',active:'Ativo',email:'E-mail',phone:'Telefone',birth_date:'Nascimento',emergency_name:'Contato de emergência',emergency_phone:'Telefone de emergência',cpf:'CPF',ledger:'Lançamento',professional:'Profissional',tech:'Técnica',color:'Cor',total_price:'Valor total',due_date:'Vencimento',created_at:'Criado em',updated_at:'Atualizado em',occurred_on:'Data',event_kind:'Evento',file_name:'Arquivo',mime:'Tipo do arquivo',payment_date:'Data do pagamento'};
+const historyFields={origin:'Origem do agendamento',presence_status:'Confirmação de presença',presence_updated_at:'Confirmação alterada em',scheduled_date:'Data prevista',scheduled_time:'Horário previsto',attendance:'Pontualidade',arrival:'Chegada',lateMinutes:'Atraso em minutos',name:'Nome',client_name:'Cliente',service_name:'Serviço',appointment_date:'Data',start_time:'Horário',duration_minutes:'Duração (min)',price:'Valor',cost:'Custo',entry_date:'Data do lançamento',entry_type:'Tipo de lançamento',description:'Descrição',category:'Categoria',amount:'Valor',status:'Situação',payment_method:'Forma de pagamento',payments:'Pagamentos',notes:'Observações',note:'Observação',message:'Mensagem',title:'Título',channel:'Canal',result:'Resultado',old_date:'Data anterior',new_date:'Nova data',old_time:'Horário anterior',new_time:'Novo horário',repair_count:'Reparos',reason:'Motivo',kind:'Tipo',addons:'Adicionais',consent:'Consentimento',email_changed:'E-mail alterado',phone_changed:'Telefone alterado',birth_date_changed:'Nascimento alterado',cashback:'Cashback',no_show_count:'Faltas',last_visit:'Última visita',technical_record_changed:'Ficha técnica alterada',completed_at:'Concluído em',manual_sent_at:'Envio registrado em',manual_dismissed_at:'Dispensado em',read_at:'Lido em',active:'Ativo',email:'E-mail',phone:'Telefone',birth_date:'Nascimento',emergency_name:'Contato de emergência',emergency_phone:'Telefone de emergência',cpf:'CPF',ledger:'Lançamento',professional:'Profissional',tech:'Técnica',color:'Cor',total_price:'Valor total',due_date:'Vencimento',created_at:'Criado em',updated_at:'Atualizado em',occurred_on:'Data',event_kind:'Evento',file_name:'Arquivo',mime:'Tipo do arquivo',payment_date:'Data do pagamento'};
 const historyOmit=new Set(['id','client_id','source_id','owner_uid','actor','created_by','updated_by','decided_by','issued_by','voided_by','resolved_by','user_id','token','token_hash','object_key','recipient_hash','request_id','sha256','slot','representation','ordinal','absent','email_hash','bank_reference','proof_ref','photo','photos','photoData','cpf','email','phone','birth_date','emergency_phone','emergency_name']);
 const historyResultLabels={tentativa:'Tentativa de contato',enviado:'Envio confirmado',respondido:'Cliente respondeu',sem_resposta:'Sem resposta'};
 function historyValue(k,v){
  if(v===null||v===undefined||v==='')return '—';
  if(typeof v==='boolean')return v?'Sim':'Não';
- if(k==='result')return historyResultLabels[v]||String(v);
+ if(k==='result')return historyResultLabels[v]||String(v);if(k==='origin')return centerActorLabel(v);if(k==='presence_status')return v==='confirmed'?'Confirmado':'A confirmar';
  if(typeof v==='number'&&/^(price|cost|amount|cashback|total_price|base_price|extra_price|total|gross|discount|fee)$/.test(k))return money(v);
  if(typeof v==='string'&&/^\d{4}-\d\d-\d\d(?:T|$)/.test(v)){if(v.length===10)return v.split('-').reverse().join('/');const dt=new Date(v);if(!isNaN(dt))return dt.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}
  if(Array.isArray(v))return v.map(x=>historyValue(k,x)).join('; ')||'—';
@@ -3875,7 +3989,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
    catch(err){notify(err.message+' Confira o Perfil e os parâmetros de sinal.');return}
    if(!window.confirm('Ao ativar, clientes autenticadas com atendimento ativo poderão receber a chave Pix, nome e cidade do recebedor para pagar o sinal. Confira a conta cadastrada. Ativar?'))return;
  }
- state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='photoDelete')return deletePhotoRecord(b);if(a==='serviceDelete')return deleteServiceRecord(b);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
+ state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='photoDelete')return deletePhotoRecord(b);if(a==='serviceDelete')return deleteServiceRecord(b);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts'||a==='centerRefresh')return openNotifications(true);if(a==='centerStatus')return centerStatusForm(b);if(a==='centerBack')return returnToCenter();if(a==='centerPage'){centerFilter.offset=Number(b)||0;centerPaint();return}if(a==='centerRequests'){go('portalRequests');return;}if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
 function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;resetPhotoSelection();recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='care')refreshCare();if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
 // Pointer events cover mouse, pen and touch; the handle reserves the touch gesture.
 function dispatchServiceReorder(grid,from,to){
@@ -4030,6 +4144,7 @@ if(typeof setInterval==='function')setInterval(checkAdministrativeExpiry,30000);
 if(typeof setInterval==='function'){
  setInterval(refreshAttendanceClock,15000);
  setInterval(refreshAdminDisplayOrder,60000);
+ setInterval(()=>{if(state&&document.getElementById('notification-center')&&!document.hidden&&!centerLoading&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())openNotifications(true)},60000);
  setInterval(()=>{if(state&&page==='agenda'&&!tab&&date===attendanceToday()&&!document.hidden&&modalEl.classList.contains('hidden')&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())refreshPortal(true)},90000);
 }
 startAdministrative();

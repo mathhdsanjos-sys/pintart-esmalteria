@@ -151,7 +151,7 @@ function adminFixtures(){
 const photo="https://pintart.invalid/studio/logo-pintart.webp";
 const service={id:"s",name:"Manutenção básica de alongamento até 28 dias",category:"Alongamento",subcategory:"Manutenções",price:150,duration:60,maximum_days:28,description:"Exemplo de manutenção para o teste visual. Fotos completas, sem recorte.",photos:[{id:"p",image:photo,title:"Exemplo de manutenção básica"}],addons:[{id:"r",name:"Reposição de unha quebrada",price:15,duration:15,max_qty:10},{id:"c",name:"Reposição de cantinho descolado ou roído",price:10,duration:10,max_qty:10}]};
 const catalog={name:"Cliente fictícia com nome comprido",today:"2026-12-25",open:true,wait_open:true,services:[service,{id:"b",name:"Aplicação de blindagem",category:"Blindagem",price:120,duration:45},{id:"d",name:"Manutenção decorada de alongamento",category:"Alongamento",price:180,duration:90,photos:[{id:"p2",image:photo,title:"Exemplo de foto longa"}]}],content:{studio:"Pintart Esmalteria",professional:"Profissional de teste",phone:"+5547999999999",address:"Rua Teste, 123",pix:"12345678000199",pix_bank:"Banco Itaú Unibanco S.A.",special_hours:[{date:"2027-01-02",enabled:true,periods:[{start:"09:00",end:"15:00"}]}],email:"teste@example.invalid",about:"Sobre o estúdio. Conteúdo fictício de validação.",rules:"Agendamentos por categoria e serviço. Regras de teste.",weekly_hours:{1:{enabled:true,periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"21:00"}]}},media:[{id:"product",type:"products",title:"Produto fictício para cuidado das unhas",image:photo,category:"Cuidado",description:"Descrição de teste",url:"https://example.invalid/"},{id:"course",type:"courses",title:"Curso fictício",image:photo,description:"Curso de teste"}]}};
-const response={appointments:[{id:"july",service:"Manutenção de julho",date:"2027-07-08",time:"13:00",status:"Confirmado",price:150,duration:60,repair_addons:[]},{id:"past",service:"Atendimento concluído",date:"2026-12-10",time:"09:00",status:"Concluído",price:100,duration:45,repair_addons:[]},{id:"a",service:"Manutenção de alongamento",date:"2027-01-08",time:"08:00",status:"Confirmado",price:150,duration:60,can_change:true,can_repair:true,repair_addons:[]},{id:"march",service:"Manutenção de março",date:"2027-03-11",time:"10:00",status:"Pendente",price:150,duration:60,repair_addons:[]}],requests:[],cashback:10,waitlist:[{id:"w",service:"Manutenção decorada",date:"2027-01-08",period:"morning",desired_dates:["2027-01-08","2027-01-09"],status:"Aguardando",note:"Também posso no próximo dia"}]};
+const response={appointments:[{id:"july",service:"Manutenção de julho",date:"2027-07-08",time:"13:00",status:"Confirmado",price:150,duration:60,repair_addons:[]},{id:"past",service:"Atendimento concluído",date:"2026-12-10",time:"09:00",status:"Concluído",price:100,duration:45,repair_addons:[],tracking:{origin:"manual",created_at:"2026-12-01T14:00:00Z",presence_status:"confirmed"},attendance:{arrival:"08:52"},timeline:[{kind:"attendance",when:"2026-12-10T11:52:00Z",time:"09:00",attendance:{arrival:"08:52"},actor_origin:"manual"}]},{id:"a",service:"Manutenção de alongamento",date:"2027-01-08",time:"08:00",status:"Confirmado",price:150,duration:60,can_change:true,can_repair:true,repair_addons:[],tracking:{origin:"online",created_at:"2026-12-01T14:00:00Z",presence_status:"pending"}},{id:"march",service:"Manutenção de março",date:"2027-03-11",time:"10:00",status:"Pendente",price:150,duration:60,repair_addons:[]}],requests:[],cashback:10,waitlist:[{id:"w",service:"Manutenção decorada",date:"2027-01-08",period:"morning",desired_dates:["2027-01-08","2027-01-09"],status:"Aguardando",note:"Também posso no próximo dia"}]};
 async function customerSetup(page){
  await page.goto("https://pintart.invalid/studio/customer-fixture");
  await page.addScriptTag({content:read("phone.js")});await page.addScriptTag({content:read("pix.js")});
@@ -381,6 +381,9 @@ async function appointmentsInteractions(page){
  assert.match(await history.locator(".appointment-month-group").innerText(),/Manutenção de julho/);
  await history.locator("#appointment-scope").selectOption("history");
  assert.match(await history.locator(".appointment-month-group").innerText(),/Atendimento concluído/);
+ await history.locator(".customer-appointment-timeline summary").click();
+ assert.match(await history.locator(".customer-appointment-timeline").innerText(),/08:52/);
+ assert.match(await history.locator(".appointment-month-group").innerText(),/Agendado pela profissional/);
  await history.locator("#appointment-scope").selectOption("upcoming");
  await history.locator("#appointment-month").selectOption("2027-01");
  await history.locator('[data-repair="a"]').click();
@@ -454,6 +457,54 @@ async function customerMenuInteractions(page){
  await page.evaluate(()=>{delete window.fixture.content.tab_order;window.testPortalOrder(window.fixture.content)});
  console.log("Menu único: 11 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
+
+async function appointmentCenterInteractions(page){
+ await page.evaluate(()=>{
+  close();StudioCloud.save=async()=>{};const stamp=new Date().toISOString(),oldStamp=new Date(Date.now()-180*86400000).toISOString();
+  const future=day(3,today),past=day(-1,today);
+  state=hydrate({settings:{professional:"Raquel"},clients:[{id:"co",name:"Cliente Online"},{id:"cm",name:"Cliente Manual"},{id:"cc",name:"Cliente Cancelada"}],services:[{id:"cs",name:"Manutenção teste",price:120,duration:60}],appointments:[
+   {id:"online",client:"co",service:"cs",date:future,time:"10:00",duration:60,price:120,status:"Confirmado"},
+   {id:"manual",client:"cm",service:"cs",date:past,time:"09:00",duration:60,price:120,status:"Confirmado"},
+   {id:"cancel",client:"cc",service:"cs",date:future,time:"12:00",duration:60,price:120,status:"Cancelado"}
+  ]});cloudStatus="online";portalRows=[];portalWaitRows=[];portalEventRows=[{id:"ce1",kind:"appointment",client:"Cliente Online",message:"Novo agendamento"},{id:"ce2",kind:"portal_requests",client:"Cliente Online",message:"Solicitado"}];
+  appointmentCenterRows=new Map([
+   ["online",{id:"online",tracking:{origin:"online",created_at:stamp,presence_status:"pending"}}],
+   ["manual",{id:"manual",tracking:{origin:"manual",created_at:stamp,presence_status:"pending"}}],
+   ["cancel",{id:"cancel",tracking:{origin:"online",created_at:oldStamp,presence_status:"pending"},last_change:{kind:"status",new_status:"Cancelado",actor_origin:"online",when:stamp}}]
+  ]);
+  StudioCloud.appointmentCenter=async args=>args.action==="list"?[...appointmentCenterRows.values()]:{...appointmentCenterRows.get(args.appointment_id).tracking,presence_status:args.presence_status};
+  StudioCloud.load=async()=>structuredClone(state);StudioCloud.portalEvents=async()=>portalEventRows;StudioCloud.portalAdminList=async()=>portalRows;StudioCloud.portalWaitlist=async()=>({waitlist:[]});
+  window.centerBefore=JSON.stringify(state.appointments);notificationsDialog();
+ });
+ const center=page.locator("#notification-center"),cancel=center.locator('[data-center-appointment="cancel"]');
+ assert.equal(await center.locator(".center-appointment").count(),3);
+ assert.match(await cancel.innerText(),/Cancelado.*Cliente pelo portal/s);
+ assert.equal(await center.getByText("Novo agendamento",{exact:true}).count(),0);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:width<600?667:900});
+  const m=await measure(page,"modal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
+  console.log("Central de notificações: cartão único e layout",width);
+ }
+ await center.locator("#f_center_name").fill("manual");assert.equal(await center.locator(".center-appointment").count(),1);
+ await center.locator("#f_center_name").fill("");
+ await center.locator("#f_center_basis").selectOption("created");assert.equal(await cancel.count(),0);
+ await center.locator("#f_center_basis").selectOption("activity");assert.equal(await cancel.count(),1);
+ await center.locator("#f_center_origin").selectOption("online");assert.equal(await center.locator(".center-appointment").count(),2);
+ await center.locator("#f_center_origin").selectOption("");
+ await center.locator('[data-act="centerStatus:online"]').click();
+ await page.locator("#f_presence").selectOption("confirmed");
+ await page.getByRole("button",{name:"Salvar situação",exact:true}).click();
+ await center.locator('[data-act="centerStatus:online"]').getByText("Confirmado",{exact:true}).waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.appointments)),await page.evaluate(()=>window.centerBefore));
+ await center.locator('[data-act="centerStatus:manual"]').click();
+ await page.locator("#f_presence").selectOption("late");await page.locator("#f_minutes").fill("8");
+ await page.getByRole("button",{name:"Salvar situação",exact:true}).click();
+ await center.locator('[data-act="centerStatus:manual"]').getByText("Atrasou 8 min",{exact:true}).waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>state.appointments.find(a=>a.id==="manual").attendance.arrival),"09:08");
+ console.log("Central: autoria, cancelamento recente, filtros, presença independente e atraso de 8 min");
+ await page.waitForFunction(()=>!centerLoading);await page.evaluate(()=>close());
+}
+
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
@@ -466,6 +517,7 @@ async function main(){
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
   await profileInteractions(page);
+  await appointmentCenterInteractions(page);
   await page.evaluate(()=>{close();StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart",portalTabOrder:["overview","notifications","services","booking","appointments"]},ledger:[]});page="portalShare";tab="tabs";render()});
   await page.locator('[data-act="portalTabMove:appointments:up"]').click();
   await page.waitForFunction(()=>state.settings.portalTabOrder[2]==="appointments");
