@@ -11,5 +11,25 @@ const edited=run("AlbumTabs.change(null,'edit','blindagem',{name:'Blindagem espe
 const custom=run("AlbumTabs.change(edited,'create','custom',{name:'Coleção de verão',order:7})");ctx.custom=custom;assert.equal(run("AlbumTabs.membership({albumTabIds:['custom']},[{cat:'Blindagem'}],custom)[0].name"),'Coleção de verão');
 assert.throws(()=>run("AlbumTabs.change(custom,'create','duplicate',{name:'coleção de verão',order:8})"),/nome diferente/);
 assert.deepEqual(arr(run("AlbumTabs.membership({albumTabIds:['custom']},[{cat:'Blindagem'}],AlbumTabs.change(custom,'remove','custom')).map(t=>t.id)")),[]);
-assert.equal(run("AlbumTabs.tabs([]).length"),0);assert.match(admin,/draft.settings.inspirationAlbumTabs=AlbumTabs.change/);assert.match(admin,/item.albumTabIds=albumTabs\(draft\)/);assert.match(client,/data-album-tab/);assert.match(client,/inspirationServices\(x\).some\(s=>AlbumTabs.matches\(selected,s\)\)/);
+assert.equal(run("AlbumTabs.tabs([]).length"),0);assert.match(admin,/draft.settings\[key\]=AlbumTabs.change/);assert.match(admin,/item.albumTabIds=albumTabs\(draft\)/);assert.match(client,/data-album-tab/);assert.match(client,/inspirationServices\(x\).some\(s=>AlbumTabs.matches\(selected,s\)\)/);
+assert.deepEqual(arr(run("Array.from(AlbumTabs.catalogGroups(null,[{id:'a',category:'Alongamento'},{id:'r',category:'Reposição de Unha Quebrada'},{id:'b',category:'Blindagem'}]),([name,services])=>[name,services.map(s=>s.id)])")), [['Alongamento',['a']],['Banho de gel',[]],['Blindagem',['b']],['Esmaltação em gel',[]],['Troca de esmalte',[]]]);
+assert.deepEqual(arr(run("AlbumTabs.change(null,'edit','alongamento',{name:'Alongamento novo',order:2,catalogMatch:['Alongamento','Blindagem']}).find(t=>t.id==='alongamento').catalogMatch")),['alongamento','blindagem']);
+assert.equal(run("AlbumTabs.catalogMatches(AlbumTabs.change(null,'edit','alongamento',{name:'Alongamento novo',order:2,catalogMatch:[]}).find(t=>t.id==='alongamento'),{category:'Alongamento'})"),false);
+assert.match(admin,/btn\('Gerenciar categorias','albumCategories','smallbtn','settings'\)\+pageBtn/);assert.match(client,/groups=AlbumTabs.catalogGroups\(serviceAlbumCategories,services\)/);assert.match(client,/categoryOptions\(serviceGroups\(publicServices\(\)\)/);
+assert.match(admin,/servicePhotoCatalogTabs':'inspirationAlbumTabs'/);
+assert.match(client,/serviceAlbumCategories=data.service_catalog_categories/);
+assert.match(client,/inspiration_repair_needed/);
+assert.match(client,/repairYes.checked=true/);
 console.log('OK — cinco abas independentes, classificação múltipla, preservação dos serviços, categorias renomeadas/removidas e filtro de combinação.');
+// Test the actual customer selection path using a DOM-shaped fixture.
+const repairCtx={};vm.createContext(repairCtx);
+vm.runInContext(client.slice(client.indexOf(' function customerAddonSelection('),client.indexOf(' function renderBookingAddons(')),repairCtx);
+const repairSelect={dataset:{customerAddon:'repair'},value:'2',disabled:true};
+const decorField={dataset:{customerAddon:'decor'},value:'1',disabled:false};
+let wantsRepair=false;
+repairCtx.form={querySelector(selector){if(selector==='#inspiration-repair-quantities')return this.rows;if(selector.includes('inspiration_repair_needed'))return {value:wantsRepair?'yes':'no'};return null;},querySelectorAll(){return [repairSelect,decorField]},rows:{hidden:true,querySelectorAll(){return [repairSelect]}}};
+const rr=()=>JSON.parse(JSON.stringify(vm.runInContext('syncRepairFallback(form);customerAddonSelection(form)',repairCtx)));
+assert.deepEqual(rr(),[{id:'decor',qty:1}]);assert.equal(repairCtx.form.rows.hidden,true);
+wantsRepair=true;assert.deepEqual(rr(),[{id:'repair',qty:2},{id:'decor',qty:1}]);assert.equal(repairCtx.form.rows.hidden,false);
+wantsRepair=false;assert.deepEqual(rr(),[{id:'decor',qty:1}]);assert.equal(repairSelect.value,'2');
+console.log('OK — reparos opcionais em inspiração, adicionais fixos preservados e quantidades excluídas do cálculo quando não solicitadas.');
