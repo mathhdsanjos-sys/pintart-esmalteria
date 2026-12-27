@@ -510,7 +510,7 @@
    f.onsubmit=ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(f));lock(f,async()=>{payload.phone=window.PintartPhone.normalize(payload.phone,true);if(payload.emergency_phone)payload.emergency_phone=window.PintartPhone.normalize(payload.emergency_phone,true);const result=await api.workspace("profile_save",payload);await loadProfile();msg(result.pending?"Perfil salvo. As alterações de identificação aguardam aprovação.":"Perfil atualizado.")})};
  }
  // The public catalog and booking use the very same service and photo IDs.
- let serviceSaved=null, selectedEditorial=null;
+ let serviceSaved=null, selectedEditorial=null, serviceAlbumCategories=null;
  function servicePhotos(service){
    return (Array.isArray(service?.photos)?service.photos:[]).filter(p=>p&&p.id&&safeHttps(p.image));
  }
@@ -552,17 +552,17 @@
    service.value=options.some(s=>s.id===serviceId)?serviceId:"";
  }
  function catalogServiceMarkup(){
-   const services=publicServices();
+   const services=publicServices(),groups=AlbumTabs.catalogGroups(serviceAlbumCategories,services);
    const saveButton=p=>{const saved=serviceSaved?.has(p.id);return '<button type="button" class="btn service-save-button" data-save-service-photo="'+e(p.id)+'" data-save="'+(!saved)+'"'+(!serviceSaved?' disabled':'')+'>'+(saved?'Remover dos salvos':'Salvar no meu perfil')+'</button>'};
    const bookingButton=s=>catalog.open?'<button type="button" class="btn primary service-book-button" data-book-service="'+e(s.id)+'">Agendar serviço</button>':'';
    return '<h2>Serviços</h2><p class="muted service-intro">Conheça os procedimentos, valores e exemplos de cada serviço. '+(catalog.open?'Escolha o tipo de unha para ver os procedimentos correspondentes.':'A agenda online está fechada no momento.')+'</p>'+
-    (services.length?'<div class="service-category-list">'+Array.from(serviceGroups(services),([category,items])=>'<details class="service-group"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+'<div class="service-catalog">'+items.map(s=>{
+    (groups.size?'<div class="service-category-list">'+Array.from(groups,([category,items])=>'<details class="service-group"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+'<div class="service-catalog">'+items.map(s=>{
       const photos=servicePhotos(s);
       return '<article class="service-catalog-card"><div class="service-card-heading"><div>'+'<h3>'+e(s.name)+'</h3></div><div class="service-price"><strong>'+e(money(s.price))+'</strong></div></div>'+
         (s.description?'<p class="editorial-copy">'+e(s.description)+'</p>':'')+(s.maximum_days>0?'<p class="small muted">Manutenção até '+e(s.maximum_days)+' dias</p>':s.maintenance_days>0?'<p class="small muted">Prazo de manutenção: '+e(s.maintenance_days)+' dias</p>':'')+
         (photos.length?'<details class="service-photo-disclosure"><summary>Ver fotos ('+photos.length+')</summary><div class="service-photo-grid'+(photos.length===1?' single-photo':'')+'">'+photos.map(p=>'<figure class="service-photo-card">'+publicImage(p.image,p.title||s.name,'editorial-image service-photo')+'<figcaption>'+e(p.title||s.name)+'</figcaption>'+ '<div class="actions service-photo-actions">'+saveButton(p)+'</div></figure>').join('')+'</div></details>':'')+
         '<div class="service-card-footer"><small class="muted">Valor vigente. O preço é confirmado na data escolhida.</small>'+ (catalog.open?'<div class="actions service-actions">'+bookingButton(s)+'</div>':'')+'</div></article>';
-    }).join('')+'</div></div></details>').join('')+'</div>':'<p class="muted">Nenhum serviço ativo no momento.</p>');
+    }).join('')+(!items.length?'<p class="muted">Nenhum procedimento nesta modalidade.</p>':'')+'</div></div></details>').join('')+'</div>':'<p class="muted">Nenhuma modalidade disponível no catálogo.</p>');
  }
  function clearBookingReference(){selectedInspiration=null;selectedEditorial=null;}
  function keepReferenceForService(serviceId){
@@ -661,6 +661,7 @@
    serviceSaved=null;target.innerHTML='<p class="muted">Atualizando os serviços…</p>';
    try{
      const [,data]=await Promise.all([refreshLiveCatalog(),api.workspace("inspirations")]);if(!target.isConnected)return;
+     serviceAlbumCategories=data.service_catalog_categories;
      serviceSaved=new Set((data.favorites||[]).filter(f=>f.kind==="studio").map(f=>f.id));
      if(!target.hidden)renderServices();
    }catch(err){if(target.isConnected&&!target.hidden){target.innerHTML='<p>Não foi possível consultar os valores atuais.</p><button type="button" class="btn" data-catalog-retry>Tentar novamente</button>';target.querySelector("[data-catalog-retry]").onclick=()=>loadServices();msg(err.message);}}
@@ -671,9 +672,11 @@ const AlbumTabs=(()=>{
  const defaults=[['alongamento','Alongamento'],['banho-gel','Banho de gel'],['blindagem','Blindagem'],['esmaltacao-gel','Esmaltação em gel'],['troca-esmalte','Troca de esmalte']].map(([id,name],i)=>({id,name,order:i+1,match:[key(name)]}));
  function tabs(config){
   if(!Array.isArray(config))return defaults.map(x=>({...x,match:x.match.slice()}));
-  const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[]})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
+  const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[],...(Array.isArray(x.catalogMatch)?{catalogMatch:x.catalogMatch.filter(v=>typeof v==='string').map(key)}:{})})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
  }
  function matches(tab,service){return !tab.match.length||tab.match.includes(key(service.category??service.cat));}
+ function catalogMatches(tab,service){return !!service&&(tab.catalogMatch??tab.match).includes(key(service.category??service.cat));}
+ function catalogGroups(config,services){return new Map(tabs(config).map(t=>[t.name,services.filter(s=>catalogMatches(t,s))]));}
  function membership(photo,services,config){const available=tabs(config),assigned=photo.albumTabIds??photo.album_tab_ids;return Array.isArray(assigned)?available.filter(t=>assigned.includes(t.id)):available.filter(t=>t.match.length&&services.some(s=>matches(t,s)));}
  function change(config,action,id,values={}){
   const current=tabs(config),old=current.find(t=>t.id===id);
@@ -683,9 +686,9 @@ const AlbumTabs=(()=>{
   if(name.length<2||name.length>60||/[\u0000-\u001f\u007f]/.test(name)||current.some(t=>t.id!==id&&key(t.name)===key(name)))throw Error('Informe um nome diferente, entre 2 e 60 caracteres.');
   if(!Number.isInteger(order)||order<1||order>999)throw Error('Informe a ordem entre 1 e 999.');
   if(action==='create'&&current.length>=50)throw Error('Limite de 50 categorias.');
-  return tabs([...current.filter(t=>t.id!==id),{id,name,order,match:old?.match||[]}]);
+  return tabs([...current.filter(t=>t.id!==id),{id,name,order,match:old?.match||[],...(Array.isArray(values.catalogMatch)?{catalogMatch:values.catalogMatch.map(key)}:Array.isArray(old?.catalogMatch)?{catalogMatch:old.catalogMatch}:{})}]);
  }
- return {tabs,matches,membership,change};
+ return {tabs,matches,catalogMatches,catalogGroups,membership,change};
 })();
 
  const favoriteKey=x=>x.kind+":"+x.id;
@@ -814,6 +817,9 @@ const AlbumTabs=(()=>{
  function syncRepairFallback(form){
    const note=form.querySelector("#repair-unconfigured-note");
    if(note)note.hidden=!bookingRepairUnconfigured(form);
+   const rows=form.querySelector("#inspiration-repair-quantities");
+   if(rows){const yes=form.querySelector('[name="inspiration_repair_needed"]:checked')?.value==="yes";rows.hidden=!yes;rows.querySelectorAll("[data-customer-addon]").forEach(el=>el.disabled=!yes);}
+ 
  }
  function renderBookingAddons(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addons");if(!f||!target)return;
@@ -831,11 +837,13 @@ const AlbumTabs=(()=>{
    const fallback='<fieldset class="repair-choice"><legend>Precisa de reposição?</legend><label><input type="radio" name="repair_needed" value="no" checked>Não, nenhuma</label><label><input type="radio" name="repair_needed" value="yes">Sim, preciso</label></fieldset><div id="repair-unconfigured-note" class="callout repair-contact-note" hidden><p>Nenhuma reposição ou reparo está vinculado a este serviço. Se precisar de um reparo, fale com o estúdio antes de reservar.</p>'+contactLink+'</div>';
    const rowMarkup=x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade · '+e(x.duration)+' min</small>'+(preset.has(x.id)?'<small class="inspiration-included">Incluído nesta inspiração</small>':'')+'</label>'+(locked&&!isRepairAddon(x)?'<input type="hidden" data-customer-addon="'+e(x.id)+'" value="'+e(preset.get(x.id)||0)+'"><span>Incluído</span>':'<select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select>')+'</div>';
    const decorationMarkup=decorationOptions.length?'<div class="booking-decoration"><h3>'+e(locked?'Decoração da inspiração':'Adicionais de decoração')+'</h3><p class="small muted">'+e(locked?'A decoração escolhida pela profissional já está incluída.':'Escolha apenas os adicionais desejados.')+'</p>'+decorationOptions.map(rowMarkup).join("")+'</div>':'';
-   const repairMarkup=repairOptions.length?'<div class="booking-repairs"><h3>Reposição e reparos (opcional)</h3><p class="small muted">Selecione a quantidade das unhas quebradas ou dos cantinhos que precisam de reparo. Se não precisar, deixe em zero.</p>'+repairOptions.map(rowMarkup).join("")+'</div>':repairPrompt?fallback:'';
+   const hasPresetRepair=repairOptions.some(x=>Number(preset.get(x.id))>0);
+   const repairRows='<p class="small muted">Selecione quantas unhas precisam de reposição ou quantos cantinhos precisam de reparo.</p>'+repairOptions.map(rowMarkup).join("");
+   const repairMarkup=repairOptions.length?'<div class="booking-repairs"><h3>Reposição e reparos (opcional)</h3>'+(locked?'<fieldset class="repair-choice"><legend>Precisa repor alguma unha ou reparar algum canto?</legend><label><input type="radio" name="inspiration_repair_needed" value="no" '+(!hasPresetRepair?'checked':'')+'>Não</label><label><input type="radio" name="inspiration_repair_needed" value="yes" '+(hasPresetRepair?'checked':'')+'>Sim</label></fieldset><div id="inspiration-repair-quantities" '+(!hasPresetRepair?'hidden':'')+'>'+repairRows+'</div>':repairRows)+'</div>':repairPrompt?fallback:'';
    target.innerHTML=(options.length||repairPrompt?'<div class="booking-addons-card">'+decorationMarkup+repairMarkup+(options.length?'<div class="booking-addon-total" id="booking-addon-total" aria-live="polite"></div>':'')+'</div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
    const contactButton=target.querySelector("#repair-contact");
    if(contactButton)contactButton.onclick=()=>root.querySelector('[data-customer-tab="about"]')?.click();
-   updateBookingAddonTotal();
+   syncRepairFallback(f);updateBookingAddonTotal();
  }
  function updateBookingAddonTotal(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addon-total");if(!f||!target)return;
@@ -927,7 +935,8 @@ const AlbumTabs=(()=>{
          if(keepPhoto){selectedEditorial={...oldRef,serviceId:next.id,addons:pkg.selection,locked:true};selectedInspiration=oldRef.ref;}else clearBookingReference();
          renderServiceExamples();renderBookingAddons();
          for(const row of transferable){const field=Array.from(f.querySelectorAll("[data-customer-addon]")).find(el=>el.dataset.customerAddon===row.id&&el.tagName==="SELECT");if(field&&Array.from(field.options).some(o=>o.value===String(row.qty)))field.value=String(row.qty);}
-         updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
+         const repairYes=f.querySelector('[name="inspiration_repair_needed"][value="yes"]');if(repairYes&&transferable.some(r=>isRepairAddon((next.addons||[]).find(x=>x.id===r.id)||{})))repairYes.checked=true;
+         syncRepairFallback(f);updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
        };
      };
      const renderSlots=(q,args,previousTime="",previousAck="")=>{
