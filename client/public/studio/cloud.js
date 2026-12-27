@@ -166,6 +166,40 @@
    await validateSession();
    const row=await stateRpc("load");version=row.version;revisionJSON=JSON.stringify(row.payload);blocked=false;pending=0;emit("online");return row.payload;
  }
+ // Only a new, confirmed snapshot can advance the optimistic save version.
+ // Never perform a silent load() while a local write or form is in progress.
+ function displayOrderShape(payload){
+   const settings=payload?.settings||{};
+   return {services:settings.serviceDisplayOrder||[],categories:(settings.portalCategoryConfig||[]).map(c=>({name:c.name,order:c.order})).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
+ }
+ function withoutDisplayOrder(payload){
+   const copy=JSON.parse(JSON.stringify(payload)),settings=copy.settings||{};
+   delete settings.serviceDisplayOrder;
+   if(Array.isArray(settings.portalCategoryConfig)){
+     settings.portalCategoryConfig=settings.portalCategoryConfig.map(c=>{const {order,...rest}=c;return rest}).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+   }
+   return copy;
+ }
+ let orderSyncInFlight=false;
+ async function syncDisplayOrder(accept){
+   if(orderSyncInFlight||!authorized()||blocked||pending||portalBusy||typeof accept!=="function")return false;
+   orderSyncInFlight=true;
+   const expected=version,baseline=revisionJSON,sessionId=claims().session_id;
+   const valid=()=>authorized()&&!blocked&&!pending&&!portalBusy&&version===expected&&revisionJSON===baseline&&claims().session_id===sessionId&&!isExpired();
+   try{
+     await validateSession();
+     if(!valid())return false;
+     const probe=await stateRpc("order_version");
+     const before=JSON.parse(baseline);
+     if(!valid()||probe.version<=expected||same(displayOrderShape(before),displayOrderShape(probe.payload)))return false;
+     const row=await stateRpc("load");
+     if(!valid()||row.version<=expected||same(displayOrderShape(before),displayOrderShape(row.payload)))return false;
+     const orderOnly=same(withoutDisplayOrder(before),withoutDisplayOrder(row.payload));
+     // accept is synchronous: app state and revision advance together, or neither does.
+     if(accept(row.payload,orderOnly)!==true)return false;
+     version=row.version;revisionJSON=JSON.stringify(row.payload);return true;
+   }finally{orderSyncInFlight=false;}
+ }
  function save(payload){
    if(blocked||portalBusy||!authorized()) return Promise.reject(Error("Sincronização bloqueada. Recarregue os dados."));
    const snapshot=JSON.parse(JSON.stringify(payload));
@@ -609,7 +643,7 @@
    if(!Array.isArray(rows)||rows.length!==1)throw Error("A bio foi alterada em outra sessão ou sua conta não possui autorização. Reabra a edição.");
    return rows[0];
  }
- window.StudioCloud=Object.freeze({publicBio,emailTransport,relationship,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({publicBio,emailTransport,relationship,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,syncDisplayOrder,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
 

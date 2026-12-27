@@ -2550,6 +2550,15 @@ function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients'
  };
  categoryField.addEventListener('change',()=>{refreshProcedures();refreshAddons();refreshOrder()});
  if(orderPanel){
+   const refreshSelectedOrder=()=>{
+     if(!frm.isConnected)return;
+     const selected=procedureField.value,category=categoryField.value;
+     // Only a display reorder is dispatched to this listener.
+     if(!adminBookingCategories().includes(category)||!adminBookingProcedures(category).some(s=>s.id===selected))return;
+     categoryField.innerHTML=optionMarkup(adminBookingCategories().map(n=>[n,n||'Sem categoria']),category);
+     categoryField.value=category;refreshProcedures(selected);refreshOrder();
+   };
+   frm.addEventListener('admin-live-order',refreshSelectedOrder);
    orderPanel.addEventListener('booking-reorder',async ev=>{
      if(!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return notify('Aguarde a sincronização antes de ordenar.');
      const {kind,from,to}=ev.detail;
@@ -2557,9 +2566,7 @@ function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients'
      if(!draft)return;
      try{await masterCommit(draft,'Ordem salva.',()=>{
        if(!frm.isConnected)return;
-       const selected=procedureField.value,category=categoryField.value;
-       categoryField.innerHTML=optionMarkup(adminBookingCategories().map(n=>[n,n||'Sem categoria']),category);
-       categoryField.value=category;refreshProcedures(selected);refreshOrder();
+       refreshSelectedOrder();
        [...orderPanel.querySelectorAll('[data-booking-order="'+kind+'"] [data-service-reorder]')].find(el=>el.dataset.serviceReorder===from)?.focus({preventScroll:true});
      });}catch(err){notify(err.message||'Não foi possível salvar a ordem.');}
    });
@@ -3581,6 +3588,57 @@ document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act]
  if(authMode==='register'){StudioCloud.register(v.email.trim().toLowerCase(),v.password).then(()=>{authMode='login';authPage('Confirme seu e-mail na mensagem do Supabase e entre com a senha criada. O administrador precisa estar autorizado.')}).catch(err=>{msg.textContent=err.message;submit.disabled=false});return}
  StudioCloud.login(v.email.trim().toLowerCase(),v.password).then(result=>{if(result.requiresMfa)mfaLoginPage(result.factors);else openAdministrativePayload(result.payload)}).catch(err=>{msg.textContent=err.message;submit.disabled=false});return
  }if(ev.target.id!=='modalForm'||!state||StudioCloud.isBlocked())return;ev.preventDefault();if(!handler||financeLoading||launchBusy||masterBusy)return;try{const frm=ev.target,result=handler(values(frm));if(result&&typeof result.then==='function'){const submit=frm.querySelector('button[type=submit]');if(submit)submit.disabled=true;result.catch(err=>{const error=frm.querySelector('#modalError');if(error&&frm.isConnected)error.textContent=err.message||'Não foi possível salvar.';else notify(err.message)}).finally(()=>{if(submit)submit.disabled=false})}}catch(err){let el=document.getElementById('modalError');if(el)el.textContent=err.message||'Não foi possível salvar.';else notify(err.message)}});document.addEventListener('input',ev=>{if(ev.target.id==='search'){let q=ev.target.value;filter=q;render();let el=document.getElementById('search');el?.focus();el?.setSelectionRange(q.length,q.length)}});document.addEventListener('change',ev=>{if(ev.target.id==='f_relationshipFilter'&&relationshipStates.some(x=>x[0]===ev.target.value)){relationshipFilter=ev.target.value;render()}if(ev.target.id==='f_relationshipKind'&&(ev.target.value==='all'||(relationshipRows||[]).some(x=>x.kind===ev.target.value))){relationshipKind=ev.target.value;render()}if(ev.target.id==='quoteProduct'){quoteProduct=ev.target.value;render()}if(ev.target.id==='supplierCategory'){supplierCategory=ev.target.value;render()}if(ev.target.id==='taxYear'){if(StudioFiscal.yearOK(ev.target.value)){taxYear=ev.target.value;taxScenario={};render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0)}else{ev.target.value=taxYear;notify('Selecione um ano válido.')}}if(ev.target.id==='period'){if(ev.target.value==='custom'){ev.target.value=period;ledgerPeriodForm()}else{period=ev.target.value;render()}}if(ev.target.id==='ledgerAnchor'){try{StudioFinancePeriod.bounds(period,ev.target.value);ledgerAnchor=ev.target.value;render()}catch{ev.target.value=ledgerAnchor;notify('Selecione uma data válida.')}}if(ev.target.id==='ledgerOrigin'){ledgerOrigin=ev.target.value;render()}if(ev.target.id==='ledgerType'){ledgerType=ev.target.value;render()}if(ev.target.id==='ledgerMethod'){ledgerMethod=ev.target.value;render()}if(ev.target.id==='projectionStart'&&StudioRules.validMonth(ev.target.value)){projectionStart=ev.target.value;projectionDetail=projectionStart;render()}if(ev.target.id==='projectionHorizon'){projectionHorizon=Number(ev.target.value);render()}if(ev.target.id==='cardFilter'){cardFilter=ev.target.value;render()}if(ev.target.id==='reportMonth'){if(financeLoading){ev.target.value=reportMonth;return}if(StudioRules.validMonth(ev.target.value)){reportMonth=ev.target.value;financeHistory=null;financeDocsData=null;financeAuditData=null;render();if(page==='finance'&&tab==='documents')refreshFinanceDocuments()}else{ev.target.value=reportMonth;notify('Selecione um mês válido.')}}});document.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});window.addEventListener('hashchange',()=>{if(!state)return;page=location.hash.slice(1)||'dashboard';tab='';render();if(page==='portalRequests'||page==='agenda')refreshPortal();if(page==='launch')refreshLaunch()});window.addEventListener('focus',()=>{if(state&&(page==='portalRequests'||page==='agenda'))refreshPortal()});window.addEventListener('beforeunload',ev=>{if(StudioCloud.hasPending()||StudioCloud.isBlocked()){ev.preventDefault();ev.returnValue=''}});let expiringSession=false;
+// Keep display order synchronized across administrative devices. A mixed remote
+// revision may replace the full snapshot only on the idle service listing;
+// while a form is open we wait rather than rebase other business fields.
+let adminOrderPolling=false,adminOrderDeferred=false;
+function canPollAdminOrder(){
+ return !!state&&!document.hidden&&StudioCloud.hasSession()&&!StudioCloud.isBlocked()&&!StudioCloud.hasPending()&&!masterBusy&&!financeLoading&&!launchBusy&&!portalLoading&&!serviceDrag&&JSON.stringify(state)===lastSaved;
+}
+function reorderAdminGrid(grid,ids){
+ if(!grid)return;
+ const cards=[...grid.children].filter(el=>el.hasAttribute('data-service-order-id'));
+ if(cards.length!==grid.children.length||cards.length<2)return;
+ const ranks=new Map(ids.map((id,i)=>[id,i])),sorted=cards.slice().sort((a,b)=>(ranks.get(a.dataset.serviceOrderId)??Infinity)-(ranks.get(b.dataset.serviceOrderId)??Infinity));
+ if(sorted.every((card,i)=>card===cards[i]))return;
+ for(let i=0;i<sorted.length;i++){const current=grid.children[i];if(current!==sorted[i])grid.insertBefore(sorted[i],current||null);}
+}
+function refreshAdminOrderViews(){
+ // Booking form is outside the app shell; never recreate its inputs or quote.
+ const frm=modalEl.querySelector('#modalForm');
+ if(frm&&modalEl.querySelector('#admin-booking-order'))frm.dispatchEvent(new Event('admin-live-order'));
+ const manager=modalEl.querySelector('[data-category-reorder="manager"]');
+ if(manager)reorderAdminGrid(manager,serviceCategoryNames(state,true));
+ if(page==='services'&&['','all'].includes(tab)&&modalEl.classList.contains('hidden')){render();return;}
+ const main=document.querySelector('[data-category-reorder="main"]');
+ if(main){
+   reorderAdminGrid(main,serviceCategoryNames(state));
+   for(const card of main.querySelectorAll('details[data-service-category]')){
+     const grid=card.querySelector('[data-service-order-grid]');
+     const rows=orderedServiceRows(activeRows('services')).filter(s=>serviceCategoryName(s)===card.dataset.serviceCategory);
+     reorderAdminGrid(grid,rows.map(s=>s.id));
+   }
+ }
+}
+async function refreshAdminDisplayOrder(){
+ if(adminOrderPolling||!canPollAdminOrder())return;
+ // Defer native selects and active text fields; retry on blur, not mid-entry.
+ const el=document.activeElement;
+ if(el?.matches?.('input,select,textarea,[contenteditable="true"]')){adminOrderDeferred=true;return;}
+ adminOrderDeferred=false;adminOrderPolling=true;
+ let acceptedState=null;
+ try{
+   const done=await StudioCloud.syncDisplayOrder((payload,orderOnly)=>{
+     if(!canPollAdminOrder())return false;
+     if(document.activeElement?.matches?.('input,select,textarea,[contenteditable="true"]')){adminOrderDeferred=true;return false;}
+     const idleServices=page==='services'&&['','all'].includes(tab)&&modalEl.classList.contains('hidden')&&!filter;
+     if(!orderOnly&&!idleServices)return false;
+     acceptedState=hydrate(payload);state=acceptedState;lastSaved=JSON.stringify(state);return true;
+   });
+   if(done&&state===acceptedState)refreshAdminOrderViews();
+ }catch{/* A transient read failure leaves the current session and drafts untouched. */}
+ finally{adminOrderPolling=false;}
+}
 function checkAdministrativeExpiry(){
  if(expiringSession||!state||!StudioCloud.isExpired?.())return;
  if(StudioCloud.hasPending()||StudioCloud.isBlocked()){
@@ -3597,10 +3655,14 @@ async function startAdministrative(){
  catch(err){authPage(err.message)}
 }
 window.addEventListener('focus',checkAdministrativeExpiry);
+window.addEventListener('focus',()=>void refreshAdminDisplayOrder());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshAdminDisplayOrder()});
+document.addEventListener('focusout',()=>{if(adminOrderDeferred)setTimeout(()=>void refreshAdminDisplayOrder(),0)});
 window.addEventListener('storage',checkAdministrativeExpiry);
 if(typeof setInterval==='function')setInterval(checkAdministrativeExpiry,30000);
 if(typeof setInterval==='function'){
  setInterval(refreshAttendanceClock,15000);
+ setInterval(refreshAdminDisplayOrder,60000);
  setInterval(()=>{if(state&&page==='agenda'&&!tab&&date===attendanceToday()&&!document.hidden&&modalEl.classList.contains('hidden')&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())refreshPortal(true)},90000);
 }
 startAdministrative();
