@@ -377,8 +377,8 @@
     return {...c,paymentFlag:flag,paymentAdvancePercent:amount};
   }
   function bookingPaymentRequirement(c,service,settings={}){
-    const previouslyExtension=Array.isArray(settings.newExtensionDepositServiceIds)&&settings.newExtensionDepositServiceIds.includes(service?.id);
-    const newExtension=(previouslyExtension||String(service?.cat||service?.category||"").trim().toLowerCase()==="alongamento")&&Number(service?.max||0)===0&&/^alongamento\b/i.test(String(service?.name||"").trim());
+    // Keep the local calculation identical to the authoritative Supabase policy.
+    const newExtension=Number(service?.max??service?.maximum_days??0)===0&&/^alongamento(?:\s|$)/i.test(String(service?.name||"").trim());
     const individual=clientPaymentPolicy(c);
     const percent=Math.max(individual.percent,newExtension?50:0);
     return {percent,manualApproval:percent>0,confirmationHours:newExtension?48:null,newExtension};
