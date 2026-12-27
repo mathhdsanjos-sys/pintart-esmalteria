@@ -651,3 +651,15 @@
  .finance-detail-option:not([open])>.finance-detail-content,
  .installment-purchase:not([open])>.purchase-detail{display:none!important}
 }
+
+/* Projection controls: native iOS month inputs must not overflow their grid cell. */
+@media screen{
+ .finance-period-fields:has(#projectionStart){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;width:100%}
+ .finance-period-fields:has(#projectionStart)>.field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 46px;align-content:start;align-self:start;gap:8px;min-width:0;width:100%;margin:0}
+ .finance-period-fields #projectionStart,.finance-period-fields #projectionHorizon{display:block;box-sizing:border-box;min-width:0!important;width:100%!important;max-width:100%!important;height:46px!important;min-height:46px!important;margin:0}
+ .finance-period-fields #projectionStart::-webkit-date-and-time-value{min-width:0;width:100%;max-width:100%;text-align:left}
+ .finance-period-fields #projectionStart::-webkit-datetime-edit{min-width:0;max-width:100%}
+}
+@media screen and (max-width:760px){
+ .finance-period-fields:has(#projectionStart){grid-template-columns:minmax(0,1fr);gap:14px}
+}

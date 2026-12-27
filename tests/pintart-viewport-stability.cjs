@@ -380,6 +380,13 @@ async function main(){
     if(f.menu&&width>900)continue;
     await page.evaluate(f=>{document.querySelector("#app").innerHTML=f.html;const m=document.querySelector("#modal");m.innerHTML=f.modal||"";m.className="modal"+(f.modal?"":" hidden");window.scrollTo(0,0)},f);
     await report("admin-"+f.name,width,f.modal?"modal":f.menu?"menu":"normal");
+    if(f.name==="finance-projection"){
+     const layout=await page.evaluate(()=>{const a=document.querySelector('#projectionStart'),b=document.querySelector('#projectionHorizon'),parent=a.closest('.finance-period-fields'),rect=x=>{const r=x.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};return {a:rect(a),b:rect(b),parent:rect(parent)}});
+     assert.ok(layout.a.left>=layout.parent.left-1&&layout.a.right<=layout.parent.right+1&&layout.b.left>=layout.parent.left-1&&layout.b.right<=layout.parent.right+1,JSON.stringify(layout));
+     assert.ok(Math.abs(layout.a.height-layout.b.height)<=1,JSON.stringify(layout));
+     if(width<=760){assert.ok(layout.b.top-layout.a.bottom>=12,JSON.stringify(layout));assert.ok(Math.abs(layout.a.width-layout.b.width)<=1,JSON.stringify(layout));}
+     else{assert.ok(layout.b.left-layout.a.right>=12,JSON.stringify(layout));assert.ok(Math.abs(layout.a.top-layout.b.top)<=1,JSON.stringify(layout));}
+    }
    }
    console.log("ADMIN concluído",width);
   }
