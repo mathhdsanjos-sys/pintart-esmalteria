@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const R=require('../client/public/studio/rules.js');
+const source=fs.readFileSync(require.resolve('../client/public/studio/app.js'),'utf8');
+const services=[{id:'z',name:'Manutenção',cat:'Alongamento',active:true},{id:'b',name:'Blindagem',cat:'Blindagem',active:true},{id:'x',name:'Escondido',cat:'Oculta',active:true},{id:'a',name:'Aplicação',cat:'Alongamento',active:true},{id:'d',name:'Decoração',cat:'Decorações',active:true,addonOnly:true},{id:'e',name:'Rascunho',cat:'Rascunhos',active:false}];
+const g=(id,serviceId,attrs={})=>({id,serviceId,name:id,active:true,image:'https://example.test/'+id+'.webp',...attrs});
+const state={services,settings:{portalCategoryConfig:[{name:'Blindagem',order:1,visible:true},{name:'Alongamento',order:2,visible:true},{name:'Oculta',order:3,visible:false}]},gallery:[g('foto-z','z'),g('foto-b','b'),g('foto-x','x'),g('foto-a','a'),g('foto-d','d'),g('foto-e','e'),g('rascunho','a',{active:false}),g('arquivada','a',{archivedAt:'2026-12-26',active:false}),g('inspiracao','a',{galleryRole:'inspiration'}),g('excluida','a',{deletedAt:'2026-12-26',active:false}),g('inválida','a',{image:'http://example.test/foto.png'}),...Array.from({length:20},(_,i)=>g('extra-'+i,'a'))],appointments:[]};
+const ctx={state,StudioRules:R,structuredClone,page:'services',tab:'servicePhotos',today:'2026-12-27',e:String,fmt:String,money:String,btn:(label,act)=>label+' '+act,dialog:()=>{},render:()=>{},panel:(title,desc,body)=>title+' '+desc+' '+body,empty:String,mediaCards:(type,rows)=>rows.map(x=>x.name).join(' ')};
+vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('const archiveLabels='),source.indexOf('function archivedRecords(')),ctx);vm.runInContext(source.slice(source.indexOf('let photoEditMode='),source.indexOf('function mediaCards(')),ctx);
+const run=s=>vm.runInContext(s,ctx),ids=rows=>Array.from(rows,x=>x.id);
+assert.deepEqual(ids(run('photoPublicServices()')),['b','a','z']);
+assert.deepEqual(Array.from(run('photoCategoryNames()')).slice(0,2),['Blindagem','Alongamento']);
+assert.match(run('photoCategoryToolbar()'),/Oculta · Só gestão/);
+run("photoListAction('photoCategory','Alongamento');photoListAction('photoEdit');photoListAction('photoAll')");assert.equal(run('photoSelected.has("foto-b")'),false);assert.equal(run('photoSelected.has("foto-a")'),true);assert.equal(run('photoSelected.has("inspiracao")'),false);
+run("photoListAction('photoCategory','Blindagem')");assert.deepEqual(ids(run('photoScopeRows()')),['foto-b']);assert.equal(run('photoSelected.size'),0);
+run("photoListAction('photoPreview')");assert.deepEqual(Array.from(run('photoCategoryNames()')),['Blindagem','Alongamento']);assert.equal(run('photoEditMode'),false);assert.equal(run('photoPublicRows(state.services[3]).length'),12);assert.equal(run('photoPublicRows(state.services[3]).some(p=>["rascunho","arquivada","inspiracao","excluida","inválida"].includes(p.id))'),false);
+run("photoListAction('photoPreview');photoListAction('photoArchived');photoListAction('photoCategory','Alongamento')");assert.deepEqual(ids(run('photoScopeRows()')),['arquivada']);
+console.log('OK — categorias, visibilidade, ordem do portal, limite de fotos, rascunhos e seleção em lote por categoria.');
