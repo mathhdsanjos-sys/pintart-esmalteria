@@ -10,7 +10,7 @@ function authPage(message=''){
  const title=authMode==='register'?'Primeiro acesso':'Acesso administrativo';
  a.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+title+'</h1><p class="muted">Gestão do Studio · acesso restrito às contas autorizadas.</p>'+(!StudioCloud.configured?'<div class="callout">O projeto Supabase da Pintart ainda não foi configurado. Esta versão não permite armazenar dados no navegador.</div>':'<form id="authForm"><div class="field"><label for="loginEmail">E-mail</label><input id="loginEmail" type="email" name="email" autocomplete="email" required></div><div class="field"><label for="loginPassword">Senha</label><input id="loginPassword" type="password" name="password" autocomplete="'+(authMode==='register'?'new-password':'current-password')+'" required minlength="8"></div><div id="authMessage" class="auth-message" role="status">'+e(message)+'</div><button class="btn primary" type="submit">'+(authMode==='register'?'Criar conta e confirmar e-mail':'Entrar')+'</button>'+(StudioCloud.registrationOpen?'<button class="btn" type="button" data-act="authMode">'+(authMode==='register'?'Já tenho conta':'Primeiro acesso')+'</button>':'')+'</form>')+'<p class="small muted" style="margin:16px 0 0">Acesso administrativo restrito. Clientes convidadas utilizam a área da cliente.</p>'+(StudioCloud.hasRemembered?.()?'<div class="auth-register"><p class="small muted">'+(StudioCloud.isRememberedLocked?.()?'Navegador lembrado. Entre com a mesma conta para desbloquear sem novo código.':'Há uma sessão lembrada neste navegador.')+'</p>'+(!StudioCloud.isRememberedLocked?.()?btn('Retomar sessão lembrada','resumeRemembered','smallbtn'):'')+btn('Esquecer este navegador','forgetBrowser','smallbtn')+'</div>':'')+'</section></div>';
 }
-function openAdministrativePayload(payload){state=hydrate(payload);lastSaved=JSON.stringify(state);render();refreshPortal();if(page==='launch')refreshLaunch();if(page==='automations')loadAutomation().finally(()=>refreshCare());if(page==='care')refreshCare()}
+function openAdministrativePayload(payload){state=hydrate(payload);lastSaved=JSON.stringify(state);render();refreshPortal();void window.PintartPush?.reconcile();if(window.PintartPush?.consumeOpen())setTimeout(()=>openNotifications(true),500);if(page==='launch')refreshLaunch();if(page==='automations')loadAutomation().finally(()=>refreshCare());if(page==='care')refreshCare()}
 function resetAdministrativeSession(message=''){serviceOpenCategories.clear();projectionStart=currentMonth;projectionDetail=currentMonth;projectionHorizon=12;cardFilter='';installmentOpenGroups.clear();portalRowsError='';portalWaitError='';period='month';ledgerAnchor=today;ledgerFrom=today.slice(0,7)+'-01';ledgerTo=today;ledgerOrigin='';ledgerMethod='';ledgerType='';salesRows=null;salesCourses=[];salesCurrent=null;salesFilter='';academyRows=null;academyCurrent=null;academyLesson=null;careRows=null;careFilter='all';productMetrics=null;sidebarScroll=0;workspaceEpoch++;workspaceBalances=null;recSelected='';recDraft=null;clearReceipts();document.querySelector('.cloud-block')?.remove();taxScenario={};quoteProduct='';supplierCategory='';financeHistory=null;financeDocsData=null;financeAuditData=null;accountingEmailData=null;launchInfo=null;launchError='';portalRows=null;portalWaitRows=null;portalEventRows=[];appointmentCenterRows=new Map();centerFilter={name:'',period:'90',basis:'activity',from:'',to:'',origin:'',situation:'',onlyUnread:false,offset:0};centerError='';automationRows=null;emailStatus=null;relationshipRows=null;relationshipFilter='all';relationshipKind='all';dailyReportData=null;dailyHistoryFrom='';dailyHistoryTo='';dailyHistoryOffset=0;productMetrics=null;state=null;lastSaved=null;page='dashboard';authMode='login';close();authPage(message)}
 function mfaLoginPage(factors){
  const app=document.getElementById('app');
@@ -2518,7 +2518,7 @@ function centerPaint(){
 }
 function notificationsDialog(){
  const f=centerFilter;
- dialog('Central de notificações','<div id="notification-center"><div class="center-toolbar"><div class="formgrid center-filters">'+
+ dialog('Central de notificações','<div id="notification-center"><div id="admin-push-settings"></div><div class="center-toolbar"><div class="formgrid center-filters">'+
  field('center_name','Buscar cliente',f.name,'search','autocomplete="off"')+
  select('center_period','Período',[['7','Últimos 7 dias'],['15','Últimos 15 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['365','Último ano'],['all','Todos os períodos'],['custom','Personalizado']],f.period)+
  select('center_basis','Buscar pela data',[['activity','Criação ou última movimentação'],['created','Criação do agendamento'],['appointment','Dia do atendimento']],f.basis)+select('center_situation','Situação',centerSituations,f.situation)+
@@ -2528,6 +2528,7 @@ function notificationsDialog(){
  '<div class="actions center-toolbar-actions">'+btn('Atualizar','centerRefresh','smallbtn')+btn('Marcar todas como lidas','noticeReadAll','smallbtn','check')+'</div><p id="centerError" class="small negative" role="status"></p></div><div id="centerAppointments" class="center-appointments"></div><div id="centerOther"></div></div>',null);
  const bind=(id,key,event='change')=>{const el=document.getElementById(id);if(!el)return;el.addEventListener(event,()=>{centerFilter[key]=el.type==='checkbox'?el.checked:el.value;centerFilter.offset=0;document.getElementById('center_custom').hidden=centerFilter.period!=='custom';centerPaint()})};
  bind('f_center_name','name','input');bind('f_center_period','period');bind('f_center_basis','basis');bind('f_center_situation','situation');bind('f_center_origin','origin');bind('center_unread','onlyUnread');bind('f_center_from','from');bind('f_center_to','to');
+ window.PintartPush?.mount(document.getElementById('admin-push-settings'));
  centerPaint();
 }
 async function openNotifications(refresh=false){
@@ -3955,8 +3956,8 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
      '<div class="actions">'+(until?btn('Bloquear painel','lockPanel','primary','settings'):'')+btn('Sair e esquecer navegador','forgetBrowser','danger')+'</div><p class="small muted">Esquecer revoga a sessão e exige o autenticador no próximo acesso.</p>',null);return;
  }
  if(a==='lockPanel'){StudioCloud.lockPanel().then(()=>resetAdministrativeSession('Painel bloqueado. Entre com sua senha.')).catch(err=>notify(err.message));return}
- if(a==='forgetBrowser'){if(StudioCloud.hasPending())return notify('Aguarde a sincronização.');if(!window.confirm('Encerrar e esquecer este navegador? O autenticador será exigido no próximo acesso.'))return;StudioCloud.logout().then(()=>resetAdministrativeSession());return}
- if(a==='discardExpiredSession'){if(!window.confirm('Sair e descartar alterações locais não sincronizadas? Salve uma cópia protegida antes, se necessário.'))return;StudioCloud.logout().then(()=>resetAdministrativeSession('Entre novamente.'));return}
+ if(a==='forgetBrowser'){if(StudioCloud.hasPending())return notify('Aguarde a sincronização.');if(!window.confirm('Encerrar e esquecer este navegador? O autenticador será exigido no próximo acesso.'))return;Promise.resolve(window.PintartPush?.deactivate()).then(()=>StudioCloud.logout()).then(()=>resetAdministrativeSession());return}
+ if(a==='discardExpiredSession'){if(!window.confirm('Sair e descartar alterações locais não sincronizadas? Salve uma cópia protegida antes, se necessário.'))return;Promise.resolve(window.PintartPush?.deactivate()).then(()=>StudioCloud.logout()).then(()=>resetAdministrativeSession('Entre novamente.'));return}
  if(a==='reloadCloud'){StudioCloud.load().then(payload=>{state=hydrate(payload);lastSaved=JSON.stringify(state);launchInfo=null;document.querySelector('.cloud-block')?.remove();close();render()}).catch(err=>blockedOverlay(err.message));return}
  if(a==='downloadUnsaved'){if(state&&StudioCloud.hasSession())backupDialog('unsynced');return}
  if(a==='mfaSettings'){mfaSettingsDialog();return}
@@ -4147,6 +4148,7 @@ if(typeof setInterval==='function'){
  setInterval(()=>{if(state&&document.getElementById('notification-center')&&!document.hidden&&!centerLoading&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())openNotifications(true)},60000);
  setInterval(()=>{if(state&&page==='agenda'&&!tab&&date===attendanceToday()&&!document.hidden&&modalEl.classList.contains('hidden')&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())refreshPortal(true)},90000);
 }
+window.addEventListener('pintart-push-open',()=>{if(state&&!masterBusy&&modalEl.classList.contains('hidden')&&window.PintartPush?.consumeOpen())void openNotifications(true);else if(state)notify('Há um novo aviso. Abra a Central de notificações quando concluir esta opção.')});
 startAdministrative();
 
 

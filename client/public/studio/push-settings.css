@@ -1,0 +1,10 @@
+.pintart-push-panel{margin:12px 0;padding:11px 13px;border:1px solid #dbcfc5;border-radius:14px;background:#fffdfa;color:#182b3b;overflow-wrap:anywhere}
+.pintart-push-panel>summary{cursor:pointer;font-weight:700;min-height:34px;display:list-item;align-content:center}
+.pintart-push-content{display:grid;gap:10px;padding-top:8px;min-width:0}
+.pintart-push-content p{margin:0;line-height:1.45}
+.pintart-push-options{display:grid;gap:6px}
+.pintart-push-options label{display:flex!important;align-items:center;gap:10px;padding:6px 3px;line-height:1.35;font-size:14px;min-width:0}
+.pintart-push-options input[type=checkbox]{width:22px!important;height:22px!important;min-height:22px!important;flex:0 0 22px;accent-color:#21455d;margin:0}
+.pintart-push-actions{display:flex!important;gap:8px!important;flex-wrap:wrap}
+.pintart-push-actions .btn{min-height:42px;max-width:100%;white-space:normal}
+.pintart-push-status{font-size:14px;font-weight:600}

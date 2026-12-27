@@ -458,6 +458,49 @@ async function customerMenuInteractions(page){
  console.log("Menu único: 11 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 
+
+async function bookingFinishInteractions(page){
+ await page.evaluate(async()=>{
+  window.fixture.services[0].addons.push({id:"dec-test",name:"Decorações difíceis feitas à mão",price:10,duration:5,max_qty:10,application_kind:"decoration",photos:[{id:"photo-dec",title:"Exemplo ilustrativo",image:window.fixture.services.find(s=>s.photos?.length).photos[0].image}]});
+  window.originalBookingRpc=window.PintartPortal.rpc;window.bookingRequests=0;window.failSavedHistory=false;
+  window.PintartPortal.rpc=async(a,args)=>{
+   if(a==="request"){window.bookingRequests++;window.bookingArgs=args;window.failSavedHistory=true;return {id:"request-synthetic",appointment_id:"saved-synthetic",confirmed:true,status:"Aprovado"};}
+   if(a==="mine"&&window.failSavedHistory){window.failSavedHistory=false;throw Error("Histórico temporariamente indisponível");}
+   return window.originalBookingRpc(a,args);
+  };await window.openFixture();
+ });
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('.customer-menu-grid [data-customer-tab="booking"]').click();
+ await page.locator("#booking-category").selectOption({label:"Alongamento"});
+ await page.locator("#service").selectOption("s");
+ const example=page.locator(".addon-example-disclosure");
+ assert.equal(await example.locator("summary").innerText(),"Ver exemplo");
+ await example.locator("summary").click();
+ assert.ok(await example.locator("img").isVisible());
+ await page.locator("#qty-dec-test").selectOption("2");
+ await page.locator("#date").fill("2027-01-08");
+ const form=page.locator("#customer-request");await form.waitFor({state:"visible"});
+ await form.locator('input[name="time"]').first().check();
+ const check=form.locator('[name="booking_rules_ack"]');
+ assert.ok(await check.isVisible());assert.ok(await check.evaluate(el=>el.required));
+ assert.ok((await check.boundingBox()).width>=24);
+ await form.getByRole("button",{name:"Confirmar agendamento",exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.bookingRequests),0);
+ await check.check();
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:width<600?844:900});
+  const layout=await measure(page,"normal");
+  assert.ok(!layout.overlap.length&&!layout.overflow.length&&layout.body<=layout.viewport+2,JSON.stringify(layout));
+ }
+ await form.getByRole("button",{name:"Confirmar agendamento",exact:true}).click();
+ await page.getByText("Agendamento confirmado!",{exact:true}).first().waitFor({state:"visible"});
+ await page.getByRole("button",{name:"Ver meus agendamentos e opções de pagamento"}).waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>window.bookingRequests),1);
+ assert.deepEqual(await page.evaluate(()=>window.bookingArgs.addons),[{id:"dec-test",qty:2}]);
+ await page.evaluate(async()=>{window.PintartPortal.rpc=window.originalBookingRpc;window.fixture.services[0].addons=window.fixture.services[0].addons.filter(x=>x.id!=="dec-test");await window.openFixture()});
+ console.log("Finalização: exemplo vinculado, aceite visível/obrigatório, reserva única e falha de atualização do histórico sem falso erro.");
+}
+
 async function appointmentCenterInteractions(page){
  await page.evaluate(()=>{
   close();StudioCloud.save=async()=>{};const stamp=new Date().toISOString(),oldStamp=new Date(Date.now()-180*86400000).toISOString();
@@ -681,6 +724,7 @@ async function main(){
   await studioRulesInteractions(page);
   await appointmentsInteractions(page);
   await customerMenuInteractions(page);
+  await bookingFinishInteractions(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","appointments","finance","inspirations","academy","products","profile","rules","about"]){

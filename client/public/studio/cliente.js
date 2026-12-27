@@ -92,8 +92,9 @@
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Confirme seu acesso</h1><form><div class="field"><label for="factor">Autenticador</label><select id="factor" name="factor">'+factors.map(f=>'<option value="'+e(f.id)+'">'+e(f.name)+'</option>').join("")+'</select></div><div class="field"><label for="code">Código de seis dígitos</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="customer-message" role="status"></div><button class="btn primary" type="submit">Verificar</button><button class="btn" type="button" id="back">Voltar</button></form></section></div>';
    const form=root.querySelector("form");
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{catalog=await api.verify(f.get("factor"),f.get("code"));await showPage()})};
-   root.querySelector("#back").onclick=async()=>{await api.logout();loginPage()};
+   root.querySelector("#back").onclick=async()=>{await logoutCustomer();loginPage()};
  }
+ async function logoutCustomer(){await window.PintartPush?.deactivate();await api.logout()}
  const kindLabel=kind=>kind==="cancel"?"Cancelamento":kind==="reschedule"?"Reagendamento":"Reserva";
  function arrivalDescription(arrival,scheduled){
    const minute=t=>{const a=String(t||"").split(":").map(Number);return a.length===2&&a.every(Number.isFinite)?a[0]*60+a[1]:NaN};
@@ -503,12 +504,12 @@
    if(action==='list')target.innerHTML='<p class="muted">Carregando notificações…</p>';
    try{
      const data=await api.relationship(action,args);if(!target.isConnected)return;
-     customerNoticeBadge(data);target.innerHTML=relationshipMarkup(data);
+     customerNoticeBadge(data);target.innerHTML='<div id="customer-push-settings"></div>'+relationshipMarkup(data);window.PintartPush?.mount(target.querySelector('#customer-push-settings'));
      target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();
      const all=target.querySelector('[data-notice-read-all]');if(all)all.onclick=()=>loadCustomerNotices('read_all');
      target.querySelectorAll('[data-notice-read]').forEach(b=>b.onclick=()=>{b.disabled=true;loadCustomerNotices('read',{id:b.dataset.noticeRead})});
      target.querySelectorAll('[data-notice-tab]').forEach(b=>b.onclick=()=>root.querySelector('[data-customer-tab="'+b.dataset.noticeTab+'"]')?.click());
-   }catch(err){if(target.isConnected){target.innerHTML='<p>'+e(err.message)+'</p><button class="btn smallbtn" data-notice-refresh>Tentar novamente</button>';target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();msg(err.message)}}
+   }catch(err){if(target.isConnected){target.innerHTML='<div id="customer-push-settings"></div><p>'+e(err.message)+'</p><button class="btn smallbtn" data-notice-refresh>Tentar novamente</button>';window.PintartPush?.mount(target.querySelector('#customer-push-settings'));target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();msg(err.message)}}
  }
  function overviewIcon(name){
    const shapes={calendarPlus:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18m-9 3v6m-3-3h6"/>',user:'<circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>',rules:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM9 12h6m-6 4h6"/>',studio:'<path d="M3 10h18l-2-6H5l-2 6Zm1 0v10h16V10M9 20v-5h6v5M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/>',course:'<path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v5c3 3 9 3 12 0v-5m4-2v7"/>',bag:'<path d="M5 8h14l2 13H3L5 8Zm4 0V6a3 3 0 1 1 6 0v2"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h3m3 0h2"/>',sparkle:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM19 3v4m-2-2h4"/>',heart:'<path d="M20.6 5.6a5.2 5.2 0 0 0-7.4 0L12 6.8l-1.2-1.2a5.2 5.2 0 0 0-7.4 7.4L12 21l8.6-8a5.2 5.2 0 0 0 0-7.4Z"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',wallet:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 9h-6a3 3 0 0 0 0 6h6m-6-3h.01"/>',gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13m0-13C5 8 5 2 9 3c2 0 3 5 3 5Zm0 0c7 0 7-6 3-5-2 0-3 5-3 5Z"/>'};
@@ -963,7 +964,7 @@ const AlbumTabs=(()=>{
    const key=receiptKey;
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Seu recibo</h1><div id="customer-message" role="status">Conferindo o acesso ao documento…</div><div id="shared-receipt"></div><button class="btn" id="receipt-back" type="button">Ir para a área da cliente</button><button class="btn" id="receipt-logout" type="button">Sair</button></section></div>';
    root.querySelector("#receipt-back").onclick=()=>{receiptKey=null;showPage().catch(err=>msg(err.message))};
-   root.querySelector("#receipt-logout").onclick=async()=>{receiptKey=null;await api.logout();loginPage()};
+   root.querySelector("#receipt-logout").onclick=async()=>{receiptKey=null;await logoutCustomer();loginPage()};
    try{
      const r=await api.sharedReceipt(key);if(key!==receiptKey)return;
      const container=root.querySelector("#shared-receipt");
@@ -979,13 +980,13 @@ const AlbumTabs=(()=>{
  async function showRequirements(items){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+e(items.some(isStudioRulesItem)?'Ciência das regras do estúdio':'Termos e comunicados')+'</h1><p class="muted">Leia os itens atualizados e confirme sua ciência para prosseguir. Uma nova confirmação será pedida quando houver alterações.</p><form id="requirements-form">'+requirementsFields(items)+'<div id="customer-message" role="status"></div><button type="submit" class="btn primary">Li e estou ciente</button><button type="button" class="btn" id="requirements-logout">Sair</button></form></section></div>';
    const f=root.querySelector('form');
-   root.querySelector('#requirements-logout').onclick=async()=>{await api.logout();studentMode?studentLoginPage():loginPage()};
+   root.querySelector('#requirements-logout').onclick=async()=>{await logoutCustomer();studentMode?studentLoginPage():loginPage()};
    f.onsubmit=ev=>{ev.preventDefault();if(!f.checkValidity()){f.reportValidity();return;}lock(f,async()=>{await api.rpc('accept_requirements',{accepted:acceptanceItems(items)});catalog=await api.rpc('catalog');await showPage()})};
  }
  async function showStudentWorkspace(){
    const content=catalog.content||{};
    root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||"Pintart","portal-logo")||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||"Pintart")+'</span></div><button class="btn" id="student-logout">Sair</button></header><section class="customer-hero"><div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>Área da aluna</h1><p>Acompanhe suas aulas, materiais e certificados.</p></div></section><div id="customer-message" role="status"></div><section class="card panel" id="customer-academy"><p>Carregando seus cursos…</p></section></div>';
-   root.querySelector("#student-logout").onclick=async()=>{if(busy)return;busy=true;try{await api.logout();studentLoginPage()}finally{busy=false}};
+   root.querySelector("#student-logout").onclick=async()=>{if(busy)return;busy=true;try{await logoutCustomer();studentLoginPage()}finally{busy=false}};
    await loadAcademy();
  }
  function bookingMonthClosed(catalog,date){return Array.isArray(catalog.open_months)&&!catalog.open_months.includes(String(date).slice(0,7));}
@@ -1025,7 +1026,8 @@ const AlbumTabs=(()=>{
    const contact=String(catalog.content?.phone||"").replace(/\D/g,"");
    const contactLink=/^55\d{10,11}$/.test(contact)?'<a class="btn smallbtn" href="https://wa.me/'+e(contact)+'" target="_blank" rel="noopener noreferrer">Falar com o estúdio</a>':'<button type="button" class="btn smallbtn" id="repair-contact">Ver contato do estúdio</button>';
    const fallback='<fieldset class="repair-choice"><legend>Precisa de reposição?</legend><label><input type="radio" name="repair_needed" value="no" checked>Não, nenhuma</label><label><input type="radio" name="repair_needed" value="yes">Sim, preciso</label></fieldset><div id="repair-unconfigured-note" class="callout repair-contact-note" hidden><p>Nenhuma reposição ou reparo está vinculado a este serviço. Se precisar de um reparo, fale com o estúdio antes de reservar.</p>'+contactLink+'</div>';
-   const rowMarkup=x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade · '+e(x.duration)+' min</small>'+(preset.has(x.id)?'<small class="inspiration-included">Incluído nesta inspiração</small>':'')+'</label>'+(locked&&!isRepairAddon(x)?'<input type="hidden" data-customer-addon="'+e(x.id)+'" value="'+e(preset.get(x.id)||0)+'"><span>Incluído</span>':'<select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select>')+'</div>';
+   const addonExample=x=>{const photos=servicePhotos(x);return !isRepairAddon(x)&&photos.length?'<details class="addon-example-disclosure"><summary><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/></svg>Ver exemplo</summary><div class="addon-example-photos">'+photos.map(p=>'<figure>'+publicImage(p.image,p.title||x.name,'addon-example-photo')+'<figcaption>'+e(p.title||x.name)+'</figcaption></figure>').join("")+'</div></details>':''};
+   const rowMarkup=x=>'<div class="booking-addon-row"><div class="booking-addon-info"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong></label>'+addonExample(x)+'<small class="muted">'+e(money(x.price))+' por unidade · '+e(x.duration)+' min</small>'+(preset.has(x.id)?'<small class="inspiration-included">Incluído nesta inspiração</small>':'')+'</div>'+(locked&&!isRepairAddon(x)?'<input type="hidden" data-customer-addon="'+e(x.id)+'" value="'+e(preset.get(x.id)||0)+'"><span>Incluído</span>':'<select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select>')+'</div>';
    const decorationMarkup=decorationOptions.length?'<div class="booking-decoration"><h3>'+e(locked?'Decoração da inspiração':'Adicionais de decoração')+'</h3><p class="small muted">'+e(locked?'A decoração escolhida pela profissional já está incluída.':'Escolha apenas os adicionais desejados.')+'</p>'+decorationOptions.map(rowMarkup).join("")+'</div>':'';
    const hasPresetRepair=repairOptions.some(x=>Number(preset.get(x.id))>0);
    const repairRows='<p class="small muted">Selecione quantas unhas precisam de reposição ou quantos cantinhos precisam de reparo.</p>'+repairOptions.map(rowMarkup).join("");
@@ -1052,7 +1054,7 @@ const AlbumTabs=(()=>{
     target.innerHTML=chosenMarkup+(chosen?'<p class="small muted">Selecione o procedimento para continuar com esta inspiração.</p>':'');
     const clear=target.querySelector("#clear-example");if(clear)clear.onclick=()=>{clearBookingReference();f.dispatchEvent(new Event("change",{bubbles:true}));renderServiceExamples();renderBookingAddons()};return;
   }
-  target.innerHTML=(service.description?'<p class="editorial-copy">'+e(service.description)+'</p>':'')+'<p><strong>'+e(money(service.price))+'</strong> · '+e(service.duration)+' min <small class="muted">(valor vigente, consulte a data)</small></p>'+(photos.length?'<details class="booking-examples"><summary>Ver fotos de exemplo (opcional)</summary><p class="small muted">Fotos ilustrativas deste procedimento. Não é necessário selecionar nenhuma.</p><div class="booking-examples-grid">'+photos.map(x=>'<figure class="booking-example" data-example-id="'+e(x.id)+'">'+publicImage(x.image,x.title,"editorial-image")+'<figcaption>'+e(x.title)+'</figcaption></figure>').join('')+'</div></details>':'')+chosenMarkup;
+  target.innerHTML=(service.description?'<p class="editorial-copy">'+e(service.description)+'</p>':'')+'<p><strong>'+e(money(service.price))+'</strong> · '+e(service.duration)+' min <small class="muted">(valor vigente, consulte a data)</small></p>'+(photos.length?'<details class="booking-examples"><summary>Ver exemplo</summary><p class="small muted">Fotos ilustrativas deste procedimento. Não é necessário selecionar nenhuma.</p><div class="booking-examples-grid">'+photos.map(x=>'<figure class="booking-example" data-example-id="'+e(x.id)+'">'+publicImage(x.image,x.title,"editorial-image")+'<figcaption>'+e(x.title)+'</figcaption></figure>').join('')+'</div></details>':'')+chosenMarkup;
   const clear=target.querySelector("#clear-example");if(clear)clear.onclick=()=>{clearBookingReference();f.dispatchEvent(new Event("change",{bubbles:true}));renderServiceExamples();renderBookingAddons()};
  }
  async function showPage(){
@@ -1077,7 +1079,7 @@ const AlbumTabs=(()=>{
    api.academy("list").then(rows=>{if(academyTab?.isConnected&&api.hasSession())academyTab.hidden=!(Array.isArray(rows)&&rows.length>0)}).catch(()=>{});
    bindStudioPixCopy();
    const logout=root.querySelector("#customer-logout");
-   logout.onclick=async()=>{if(busy)return;busy=true;try{await api.logout();loginPage()}finally{busy=false}};
+   logout.onclick=async()=>{if(busy)return;busy=true;try{await logoutCustomer();loginPage()}finally{busy=false}};
    const f=root.querySelector("#customer-booking");
    if(f){
      const join=root.querySelector("#wait-join"),addDate=root.querySelector("#wait-add-date"),dateList=root.querySelector("#wait-date-list");
@@ -1130,7 +1132,7 @@ const AlbumTabs=(()=>{
          syncRepairFallback(f);updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
        };
      };
-     const renderSlots=(q,args,previousTime="",previousAck="")=>{
+     const renderSlots=(q,args,previousTime="",previousAck="",previousRules=false)=>{
        if(!Array.isArray(q?.slots))throw Error("Não foi possível consultar os horários. Tente novamente.");
        const disposition=bookingSlotDisposition(q,catalog);
        quote={...args,price:q.price,duration:q.duration,payment_percent:q.payment_percent,payment_amount:q.payment_amount};setWait(disposition==="wait");
@@ -1140,12 +1142,21 @@ const AlbumTabs=(()=>{
        }
        if(!q.slots.length){slots.innerHTML="";bookingStatus(disposition==="wait"?"Nenhum horário disponível nesta data. Você pode entrar na lista de espera.":"Nenhum horário disponível nesta data. Escolha outra data.");return;}
        bookingStatus(q.slots.length+" "+(q.slots.length===1?"horário disponível.":"horários disponíveis.")+" Selecione um horário abaixo.");
-       slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(Number(q.payment_amount)>0?'<p class="callout info">Para reservar este horário, é necessário pagar antecipadamente <strong>'+e(money(q.payment_amount))+' ('+e(q.payment_percent)+'%)</strong> por Pix. A confirmação será feita pelo estúdio.</p>':'')+'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+'<button class="btn primary" type="submit">'+(Number(q.payment_amount)>0?'Pré-reservar e pagar Pix':'Confirmar agendamento')+'</button></form>';
+       slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(Number(q.payment_amount)>0?'<p class="callout info">Para reservar este horário, é necessário pagar antecipadamente <strong>'+e(money(q.payment_amount))+' ('+e(q.payment_percent)+'%)</strong> por Pix. A confirmação será feita pelo estúdio.</p>':'')+'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+(String(catalog.content?.rules||"").trim()?'<section class="booking-rules-confirmation"><details><summary>Consultar regras do estúdio</summary><div class="booking-rules-copy">'+rulesMarkup(catalog.content.rules,true)+'</div></details><label class="customer-consent rules-ack-confirm booking-rules-check"><input type="checkbox" name="booking_rules_ack" value="true" '+(previousRules?'checked':'')+' required><span><strong>Li e estou ciente das regras do estúdio.</strong><small>Marque para finalizar seu agendamento.</small></span></label></section>':'')+'<button class="btn primary" type="submit">'+(Number(q.payment_amount)>0?'Pré-reservar e pagar Pix':'Confirmar agendamento')+'</button></form>';
        const request=root.querySelector("#customer-request");
-       if(request)request.onsubmit=ev=>{ev.preventDefault();if(!quote||busy)return;const fdata=new FormData(request),args={...quote,time:fdata.get("time"),price_ack:fdata.get("price_ack"),inspiration_id:selectedInspiration};lock(request,async()=>{
-         try{
-           const res=await api.rpc("request",args);quote=null;slots.innerHTML="";setWait(false);bookingStatus(res.payment_required?"Horário pré-reservado. Faça o Pix e informe o pagamento.":res.confirmed?"Agendamento confirmado!":"Solicitação enviada. Aguarde a análise do estúdio.");await refreshCustomerHistory();if(res.payment_required){await renderDeposit(slots,res.id);return;}if(res.confirmed&&res.appointment_id){const pay=Array.from(root.querySelectorAll("[data-pay]")).find(b=>b.dataset.pay===res.appointment_id);if(pay){slots.innerHTML='<div class="callout"><strong>Agendamento confirmado!</strong><p>Se desejar, pague agora por Pix.</p><button type="button" class="btn primary" id="booking-pay-now">Pagar por Pix (opcional)</button></div>';slots.querySelector("#booking-pay-now").textContent="Ver agendamento e opções de pagamento";slots.querySelector("#booking-pay-now").onclick=()=>root.querySelector('[data-customer-tab="appointments"]')?.click();}}
-         }catch(err){bookingStatus(err.message);throw err;}
+       if(request)request.onsubmit=ev=>{ev.preventDefault();if(!quote||busy)return;if(!request.checkValidity()){request.reportValidity();return;}const fdata=new FormData(request),args={...quote,time:fdata.get("time"),price_ack:fdata.get("price_ack"),inspiration_id:selectedInspiration};
+       if(!args.time||!q.slots.includes(args.time)){bookingStatus("Selecione um horário disponível.");return;}
+       lock(request,async()=>{
+         let res;try{res=await api.rpc("request",args)}catch(err){bookingStatus(err.message);await refreshCustomerHistory().catch(()=>{});throw err;}
+         // The server's result is final; a secondary read must not turn a saved booking into a false failure.
+         if(!res||(!res.id&&!res.appointment_id)){bookingStatus("Não foi possível confirmar o resultado. Consulte Meus agendamentos antes de tentar novamente.");quote=null;slots.innerHTML='<button type="button" class="btn" id="booking-history-link">Ver meus agendamentos</button>';slots.querySelector("#booking-history-link").onclick=()=>root.querySelector('[data-customer-tab="appointments"]')?.click();return;}
+         quote=null;slots.innerHTML="";setWait(false);
+         const resultText=res.payment_required?"Horário pré-reservado. Faça o Pix e informe o pagamento.":res.confirmed?"Agendamento confirmado!":"Solicitação enviada. Aguarde a análise do estúdio.";
+         bookingStatus(resultText);
+         const showSaved=()=>{slots.innerHTML='<div class="callout"><strong>'+e(resultText)+'</strong><p class="small muted">O registro está salvo. Consulte seus agendamentos para acompanhar.</p><button type="button" class="btn primary" id="booking-pay-now">Ver meus agendamentos'+(res.confirmed?' e opções de pagamento':'')+'</button></div>';slots.querySelector("#booking-pay-now").onclick=()=>root.querySelector('[data-customer-tab="appointments"]')?.click();};
+         showSaved();
+         if(res.payment_required){try{await renderDeposit(slots,res.id)}catch{showSaved();bookingStatus("Pré-reserva registrada. Consulte Meus agendamentos para acessar o Pix.");}}
+         try{await refreshCustomerHistory()}catch{msg("Registro salvo. Não foi possível atualizar o histórico agora; consulte Meus agendamentos.")}
        })};
      };
      // Refresh the actual server availability; never reveal the queue after a failed lookup.
@@ -1162,7 +1173,7 @@ const AlbumTabs=(()=>{
          const previous=Array.from(request?.querySelectorAll('input[name="time"]')||[]).map(r=>r.value);
          const previousAck=request?.querySelector('[name="price_ack"]');
          if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||latest.priority_limited||latest.price!==captured.price||latest.duration!==captured.duration||latest.payment_amount!==captured.payment_amount||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
-           renderSlots(latest,captured,request?.querySelector('input[name="time"]:checked')?.value||"",previousAck?.checked?previousAck.value:"");
+           renderSlots(latest,captured,request?.querySelector('input[name="time"]:checked')?.value||"",previousAck?.checked?previousAck.value:"",request?.querySelector('[name="booking_rules_ack"]')?.checked===true);
        }catch(err){if(quote===captured&&!busy&&(!request||request.isConnected)){resetQuote();bookingStatus("Não foi possível atualizar a disponibilidade. Consulte os horários novamente.");}}
        finally{refreshing=false;}
      },15000);
@@ -1194,7 +1205,7 @@ const AlbumTabs=(()=>{
 
    }
    try{await loadOverview()}catch(err){msg(err.message)}
-   const noticeTab=root.querySelector('[data-customer-tab="notifications"]');api.relationship("list").then(result=>{if(noticeTab?.isConnected)customerNoticeBadge(result)}).catch(()=>{});
+   const noticeTab=root.querySelector('[data-customer-tab="notifications"]');void window.PintartPush?.reconcile();setTimeout(()=>{if(!busy&&noticeTab?.isConnected&&window.PintartPush?.consumeOpen())noticeTab.click()},0);api.relationship("list").then(result=>{if(noticeTab?.isConnected)customerNoticeBadge(result)}).catch(()=>{});
  }
  async function invitePage(tokens){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Validando o link de confirmação…</p></section></div>';
@@ -1204,6 +1215,7 @@ const AlbumTabs=(()=>{
      loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu CPF e data de nascimento.");
    }catch(err){loginPage(err.message)}
  }
+ window.addEventListener('pintart-push-open',()=>{if(!busy&&window.PintartPush?.consumeOpen())root.querySelector('[data-customer-tab="notifications"]')?.click();else if(busy)msg('Há um novo aviso. Abra suas notificações quando concluir esta operação.');});
  if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else if(!receiptKey&&!fragment.has("error")&&performance.getEntriesByType("navigation")[0]?.type==="reload"&&api.resume)api.resume().then(data=>{if(!data)return loginPage();catalog=data;return showPage()}).catch(()=>loginPage());else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
 })();
 
