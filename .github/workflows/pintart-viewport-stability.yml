@@ -1,7 +1,7 @@
 name: Pintart · estabilidade dos dois portais
 on:
   push:
-    branches: [fix/stable-viewport-both-portals]
+    branches: [fix/stable-viewport-both-portals, fix/mobile-dialog-card-management]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - name: Install browser
         run: |
           npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2
-          "$RUNNER_TEMP/pintart-deps/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/pintart-deps/node_modules/.bin/playwright" install --with-deps chromium webkit
           echo "NODE_PATH=$RUNNER_TEMP/pintart-deps/node_modules" >> "$GITHUB_ENV"
       - name: Validate both portals, populated installments and horizontal page stability
         run: node tests/pintart-viewport-stability.cjs
