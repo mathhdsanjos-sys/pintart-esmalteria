@@ -483,7 +483,10 @@ async function bookingFinishInteractions(page){
  assert.deepEqual(await page.locator("#qty-dec-test option").allTextContents(),["0","2","4","6","8","10"]);
  await page.locator("#qty-dec-test").selectOption("2");
  await page.locator("#qty-shared-test").selectOption("7");
- assert.ok(await page.getByText("Você já escolheu serviço para as 10 unhas. Qual quer substituir?",{exact:true}).isVisible());
+ const conflict=page.locator("[data-addon-conflict]");
+ await page.waitForFunction(()=>document.querySelector("[data-nail-count]")?.textContent==="11");
+ await conflict.waitFor({state:"visible"});
+ assert.match(await conflict.innerText(),/Você já escolheu serviço para as 10 unhas\. Qual quer substituir\?/);
  await page.getByRole("button",{name:"Retirar Decoração simples"}).click();
  await page.locator("#qty-shared-test").selectOption("6");
  await page.locator("#qty-corner-test").selectOption("20");
