@@ -376,14 +376,15 @@
     const amount=flag==="green"?0:number(percent,"Percentual de pagamento antecipado",1,100,true);
     return {...c,paymentFlag:flag,paymentAdvancePercent:amount};
   }
-  function bookingPaymentRequirement(c,service){
-    const newExtension=String(service?.cat||service?.category||"").trim().toLowerCase()==="alongamento"&&Number(service?.max||0)===0&&/^alongamento\b/i.test(String(service?.name||"").trim());
+  function bookingPaymentRequirement(c,service,settings={}){
+    const previouslyExtension=Array.isArray(settings.newExtensionDepositServiceIds)&&settings.newExtensionDepositServiceIds.includes(service?.id);
+    const newExtension=(previouslyExtension||String(service?.cat||service?.category||"").trim().toLowerCase()==="alongamento")&&Number(service?.max||0)===0&&/^alongamento\b/i.test(String(service?.name||"").trim());
     const individual=clientPaymentPolicy(c);
     const percent=Math.max(individual.percent,newExtension?50:0);
     return {percent,manualApproval:percent>0,confirmationHours:newExtension?48:null,newExtension};
   }
-  function bookingAdvancePercent(c,service){
-    return bookingPaymentRequirement(c,service).percent;
+  function bookingAdvancePercent(c,service,settings={}){
+    return bookingPaymentRequirement(c,service,settings).percent;
   }
   // Attendance progress contains only structured operational data, never internal notes.
   const attendanceTime=v=>typeof v==="string"&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v);

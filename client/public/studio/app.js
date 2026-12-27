@@ -376,6 +376,58 @@ function serviceOrderDraft(source,fromId,toId){
  draft.settings.serviceDisplayOrder=rows.map(s=>serviceCategoryName(s)===category?group[j++].id:s.id);
  return draft;
 }
+// Category order is shared by the administration, booking and inspiration selector.
+function orderedGroupedServiceRows(rows,source=state){
+ const ranks=new Map(serviceCategoryNames(source,true).map((name,i)=>[name,i]));
+ return orderedServiceRows(rows,source).sort((a,b)=>(ranks.get(serviceCategoryName(a))??Infinity)-(ranks.get(serviceCategoryName(b))??Infinity));
+}
+function categoryOrderConfig(source,names){
+ const config=serviceCategoryConfig(source);
+ return names.map((name,index)=>({visible:true,...config.find(c=>c.name===name),name,order:index+1}));
+}
+function categoryOrderDraft(source,from,to){
+ const names=serviceCategoryNames(source,true),i=names.indexOf(from),j=names.indexOf(to);
+ if(i<0||j<0||i===j)return null;
+ names.splice(i,1);names.splice(j,0,from);
+ const draft=structuredClone(source);draft.settings.portalCategoryConfig=categoryOrderConfig(source,names);return draft;
+}
+function preserveExtensionDeposit(draft,service){
+ if(!service.addonOnly&&serviceCategoryName(service).toLowerCase()==='alongamento'&&Number(service.max||0)===0&&/^alongamento(?:\s|$)/i.test(String(service.name||'').trim())){
+  const ids=Array.isArray(draft.settings.newExtensionDepositServiceIds)?draft.settings.newExtensionDepositServiceIds:[];
+  draft.settings.newExtensionDepositServiceIds=[...new Set([...ids,service.id])];
+ }
+}
+function categoryDeleteDraft(source,name,targets){
+ const names=serviceCategoryNames(source,true);
+ if(!name||!names.includes(name))throw Error('Categoria indisponível. Atualize a lista.');
+ const remaining=names.filter(n=>n!==name),members=archiveRows('services',source).filter(s=>serviceCategoryName(s)===name);
+ if(members.some(s=>!Object.hasOwn(targets,s.id)||!remaining.includes(targets[s.id])))throw Error('Escolha uma categoria de destino válida para todos os procedimentos.');
+ const draft=structuredClone(source);
+ for(const s of draft.services){if(!s.deletedAt&&serviceCategoryName(s)===name){preserveExtensionDeposit(draft,s);s.cat=targets[s.id];}}
+ draft.settings.portalCategoryConfig=categoryOrderConfig(source,remaining);
+ if(Array.isArray(source.settings.hiddenServicePhotoCategories))draft.settings.hiddenServicePhotoCategories=source.settings.hiddenServicePhotoCategories.filter(n=>n!==name);
+ return draft;
+}
+function categoryEditDraft(source,name,newName,visible){
+ const names=serviceCategoryNames(source,true);newName=String(newName||'').trim();
+ if(!names.includes(name))throw Error('Categoria indisponível.');
+ if(!newName||newName.length>80||names.some(n=>n!==name&&n.toLocaleLowerCase('pt-BR')===newName.toLocaleLowerCase('pt-BR')))throw Error('Use um nome de categoria distinto e válido.');
+ const draft=structuredClone(source);
+ for(const s of draft.services){if(!s.deletedAt&&serviceCategoryName(s)===name&&name!==newName){preserveExtensionDeposit(draft,s);s.cat=newName;}}
+ draft.settings.portalCategoryConfig=categoryOrderConfig(source,names).map(c=>c.name===name?{...c,name:newName,visible}:c);
+ if(name!==newName&&hiddenPhotoCategories(source).includes(name))draft.settings.hiddenServicePhotoCategories=[...new Set(hiddenPhotoCategories(source).map(n=>n===name?newName:n))];
+ return draft;
+}
+const categoryDragHandle=name=>'<button type="button" class="svc-reorder-handle" data-category-handle data-service-reorder="'+e(name)+'" aria-label="Reordenar categoria '+e(name)+' (arraste ou use as setas)" title="Arraste para reordenar a categoria"><span aria-hidden="true">⠿</span></button>';
+async function commitCategoryOrder(from,to,manager=false){
+ if(!state||page!=='services'||tab!==''||(!manager&&filter)||!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return;
+ const draft=categoryOrderDraft(state,from,to);if(!draft)return;
+ try{await masterCommit(draft,'Ordem das categorias salva.',()=>{
+  if(manager)categoryConfigForm();
+  const root=manager?modalEl:document;
+  [...root.querySelectorAll('[data-category-handle]')].find(el=>el.dataset.serviceReorder===from)?.focus({preventScroll:true});
+ });}catch(err){notify(err.message||'Não foi possível salvar a ordem das categorias.');}
+}
 async function commitServiceOrder(fromId,toId){
  if(!state||page!=='services'||tab!==''||filter||!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return;
  const draft=serviceOrderDraft(state,fromId,toId);if(!draft)return;
@@ -403,11 +455,12 @@ function serviceCategoryGroups(rows,query){
   if(query&&!categoryMatch&&!visible.length)return '';
   const content=visible.length?serviceCards(visible,false,!query&&all.length>1):'';
   const isOpen=!!query||serviceOpenCategories.has(name);
-  return '<details class="card svc-category" data-service-category="'+e(name)+'"'+(isOpen?' open':'')+'><summary class="svc-category-summary"><span class="svc-category-icon">'+icon('box')+'</span><span class="svc-category-title"><strong>'+e(name||'Sem categoria')+'</strong><small>'+all.length+' serviço'+(all.length===1?'':'s')+(config.find(x=>x.name===name)?.visible===false?' · Oculta no portal':'')+'</small></span><span class="svc-chevron">'+icon('chevron')+'</span></summary>'+
-   '<div class="svc-category-content">'+(content||empty('Nenhum serviço nesta categoria.'))+(name?'<div class="svc-category-actions">'+btn('Novo serviço nesta categoria','serviceForCategory:'+encodeURIComponent(name),'','plus')+'</div>':'')+'</div></details>';
+  const reorder=!query&&!!name&&names.filter(Boolean).length>1;
+  return '<details class="card svc-category" data-service-category="'+e(name)+'"'+(reorder?' data-service-order-id="'+e(name)+'"':'')+(isOpen?' open':'')+'><summary class="svc-category-summary"'+(reorder?' style="grid-template-columns:44px minmax(0,1fr) 22px"':'')+'>'+(reorder?categoryDragHandle(name):'<span class="svc-category-icon">'+icon('box')+'</span>')+'<span class="svc-category-title"><strong>'+e(name||'Sem categoria')+'</strong><small>'+all.length+' serviço'+(all.length===1?'':'s')+(config.find(x=>x.name===name)?.visible===false?' · Oculta no portal':'')+'</small></span><span class="svc-chevron">'+icon('chevron')+'</span></summary>'+
+   '<div class="svc-category-content">'+(content||empty('Nenhum serviço nesta categoria.'))+(name?'<div class="svc-category-actions">'+btn('Novo serviço nesta categoria','serviceForCategory:'+encodeURIComponent(name),'','plus')+btn('Excluir categoria','categoryDelete:'+encodeURIComponent(name),'smallbtn danger')+'</div>':'')+'</div></details>';
  }).filter(Boolean);
  return '<div class="svc-section-head"><h2>Categorias</h2><div class="svc-category-actions">'+btn('Criar categoria','categoryCreate','','plus')+btn('Configurar categorias','categoryConfig','','settings')+'</div></div>'+
- (!query&&rows.length>1?'<p class="small muted svc-reorder-help">Segure o ícone de seis pontos e arraste o cartão para mudar a ordem dentro da categoria. No teclado, use as setas.</p>':'')+'<div class="svc-category-list">'+(groups.join('')||empty(query?'Nenhuma categoria ou serviço encontrado.':'Nenhuma categoria cadastrada. Crie a primeira categoria.'))+'</div>';
+ (!query&&names.length>1?'<p class="small muted svc-reorder-help">Segure os seis pontos para arrastar categorias ou serviços. A ordem é salva automaticamente. No teclado, use as setas.</p>':'')+'<div class="svc-category-list"'+(!query?' data-service-order-grid data-category-reorder="main"':'')+'>'+(groups.join('')||empty(query?'Nenhuma categoria ou serviço encontrado.':'Nenhuma categoria cadastrada. Crie a primeira categoria.'))+'</div>';
 }
 function reviewCatalogRates(){
  const rows=StudioRules.catalogRateDifferences(state);
@@ -2915,18 +2968,38 @@ function categoryCreateForm(){
  });
 }
 function categoryConfigForm(){
- const existing=[...new Set(state.services.filter(s=>!s.deletedAt).map(s=>String(s.cat||'').trim()).filter(Boolean))];
- const config=Array.isArray(state.settings.portalCategoryConfig)?state.settings.portalCategoryConfig:[];
- const names=[...new Set([...config.map(x=>x.name).filter(Boolean),...existing])];
+ const names=serviceCategoryNames(state,true),config=serviceCategoryConfig();
  if(!names.length)return categoryCreateForm();
- const rows=names.map((name,i)=>{const cfg=config.find(x=>x.name===name);return '<div class="field full card" style="padding:14px"><div class="formgrid">'+field('catName'+i,'Nome da categoria',name,'text','required maxlength="80"')+field('catOrder'+i,'Ordem no portal',cfg?.order??i+1,'number','required min="1" max="999" step="1"')+check('catVisible'+i,'Visível no portal da cliente',cfg?.visible!==false)+'</div></div>'}).join('');
- form('Categorias do portal','<p class="muted field full">Aqui você pode renomear, ordenar e ocultar categorias inteiras, sem excluir procedimentos nem histórico.</p>'+rows,async v=>{
-  const draft=structuredClone(state);
-  const next=names.map((name,i)=>({name:String(v['catName'+i]||'').trim(),order:StudioRules.number(v['catOrder'+i],'Ordem',1,999,true),visible:!!v['catVisible'+i]}));
-  if(next.some(x=>!x.name||x.name.length>80)||new Set(next.map(x=>x.name.toLocaleLowerCase('pt-BR'))).size!==next.length)throw Error('Use nomes de categoria distintos e válidos.');
-  draft.services.forEach(s=>{const i=names.indexOf(String(s.cat||'').trim());if(i>=0)s.cat=next[i].name});
-  draft.settings.portalCategoryConfig=next;await masterCommit(draft,'Categorias atualizadas.',()=>{close();render()});
+ const rows=names.map(name=>{
+  const cfg=config.find(x=>x.name===name),members=archiveRows('services').filter(s=>serviceCategoryName(s)===name),archived=members.filter(isArchived).length;
+  return '<div class="card field full" data-service-order-id="'+e(name)+'" style="padding:12px;margin:8px 0"><div style="display:flex;align-items:center;gap:10px">'+categoryDragHandle(name)+'<div style="min-width:0;flex:1"><h3 style="overflow-wrap:anywhere">'+e(name)+'</h3><p class="small muted">'+members.length+' serviço(s)'+(archived?' · '+archived+' arquivado(s)':'')+(cfg?.visible===false?' · Oculta no portal':'')+'</p></div></div><div class="actions" style="margin-top:10px">'+btn('Editar','categoryEdit:'+encodeURIComponent(name),'smallbtn','edit')+btn('Excluir','categoryDelete:'+encodeURIComponent(name),'smallbtn danger')+'</div></div>';
+ }).join('');
+ dialog('Configurar categorias','<p class="muted">Arraste os seis pontos para organizar. A ordem é salva automaticamente para os serviços e inspirações.</p>'+btn('Criar categoria','categoryCreate','','plus')+'<div data-service-order-grid data-category-reorder="manager">'+rows+'</div>',null);
+}
+function categoryEditForm(name){
+ const cfg=serviceCategoryConfig().find(c=>c.name===name);
+ if(!serviceCategoryNames(state,true).includes(name))return categoryConfigForm();
+ form('Editar categoria',field('name','Nome da categoria',name,'text','required maxlength="80"',true)+check('visible','Visível no portal da cliente',cfg?.visible!==false)+'<p class="small muted field full">Renomear muda a classificação dos procedimentos; os vínculos e históricos permanecem.</p>',async v=>{
+  const newName=String(v.name||'').trim(),draft=categoryEditDraft(state,name,newName,!!v.visible);
+  await masterCommit(draft,'Categoria atualizada.',()=>{serviceOpenCategories.delete(name);close();render();categoryConfigForm();});
  });
+}
+function categoryDeleteForm(name){
+ const names=serviceCategoryNames(state,true);
+ if(!name||!names.includes(name))return notify('Categoria indisponível.');
+ const members=orderedServiceRows(archiveRows('services').filter(s=>serviceCategoryName(s)===name)),destinations=names.filter(n=>n!==name);
+ if(members.length&&!destinations.length)return dialog('Excluir categoria','<p>Crie outra categoria antes de excluir esta, para redirecionar os '+members.length+' serviço(s).</p>'+btn('Criar categoria','categoryCreate','primary','plus'),null);
+ const options=[['','Escolha a categoria de destino'],...destinations.map(n=>[n,n])];
+ const fields=members.length?'<p class="field full">Redirecione todos os serviços, inclusive arquivados. Nenhum procedimento, valor, foto ou histórico será excluído. A nova categoria passará a orientar a modalidade nos filtros e sugestões de manutenção.</p>'+select('destinationAll','Aplicar o mesmo destino a todos',options,'',true)+members.map((s,i)=>select('destination'+i,s.name+(isArchived(s)?' · Arquivado':''),options,'',true)).join(''):'<p class="field full">A categoria está vazia. Ela será removida sem alterar outros registros.</p>';
+ form('Excluir '+name,fields,async v=>{
+  const targets=Object.fromEntries(members.map((s,i)=>[s.id,v['destination'+i]])),draft=categoryDeleteDraft(state,name,targets);
+  await masterCommit(draft,'Categoria excluída. Serviços e histórico preservados.',()=>{serviceOpenCategories.delete(name);close();render();if(serviceCategoryNames(state,true).length)categoryConfigForm();});
+ },'Excluir categoria');
+ const frm=document.getElementById('modalForm');
+ if(members.length){
+  members.forEach((s,i)=>{frm.elements['destination'+i].required=true;});
+  frm.elements.destinationAll.addEventListener('change',()=>{if(frm.elements.destinationAll.value)members.forEach((s,i)=>{frm.elements['destination'+i].value=frm.elements.destinationAll.value;});});
+ }
 }
 function slotMenu(time){
  dialog('Horário disponível · '+time,'<p>'+fmt(date)+'</p><div class="actions">'+btn('Novo agendamento','booking:'+time,'primary','plus')+btn('Divulgar horário disponível','slotAlert:'+time,'','bell')+'</div>',null);
@@ -3220,7 +3293,7 @@ function preservedInspirationLinks(item,source=state){
  });
 }
 function multiInspirationMarkup(item){
- const links=inspirationLinks(item),preserved=preservedInspirationLinks(item),services=orderedServiceRows(activeRows('services').filter(x=>x.active&&!x.addonOnly));
+ const links=inspirationLinks(item),preserved=preservedInspirationLinks(item),services=orderedGroupedServiceRows(activeRows('services').filter(x=>x.active&&!x.addonOnly));
  return '<div class="field full" id="multi-inspiration-links"><h3>Serviços e composição de cada inspiração</h3><p class="small muted">Marque os procedimentos compatíveis. Defina apenas a decoração de cada opção. Os valores e tempos são calculados a partir do cadastro vigente. Os reparos vinculados ao serviço ficam disponíveis para a cliente no agendamento, sem inclusão automática.</p>'+services.map((x,i)=>{const l=links.find(z=>z.serviceId===x.id&&!preserved.some(old=>old.serviceId===z.serviceId));return '<details class="linked-addon-config" '+(l?'open':'')+'><summary>'+e(x.cat+' · '+x.name)+'</summary><label><input type="checkbox" data-inspiration-service="'+e(x.id)+'" '+(l?'checked':'')+'> Disponível neste catálogo</label><div data-inspiration-config="'+e(x.id)+'">'+inspirationAddonMarkup(x.id,l?.addons||[]).replaceAll('id="inspiration-addon-','id="inspiration-'+e(x.id)+'-addon-').replaceAll('for="inspiration-addon-','for="inspiration-'+e(x.id)+'-addon-').replace('id="inspiration-combination-total"','data-multi-total')+'</div></details>'}).join('')+(preserved.length?'<div class="callout small"><strong>Composições indisponíveis (vínculo preservado)</strong><p>Alguns serviços ou adicionais não estão mais disponíveis ou tiveram o vínculo alterado. A composição antiga será mantida, sem permitir novas reservas nessa configuração. Para substituí-la, marque o procedimento acima e configure os adicionais atuais. Desmarque abaixo apenas para retirar a composição antiga.</p>'+preserved.map((l,i)=>'<label class="checkbox field full"><input type="checkbox" data-preserved-inspiration="'+i+'" checked>'+e(service(l.serviceId).name)+' · '+e((l.addons||[]).map(a=>a.qty+' × '+service(a.id).name).join(' · '))+'</label>').join('')+'</div>':'')+'</div>';
 }
 function readMultiInspiration(form){
@@ -3411,7 +3484,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  if(a==='reportXLSX')return exportFinanceXlsx();if(a==='financeRefresh')return refreshFinanceHistory();if(a==='financeClose'||a==='financeReopen')return financeClosingForm(a==='financeReopen');if(a==='financeFee'||a==='financeRefund')return financeAdjustmentForm(b,a==='financeFee'?'fee':'refund');if(a==='reportCSV'||a==='reportPrint')return monthlyReportAction(a);
  if(a==='publicBioEdit')return publicBioEdit();if(a==='publicBioCopy')return copyCustomerPortal(publicBioUrl);if(a==='publicBioShare')return sharePublicBio();if(a==='copyCustomerPortal')return copyCustomerPortal();if(a==='shareCustomerPortal')return shareCustomerPortal();
  if(['reset','publicWait','publicBooking','inspire'].includes(a))return;
- if(a==='appointmentAddons')return appointmentAddonsForm(b);if(a==='autoRefresh')return loadAutomation('refresh');if(a==='autoDone'||a==='autoDismiss')return loadAutomation(a==='autoDone'?'done':'dismiss',b);if(a==='pixCode')return pixCodeForm(b);if(a==='pixReceive'||a==='pixRefund')return pixReceiptForm(b,a==='pixRefund');if(a==='copyPix'){const el=document.getElementById('pix-copy');if(!el)return;el.select();if(navigator.clipboard)navigator.clipboard.writeText(el.value).then(()=>notify('Código Pix copiado.')).catch(()=>notify('Selecione e copie o código manualmente.'));else notify('Selecione e copie o código manualmente.');return}if(a==='portalRefresh')return refreshPortal(true);if(a==='waitRefresh')return refreshPortal(true);if(a==='waitNotice'){go('portalRequests');return;}if(a==='waitOffer')return waitOfferForm(b);if(a==='waitDecline')return waitDecline(b);if(a==='portalApprove'||a==='portalReject')return decidePortal(b,a==='portalApprove'?'approve':'reject');if(a==='close')return close();if(a==='menu'){menu=!menu;render();return}if(a==='slotMenu')return slotMenu(b+':'+c);if(a==='slotAlert')return slotAlertForm(b+':'+c);if(a==='albumCategories')return albumCategoryManager();if(a==='albumCategoryEdit')return albumCategoryEdit(b||'');if(a==='albumCategoryRemove')return albumCategoryRemove(b);if(a==='categoryConfig')return categoryConfigForm();if(a==='categoryCreate')return categoryCreateForm();if(a==='serviceForCategory')return serviceForm('',decodeURIComponent(b||''));if(a==='booking')return booking('',false,b?b+':'+c:'');if(a==='publicBooking')return booking(b,true);if(a==='publicWait')return waitForm('',true);if(a==='appointment')return appointment(b);if(a==='complete')return complete(b);if(['confirm','noshow','cancel'].includes(a)){try{state=StudioRules.changeStatus(state,b,{confirm:'Confirmado',noshow:'No show',cancel:'Cancelado'}[a]);save();close();render();notify('Status atualizado.')}catch(err){notify(err.message)}return}if(a==='paymentReminder')return paymentReminder(b);if(a==='copyPaymentDraft'){const field=document.getElementById('payment-draft');if(!field)return;field.select();if(navigator.clipboard)navigator.clipboard.writeText(field.value).then(()=>notify('Mensagem copiada.')).catch(()=>notify('Selecione e copie manualmente.'));return}if(a==='sendPaymentDraft'){const c=state.clients.find(x=>x.id===b),field=document.getElementById('payment-draft');if(c?.consent&&field&&/^\+55\d{10,11}$/.test(c.phone)&&StudioRules.overdueClientEntries(state,b,today).length)window.open('https://wa.me/'+c.phone.slice(1)+'?text='+encodeURIComponent(field.value),'_blank','noopener,noreferrer');return}if(a==='portalEditorForm')return portalEditorForm();if(a==='portalDetailsForm')return portalDetailsForm();if(a==='portalRulesForm')return portalEditorForm(true);if(a==='client')return clientForm(b);if(a==='clientProfile')return clientProfile(b);if(a==='reviewCatalogRates')return reviewCatalogRates();if(a==='service')return serviceForm(b);if(a==='stock')return stockForm(b);if(a==='stockDetail')return stockDetail(b);if(a==='purchase')return purchase(b);if(a==='kit')return kitForm(b);if(a==='ledger')return ledgerForm(b);if(a==='supplier')return supplierForm(b);if(a==='wait')return waitForm(b);if(a==='export')return exportCSV(b);if(['profile','agendaSettings','policy','taxParams'].includes(a))return settingsForm(a);if(['gallery','products','courses'].includes(a))return contentForm(a,b);if(a==='prev'||a==='next'||a==='today'){date=a==='today'?today:day(a==='next'?1:-1,date);render();return}if(a==='order'){state.shopping[b]='Pedido realizado';save();render();notify('Pedido marcado.');return}if(a==='trackStock'){try{state=StudioRules.activateTracking(state,b,{id,today});save();close();render();notify('Controle por embalagem ativado.');}catch(err){notify(err.message)}return}if(a==='discardPack')return discardPackageForm(b);if(a==='openStock'){let p=state.stock.find(x=>x.id===b);if(p?.trackPackages){try{state=StudioRules.openTrackedPackage(state,b,{id,today});save();close();render();notify('Embalagem aberta.');}catch(err){notify(err.message)}return}if(!p||p.sealed<=0){notify('Não há embalagens lacradas.');return}if(p.open>0){notify('Finalize o saldo aberto antes de abrir outra unidade.');return}p.sealed--;p.open=p.pack;state.movements.push({id:id(),date:today,product:p.id,type:'Abertura',qty:p.pack,note:'Abertura manual'});save();close();render();notify('Unidade aberta. Alertas recalculados.');return}if(a==='adjust'){let p=state.stock.find(x=>x.id===b);if(!p||p.trackPackages){notify('Movimente uma embalagem identificada para alterar o saldo.');return}return form('Ajustar saldo',field('open','Saldo atual ('+p.measure+')',p.open,'number','min="0" max="'+p.pack+'" step=".01" required')+area('note','Motivo do ajuste'),v=>{if(!v.note.trim())throw Error('Informe o motivo.');state.movements.push({id:id(),date:today,product:p.id,type:'Ajuste',qty:+v.open-p.open,note:v.note});p.open=+v.open;save();close();render();notify('Saldo ajustado.')})}if(a==='duration'){let x=client(b);return form('Duração personalizada',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('duration','Tempo em minutos',90,'number','min="5" required'),v=>{x.custom=x.custom||{};x.custom[v.service]=+v.duration;save();close();render();notify('Duração personalizada salva.')})}if(a==='clientPaymentPolicy')return clientPaymentPolicyForm(b);if(a==='forgive'){let x=client(b);return form('Perdoar faltas',area('note','Justificativa'),v=>{if(!v.note.trim())throw Error('Informe uma justificativa.');const policy=StudioRules.clientPaymentPolicy(x);Object.assign(x,StudioRules.setClientPaymentPolicy(x,policy.flag,policy.percent));x.noshow=0;x.notes=(x.notes||'')+' | Faltas perdoadas: '+v.note;save();close();render();notify('Contador zerado.')})}if(a==='offer'){let w=state.wait.find(x=>x.id===b);w.status='Notificada';save();render();notify('Oferta registrada localmente. Nenhum WhatsApp enviado.');return}if(a==='toggleRule'){let r=state.rules.find(x=>x.id===b);r.on=!r.on;save();render();return}if(a==='toggle'){
+ if(a==='appointmentAddons')return appointmentAddonsForm(b);if(a==='autoRefresh')return loadAutomation('refresh');if(a==='autoDone'||a==='autoDismiss')return loadAutomation(a==='autoDone'?'done':'dismiss',b);if(a==='pixCode')return pixCodeForm(b);if(a==='pixReceive'||a==='pixRefund')return pixReceiptForm(b,a==='pixRefund');if(a==='copyPix'){const el=document.getElementById('pix-copy');if(!el)return;el.select();if(navigator.clipboard)navigator.clipboard.writeText(el.value).then(()=>notify('Código Pix copiado.')).catch(()=>notify('Selecione e copie o código manualmente.'));else notify('Selecione e copie o código manualmente.');return}if(a==='portalRefresh')return refreshPortal(true);if(a==='waitRefresh')return refreshPortal(true);if(a==='waitNotice'){go('portalRequests');return;}if(a==='waitOffer')return waitOfferForm(b);if(a==='waitDecline')return waitDecline(b);if(a==='portalApprove'||a==='portalReject')return decidePortal(b,a==='portalApprove'?'approve':'reject');if(a==='close')return close();if(a==='menu'){menu=!menu;render();return}if(a==='slotMenu')return slotMenu(b+':'+c);if(a==='slotAlert')return slotAlertForm(b+':'+c);if(a==='albumCategories')return albumCategoryManager();if(a==='albumCategoryEdit')return albumCategoryEdit(b||'');if(a==='albumCategoryRemove')return albumCategoryRemove(b);if(a==='categoryConfig')return categoryConfigForm();if(a==='categoryCreate')return categoryCreateForm();if(a==='categoryEdit')return categoryEditForm(decodeURIComponent(b||''));if(a==='categoryDelete')return categoryDeleteForm(decodeURIComponent(b||''));if(a==='serviceForCategory')return serviceForm('',decodeURIComponent(b||''));if(a==='booking')return booking('',false,b?b+':'+c:'');if(a==='publicBooking')return booking(b,true);if(a==='publicWait')return waitForm('',true);if(a==='appointment')return appointment(b);if(a==='complete')return complete(b);if(['confirm','noshow','cancel'].includes(a)){try{state=StudioRules.changeStatus(state,b,{confirm:'Confirmado',noshow:'No show',cancel:'Cancelado'}[a]);save();close();render();notify('Status atualizado.')}catch(err){notify(err.message)}return}if(a==='paymentReminder')return paymentReminder(b);if(a==='copyPaymentDraft'){const field=document.getElementById('payment-draft');if(!field)return;field.select();if(navigator.clipboard)navigator.clipboard.writeText(field.value).then(()=>notify('Mensagem copiada.')).catch(()=>notify('Selecione e copie manualmente.'));return}if(a==='sendPaymentDraft'){const c=state.clients.find(x=>x.id===b),field=document.getElementById('payment-draft');if(c?.consent&&field&&/^\+55\d{10,11}$/.test(c.phone)&&StudioRules.overdueClientEntries(state,b,today).length)window.open('https://wa.me/'+c.phone.slice(1)+'?text='+encodeURIComponent(field.value),'_blank','noopener,noreferrer');return}if(a==='portalEditorForm')return portalEditorForm();if(a==='portalDetailsForm')return portalDetailsForm();if(a==='portalRulesForm')return portalEditorForm(true);if(a==='client')return clientForm(b);if(a==='clientProfile')return clientProfile(b);if(a==='reviewCatalogRates')return reviewCatalogRates();if(a==='service')return serviceForm(b);if(a==='stock')return stockForm(b);if(a==='stockDetail')return stockDetail(b);if(a==='purchase')return purchase(b);if(a==='kit')return kitForm(b);if(a==='ledger')return ledgerForm(b);if(a==='supplier')return supplierForm(b);if(a==='wait')return waitForm(b);if(a==='export')return exportCSV(b);if(['profile','agendaSettings','policy','taxParams'].includes(a))return settingsForm(a);if(['gallery','products','courses'].includes(a))return contentForm(a,b);if(a==='prev'||a==='next'||a==='today'){date=a==='today'?today:day(a==='next'?1:-1,date);render();return}if(a==='order'){state.shopping[b]='Pedido realizado';save();render();notify('Pedido marcado.');return}if(a==='trackStock'){try{state=StudioRules.activateTracking(state,b,{id,today});save();close();render();notify('Controle por embalagem ativado.');}catch(err){notify(err.message)}return}if(a==='discardPack')return discardPackageForm(b);if(a==='openStock'){let p=state.stock.find(x=>x.id===b);if(p?.trackPackages){try{state=StudioRules.openTrackedPackage(state,b,{id,today});save();close();render();notify('Embalagem aberta.');}catch(err){notify(err.message)}return}if(!p||p.sealed<=0){notify('Não há embalagens lacradas.');return}if(p.open>0){notify('Finalize o saldo aberto antes de abrir outra unidade.');return}p.sealed--;p.open=p.pack;state.movements.push({id:id(),date:today,product:p.id,type:'Abertura',qty:p.pack,note:'Abertura manual'});save();close();render();notify('Unidade aberta. Alertas recalculados.');return}if(a==='adjust'){let p=state.stock.find(x=>x.id===b);if(!p||p.trackPackages){notify('Movimente uma embalagem identificada para alterar o saldo.');return}return form('Ajustar saldo',field('open','Saldo atual ('+p.measure+')',p.open,'number','min="0" max="'+p.pack+'" step=".01" required')+area('note','Motivo do ajuste'),v=>{if(!v.note.trim())throw Error('Informe o motivo.');state.movements.push({id:id(),date:today,product:p.id,type:'Ajuste',qty:+v.open-p.open,note:v.note});p.open=+v.open;save();close();render();notify('Saldo ajustado.')})}if(a==='duration'){let x=client(b);return form('Duração personalizada',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('duration','Tempo em minutos',90,'number','min="5" required'),v=>{x.custom=x.custom||{};x.custom[v.service]=+v.duration;save();close();render();notify('Duração personalizada salva.')})}if(a==='clientPaymentPolicy')return clientPaymentPolicyForm(b);if(a==='forgive'){let x=client(b);return form('Perdoar faltas',area('note','Justificativa'),v=>{if(!v.note.trim())throw Error('Informe uma justificativa.');const policy=StudioRules.clientPaymentPolicy(x);Object.assign(x,StudioRules.setClientPaymentPolicy(x,policy.flag,policy.percent));x.noshow=0;x.notes=(x.notes||'')+' | Faltas perdoadas: '+v.note;save();close();render();notify('Contador zerado.')})}if(a==='offer'){let w=state.wait.find(x=>x.id===b);w.status='Notificada';save();render();notify('Oferta registrada localmente. Nenhum WhatsApp enviado.');return}if(a==='toggleRule'){let r=state.rules.find(x=>x.id===b);r.on=!r.on;save();render();return}if(a==='toggle'){
  if(b==='portalPix'&&!state.settings.portalPix){
    const cfg=state.settings;
    try{StudioPix.key(cfg.pix);StudioPix.merchant(cfg.pixName,25,'o nome do titular Pix');StudioPix.merchant(cfg.pixCity,15,'a cidade do recebedor');StudioPix.signalAmount(100,cfg.signal)}
@@ -3424,6 +3497,7 @@ function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||m
 function dispatchServiceReorder(grid,from,to){
  const kind=grid.dataset.bookingOrder;
  if(kind)grid.dispatchEvent(new CustomEvent('booking-reorder',{bubbles:true,detail:{kind,from,to}}));
+ else if(grid.dataset.categoryReorder)void commitCategoryOrder(from,to,grid.dataset.categoryReorder==='manager');
  else void commitServiceOrder(from,to);
 }
 let serviceDrag=null;
@@ -3442,7 +3516,7 @@ function updateServiceDrag(d){
   const direct=document.elementFromPoint(d.x,d.y)?.closest('[data-service-order-id]');
   if(direct&&direct.parentElement===d.grid)next=direct;
   else{
-   const cards=[...d.grid.querySelectorAll('[data-service-order-id]')];
+   const cards=[...d.grid.children].filter(el=>el.hasAttribute('data-service-order-id'));
    let best=Infinity;for(const card of cards){const r=card.getBoundingClientRect(),dist=Math.hypot(d.x-(r.left+r.right)/2,d.y-(r.top+r.bottom)/2);if(dist<best){best=dist;next=card}}
   }
  }
@@ -3459,7 +3533,7 @@ function serviceDragScroll(d){
 document.addEventListener('pointerdown',ev=>{
  if(!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
  const handle=ev.target.closest?.('[data-service-reorder]'),card=ev.target.closest?.('[data-service-order-id]'),grid=card?.parentElement;
- if(!grid?.dataset.bookingOrder&&(page!=='services'||tab!==''||filter||!modalEl.classList.contains('hidden')))return;
+ if(!grid?.dataset.bookingOrder&&grid?.dataset.categoryReorder!=='manager'&&(page!=='services'||tab!==''||filter||!modalEl.classList.contains('hidden')))return;
  if(!card||!grid?.hasAttribute('data-service-order-grid')||(!handle&&(ev.pointerType!=='mouse'||ev.target.closest('button,a,input,select,textarea'))))return;
  const capture=handle||card;
  serviceDrag={pointer:ev.pointerId,capture,card,grid,x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,active:false,target:null};
@@ -3469,7 +3543,7 @@ document.addEventListener('pointermove',ev=>{
  const d=serviceDrag;if(!d||ev.pointerId!==d.pointer)return;
  d.x=ev.clientX;d.y=ev.clientY;
  if(!d.active&&Math.hypot(d.x-d.startX,d.y-d.startY)<6)return;
- if(!d.active){d.active=true;d.card.classList.add('svc-dragging');d.ghost=document.createElement('div');d.ghost.className='svc-drag-ghost';d.ghost.textContent=d.card.querySelector('h3')?.textContent||'Mover serviço';document.body.append(d.ghost);d.frame=requestAnimationFrame(()=>serviceDragScroll(d))}
+ if(!d.active){d.active=true;d.card.classList.add('svc-dragging');d.ghost=document.createElement('div');d.ghost.className='svc-drag-ghost';d.ghost.textContent=d.card.querySelector('.svc-category-title strong,h3')?.textContent||'Mover';document.body.append(d.ghost);d.frame=requestAnimationFrame(()=>serviceDragScroll(d))}
  ev.preventDefault();updateServiceDrag(d);
 },{passive:false});
 document.addEventListener('pointerup',ev=>{
@@ -3483,10 +3557,11 @@ document.addEventListener('lostpointercapture',ev=>{if(serviceDrag?.pointer===ev
 document.addEventListener('keydown',ev=>{
  if(ev.key==='Escape'&&serviceDrag){clearServiceDrag();return;}
  const h=ev.target.closest?.('[data-service-reorder]');if(!h||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
- const card=h.closest('[data-service-order-id]'),cards=[...card.parentElement.querySelectorAll('[data-service-order-id]')],i=cards.indexOf(card);
+ const card=h.closest('[data-service-order-id]'),cards=[...card.parentElement.children].filter(el=>el.hasAttribute('data-service-order-id')),i=cards.indexOf(card);
  const next=ev.key==='Home'?0:ev.key==='End'?cards.length-1:i+(['ArrowUp','ArrowLeft'].includes(ev.key)?-1:1);
  ev.preventDefault();if(cards[next]&&next!==i)dispatchServiceReorder(card.parentElement,card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
 });
+document.addEventListener('click',ev=>{if(ev.target.closest?.('[data-category-handle]'))ev.preventDefault();});
 document.addEventListener('toggle',ev=>{const detail=ev.target;if(page!=='services'||filter||!detail.matches?.('details[data-service-category]')||!detail.isConnected)return;if(detail.open)serviceOpenCategories.add(detail.dataset.serviceCategory);else serviceOpenCategories.delete(detail.dataset.serviceCategory)},true);
 document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;resetPhotoSelection();tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
  ev.preventDefault();const f=ev.target,v=values(f),submit=f.querySelector('button[type=submit]'),msg=document.getElementById('authMessage');submit.disabled=true;msg.textContent='Aguarde…';
