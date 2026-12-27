@@ -95,13 +95,39 @@
    root.querySelector("#back").onclick=async()=>{await api.logout();loginPage()};
  }
  const kindLabel=kind=>kind==="cancel"?"Cancelamento":kind==="reschedule"?"Reagendamento":"Reserva";
+ function arrivalDescription(arrival,scheduled){
+   const minute=t=>{const a=String(t||"").split(":").map(Number);return a.length===2&&a.every(Number.isFinite)?a[0]*60+a[1]:NaN};
+   const diff=minute(arrival)-minute(scheduled);
+   return !Number.isFinite(diff)?"Horário registrado":diff>0?diff+" min de atraso":diff<0?Math.abs(diff)+" min de antecedência":"No horário";
+ }
+ function customerTrackingActor(origin){return origin==="online"?"Cliente pelo portal":origin==="manual"?"Profissional":"Origem não identificada"}
+ function customerTrackingDate(value){const d=new Date(value||"");return isNaN(d)?"Não registrado":d.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"})}
+ function customerAppointmentTracking(r){
+   const t=r.tracking;if(!t||typeof t!=="object")return "";
+   const author=t.origin==="online"?"Agendado por você pelo portal":t.origin==="manual"?"Agendado pela profissional":"Origem não registrada";
+   const active=["Pendente","Confirmado"].includes(r.status),presence=t.presence_status==="confirmed"?"Presença confirmada":"Presença a confirmar";
+   return '<div class="customer-booking-tracking"><p><strong>'+e(author)+'</strong></p><p class="small muted">Criado em: '+e(customerTrackingDate(t.created_at))+'</p>'+(active?'<p class="small">'+e(presence)+' · independente da reserva do horário</p>':'')+'</div>';
+ }
+ function customerAppointmentTimeline(r){
+   const list=Array.isArray(r.timeline)?r.timeline:[];
+   const statusLabel=v=>({pending:"A confirmar",confirmed:"Confirmado","No show":"Não compareceu"}[v]||v||"—");
+   const rows=list.map(x=>{
+     let label="";
+     if(x.kind==="reschedule")label="Reagendamento: "+date(x.old_date)+" às "+x.old_time+" → "+date(x.new_date)+" às "+x.new_time;
+     if(x.kind==="status")label="Situação do agendamento: "+statusLabel(x.old_status)+" → "+statusLabel(x.new_status);
+     if(x.kind==="presence")label="Confirmação de presença: "+statusLabel(x.old_status)+" → "+statusLabel(x.new_status);
+     if(x.kind==="attendance"){const a=x.attendance||{};label=a.arrival?"Chegada: "+a.arrival+" · "+arrivalDescription(a.arrival,x.time):"Registro de pontualidade atualizado";if(a.start)label+=" · início "+a.start;if(a.end)label+=" · término "+a.end;}
+     return label?'<li><strong>'+e(label)+'</strong><small class="muted">'+e(customerTrackingActor(x.actor_origin))+' · '+e(customerTrackingDate(x.when))+'</small></li>':"";
+   }).filter(Boolean);
+   return rows.length?'<details class="customer-detail customer-appointment-timeline"><summary>Histórico de alterações ('+rows.length+')</summary><ul>'+rows.join("")+'</ul></details>':"";
+ }
  function attendanceHistory(r){
    const x=r.attendance;
    if(!x||typeof x!=="object")return "";
    const rows=[];
    const safeTime=v=>typeof v==="string"&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v);
    const count=(v,max)=>Number.isInteger(v)&&v>0&&v<=max?v:0;
-   if(safeTime(x.arrival))rows.push("Chegada: "+x.arrival+(count(x.lateMinutes,1439)?" · "+x.lateMinutes+" min de atraso":" · no horário"));
+   if(safeTime(x.arrival))rows.push("Chegada: "+x.arrival+" · "+arrivalDescription(x.arrival,r.time));
    if(safeTime(x.start))rows.push("Início: "+x.start);
    if(safeTime(x.end))rows.push("Término: "+x.end);
    if(count(x.unreportedBroken,10))rows.push(x.unreportedBroken+" unha(s) quebrada(s) não informada(s)");
@@ -145,7 +171,7 @@
    const repairInfo=!request&&Array.isArray(r.repair_addons)&&active?'<p class="small appointment-repair-summary">'+(r.repair_addons.length?'Reparos: '+r.repair_addons.map(x=>e(x.qty)+'x '+e(x.name)).join(' · '):'Nenhum reparo informado')+'</p>':'';
    const controls=request&&r.status==="Solicitado"?(r.payment_required?(r.payment_claimed?depositWhatsApp():'<div class="actions"><button class="btn primary smallbtn" data-deposit="'+e(r.id)+'">Pagar / informar Pix</button><button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar pré-reserva</button></div>'):'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>'):!request?
       '<div class="actions">'+(Number(r.cashback_max||0)>0?'<button class="btn smallbtn" data-cashback="'+e(r.id)+'">Usar cashback</button>':'')+(r.can_pix?'<button class="btn smallbtn" data-pay="'+e(r.id)+'">Pagar por Pix</button>':'')+(r.can_repair?'<button class="btn primary smallbtn" data-repair="'+e(r.id)+'">'+(r.repair_addons?.length?'Editar reposição e reparos':'Informar unhas quebradas')+'</button>':'')+(r.can_change?'<button class="btn smallbtn" data-reschedule="'+e(r.id)+'">Reagendar</button><button class="btn smallbtn" data-ask-cancel="'+e(r.id)+'">'+(r.can_cancel_direct?'Cancelar atendimento':'Solicitar cancelamento')+'</button>':'')+'</div>':'';
-   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+(Number(r.duration)>0?' · '+e(r.duration)+' min':'')+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+deposit+repairInfo+'</div>'+controls+(!request?attendanceHistory(r):'')+(!request||r.payment_required?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
+   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+(Number(r.duration)>0?' · '+e(r.duration)+' min':'')+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+deposit+repairInfo+(!request?customerAppointmentTracking(r):'')+'</div>'+controls+(!request?attendanceHistory(r)+customerAppointmentTimeline(r):'')+(!request||r.payment_required?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
  }
  const waitPeriod=p=>({morning:"Manhã",afternoon:"Tarde",any:"Qualquer horário"}[p]||p);
  function waitRecord(r){
