@@ -476,7 +476,12 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .rules-ack-confirm input[type=checkbox]{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;flex:0 0 28px;margin:0;accent-color:#21465d}
 #customer-app .rules-ack-confirm:has(input:checked){border-color:#527565!important;background:#edf4ee!important}
 #customer-app .booking-rules-confirmation{display:grid;gap:10px;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fffdfa}
-#customer-app .booking-rules-confirmation details>summary{cursor:pointer;font-weight:700;color:var(--navy);min-height:36px;align-content:center}
+#customer-app .booking-rules-confirmation>details{display:block;min-width:0;margin:0}
+#customer-app .booking-rules-confirmation>details>summary{display:list-item;cursor:pointer;font-weight:700;color:var(--navy);min-height:44px;line-height:1.4;padding:10px 0;overflow-wrap:anywhere}
+/* Explicitly hide nested rule summaries when the outer disclosure is closed.
+   Chromium may otherwise retain layout rectangles for descendants. */
+#customer-app .booking-rules-confirmation>details:not([open])>.booking-rules-copy{display:none!important}
+#customer-app .booking-rules-confirmation .booking-rules-check{margin:0;min-width:0;overflow-wrap:anywhere}
 #customer-app .booking-rules-copy{padding-top:8px;overflow-wrap:anywhere}
 #customer-app .booking-rules-check span{display:grid;gap:4px;min-width:0}
 #customer-app .booking-rules-check small{font-weight:500;color:#5f514a;font-size:13px}

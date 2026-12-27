@@ -501,6 +501,12 @@ async function bookingFinishInteractions(page){
  const check=form.locator('[name="booking_rules_ack"]');
  assert.ok(await check.isVisible());assert.ok(await check.evaluate(el=>el.required));
  assert.ok((await check.boundingBox()).width>=24);
+ const ruleDetails=form.locator(".booking-rules-confirmation > details");
+ assert.ok(await ruleDetails.locator(".booking-rules-copy").isHidden());
+ await ruleDetails.locator(":scope > summary").click();
+ assert.ok(await ruleDetails.locator(".booking-rules-copy").isVisible());
+ await ruleDetails.locator(":scope > summary").click();
+ assert.ok(await ruleDetails.locator(".booking-rules-copy").isHidden());
  await form.getByRole("button",{name:"Confirmar agendamento",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.bookingRequests),0);
  await check.check();
