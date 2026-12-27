@@ -37,7 +37,11 @@ do $$
 declare t text;
 begin
  foreach t in array array['finance_evidence','customer_details','customer_access_events','portal_acknowledgments','portal_requests','portal_changes','portal_waitlist','cashback_requests','portal_activity','special_schedule_requests','customer_inspiration_uploads','inspiration_quotes','academy_sales','academy_enrollments'] loop
+  -- Quotes have not yet been enabled on every environment. Do not prevent the other history triggers from being installed.
+  if to_regclass(format('pintart_private.%I',t)) is not null then
   execute format('create trigger pintart_client_history_extended after insert or update or delete on pintart_private.%I for each row execute function pintart_private.capture_client_history_extended()',t);
+  elsif t <> 'inspiration_quotes' then raise exception 'Expected table missing: %',t;
+  end if;
  end loop;
  create trigger pintart_client_history_extended after insert or update or delete on pintart_core.record_shape for each row execute function pintart_private.capture_client_history_extended();
 end $$;
