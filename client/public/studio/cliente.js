@@ -383,7 +383,7 @@
      tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
      msg("");
      if(tab!=="products")productObserver?.disconnect();if(tab!=="academy"){activeAcademy=null;const a=root.querySelector("#customer-academy");if(a)a.innerHTML="";}
-     const fn={overview:loadOverview,notifications:loadCustomerNotices,profile:loadProfile,finance:()=>loadFinancialHistory(),services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshCustomerHistory();await onBooking?.()},products:async()=>bindProducts(),about:refreshStudioAbout}[tab];
+     const fn={overview:loadOverview,notifications:loadCustomerNotices,profile:loadProfile,finance:()=>loadFinancialHistory(),services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshBookingOrder();await refreshCustomerHistory();await onBooking?.()},products:async()=>bindProducts(),about:refreshStudioAbout}[tab];
      if(fn)fn().catch(err=>msg(err.message));
      // Apenas o toque/clique direto na aba Agenda: o fluxo vindo de serviços e inspirações conserva o foco do formulário.
      if(tab==="booking"&&event?.isTrusted&&window.matchMedia("(max-width: 720px)").matches){
@@ -551,6 +551,26 @@
    service.innerHTML='<option value="">Escolha o serviço</option>'+options.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · '+e(money(s.price))+'</option>').join("");
    service.disabled=!options.length;const wrapper=f.querySelector?.("#booking-service-field");if(wrapper)wrapper.hidden=!options.length;
    service.value=options.some(s=>s.id===serviceId)?serviceId:"";
+ }
+ // Refresh the shared display order when returning to Agenda. A reorder
+ // must not discard the current inspiration, repair quantities or quote.
+ async function refreshBookingOrder(){
+   const f=root.querySelector("#customer-booking");if(!f?.elements.category||!f.elements.service)return;
+   try{
+     await refreshLiveCatalog();
+     if(!f.isConnected||busy||root.querySelector(".customer-grid")?.hidden)return;
+     const category=f.elements.category,service=f.elements.service;
+     const oldCategory=category.value,oldService=service.value,groups=serviceGroups(publicServices());
+     const selectedCategory=groups.has(oldCategory)?oldCategory:"";
+     const options=categoryOptions(groups,"Escolha a categoria");
+     category.innerHTML=options;category.value=selectedCategory;
+     const validService=(groups.get(selectedCategory)||[]).some(s=>s.id===oldService);
+     syncBookingCategory(f,validService?oldService:"");
+     // Only invalidate the booking if the chosen category/service is gone.
+     if(oldCategory!==selectedCategory||(oldService&&!validService)){
+       category.dispatchEvent(new Event("change",{bubbles:true}));
+     }
+   }catch(err){msg(err.message||"Não foi possível atualizar a ordem dos serviços.");}
  }
  function catalogServiceMarkup(){
    const hidden=serviceCatalogueVisibility(hiddenServiceCatalogueCategories);
