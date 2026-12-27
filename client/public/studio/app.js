@@ -1171,12 +1171,51 @@ function inspirationCardSummary(item){
  return inspirationLinks(item).map(link=>{try{const q=StudioRules.inspirationQuote(state,link.serviceId,today,link.addons||[]);return '<p><strong>'+e(service(link.serviceId).name)+' · '+money(q.price)+' · '+e(q.duration)+' min</strong></p>'+(q.addons.length?'<p class="small muted">'+q.addons.map(a=>e(a.qty+' × '+a.name)).join(' · ')+'</p>':'')+inspirationFuturePriceMarkup(link.serviceId,link.addons||[]);}catch{return '<p class="small warning">Combinação indisponível. Revise o vínculo.</p>'}}).join('');
 }
 // Selection is local to the current photo list; one cloud commit per confirmed batch.
-let photoEditMode=false,photoArchivedView=false,photoSelected=new Set();
-function resetPhotoSelection(){photoEditMode=false;photoArchivedView=false;photoSelected.clear();}
-function photoScopeRows(source=state){
+let photoEditMode=false,photoArchivedView=false,photoSelected=new Set(),photoCategory=null,photoPreview=false;
+function resetPhotoSelection(){photoEditMode=false;photoArchivedView=false;photoCategory=null;photoPreview=false;photoSelected.clear();}
+const photoServiceCategory=(service)=>String(service?.cat||'').trim()||'Sem categoria';
+function photoPublicServices(source=state){
+ const config=source.settings?.portalCategoryConfig||[],order=s=>Math.min(1000,...config.filter(c=>c.name===String(s.cat||'').trim()&&/^\d{1,3}$/.test(String(c.order))).map(c=>Number(c.order)));
+ const compare=(a,b)=>String(a||'').localeCompare(String(b||''),'en-US');
+ // Match portal_dispatch: visible, active primary services ordered by category order, category and name.
+ return archiveRows('services',source).filter(s=>s.active===true&&!s.archivedAt&&!s.addonOnly&&!config.some(c=>c.name===String(s.cat||'').trim()&&c.visible===false)).sort((a,b)=>order(a)-order(b)||compare(a.cat,b.cat)||compare(a.name,b.name));
+}
+function photoBaseRows(source=state){
  const servicePhotos=page==='services'&&tab==='servicePhotos';
  if(!servicePhotos&&page!=='gallery')return [];
  return archiveRows('gallery',source).filter(x=>isArchived(x)===photoArchivedView&&(servicePhotos?!!x.serviceId&&x.galleryRole!=='inspiration':!x.serviceId||x.galleryRole==='inspiration'));
+}
+function photoPublicRows(service,source=state){return archiveRows('gallery',source).filter(x=>x.serviceId===service.id&&x.galleryRole!=='inspiration'&&x.active===true&&!x.archivedAt&&/^https:\/\/[^\s]+$/.test(String(x.image||''))).slice(0,12);}
+function photoCategoryNames(source=state){
+ const publicNames=[...new Set(photoPublicServices(source).map(photoServiceCategory))];
+ if(photoPreview)return publicNames;
+ const rows=photoBaseRows(source),extra=rows.map(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId)));
+ return [...new Set([...publicNames,...extra.sort((a,b)=>a.localeCompare(b,'pt-BR'))])];
+}
+function photoScopeRows(source=state){
+ const rows=photoBaseRows(source);
+ if(page!=='services'||tab!=='servicePhotos'||photoCategory===null)return rows;
+ return rows.filter(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId))===photoCategory);
+}
+function photoCategoryToolbar(){
+ const names=photoCategoryNames();if(photoCategory!==null&&!names.includes(photoCategory)){photoCategory=null;photoSelected.clear();}
+ const button=(name,label,key)=>'<button type="button" class="btn smallbtn'+(photoCategory===name?' primary':'')+'" aria-pressed="'+(photoCategory===name)+'" data-act="photoCategory'+(key===null?'':':'+e(encodeURIComponent(key)))+'">'+e(label)+'</button>';
+ const publicNames=new Set(photoPublicServices().map(photoServiceCategory));
+ return '<div class="actions" style="margin-top:12px" aria-label="Categorias do catálogo">'+button(null,'Todas',null)+names.map(n=>button(n,n+(!photoPreview&&!publicNames.has(n)?' · Só gestão':''),n)).join('')+'</div>';
+}
+function photoServiceSections(photos){
+ const published=photoPublicServices(),publicIds=new Set(published.map(s=>s.id));
+ const rows=photoPreview?published.filter(s=>photoCategory===null||photoServiceCategory(s)===photoCategory):[...published.filter(s=>photos.some(p=>p.serviceId===s.id)),...state.services.filter(s=>!publicIds.has(s.id)&&photos.some(p=>p.serviceId===s.id))];
+ const groups=new Map();for(const service of rows){const key=photoServiceCategory(service);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(service);}
+ const orphan=photoPreview?[]:photos.filter(p=>!state.services.some(s=>s.id===p.serviceId));
+ let html=[...groups].map(([name,services])=>'<section style="margin:20px 0"><div class="svc-section-head"><h2>'+e(name)+'</h2></div>'+services.map(s=>{
+  const list=photoPreview?photoPublicRows(s):photos.filter(p=>p.serviceId===s.id);
+  if(photoPreview)return panel(s.name,money(StudioRules.effectivePrice(state,s,today))+' · '+e(s.duration)+' min',list.length?'<div class="grid three">'+list.map(p=>'<figure class="card itemcard"><img class="photo" src="'+e(p.image)+'" alt="'+e(p.name)+'" loading="lazy"><figcaption>'+e(p.name)+'</figcaption></figure>').join('')+'</div>':empty('Nenhuma foto visível neste procedimento.'));
+  const visible=new Set(publicIds.has(s.id)?photoPublicRows(s).map(p=>p.id):[]);
+  return panel(s.name,photoArchivedView?list.length+' foto(s) arquivada(s)':visible.size+' foto(s) visível(is) no portal'+(!publicIds.has(s.id)?' · Procedimento não exibido à cliente':''),mediaCards('gallery',list));
+ }).join('')+'</section>').join('');
+ if(orphan.length)html+=panel('Serviço indisponível','Fotos sem procedimento disponível.',mediaCards('gallery',orphan));
+ return html||panel('Fotos vinculadas','',empty('Nenhuma foto nesta lista.'));
 }
 function photoSelectionLabel(it){return '<button type="button" class="btn '+(photoSelected.has(it.id)?'primary':'')+'" style="width:100%;margin-bottom:10px" aria-pressed="'+photoSelected.has(it.id)+'" aria-label="Selecionar foto: '+e(it.name)+'" data-act="photoSelect:'+e(it.id)+'">'+(photoSelected.has(it.id)?'✓ Selecionada':'Selecionar foto')+'</button>';}
 function photoToolbar(photos){
@@ -1207,7 +1246,9 @@ function photoBatchConfirm(operation){
  },deleting?'Excluir fotos':'Arquivar fotos');
 }
 function photoListAction(action,key){
- if(action==='photoArchived'){photoArchivedView=!photoArchivedView;photoEditMode=false;photoSelected.clear();}
+ if(action==='photoPreview'){photoPreview=!photoPreview;photoArchivedView=false;photoEditMode=false;photoSelected.clear();photoCategory=null;}
+ else if(action==='photoCategory'){const name=key===undefined?null:decodeURIComponent(key);if(name!==null&&!photoCategoryNames().includes(name))return;photoCategory=name;photoSelected.clear();}
+ else if(action==='photoArchived'){photoArchivedView=!photoArchivedView;photoEditMode=false;photoSelected.clear();photoCategory=null;}
  else if(action==='photoEdit'){photoEditMode=!photoEditMode;photoSelected.clear();}
  else if(action==='photoSelect'&&photoEditMode&&photoScopeRows().some(x=>x.id===key)){if(photoSelected.has(key))photoSelected.delete(key);else photoSelected.add(key);}
  else if(action==='photoAll'&&photoEditMode){const rows=photoScopeRows();if(rows.length&&rows.every(x=>photoSelected.has(x.id)))photoSelected.clear();else photoSelected=new Set(rows.map(x=>x.id));}
@@ -1216,8 +1257,9 @@ function photoListAction(action,key){
 }
 function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(type==='gallery'&&photoEditMode?photoSelectionLabel(it):'')+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(it.desc||'')+'</p>'+(type==='gallery'?inspirationCardSummary(it):'')+'<div class="actions">'+(type==='gallery'&&photoEditMode?'':isArchived(it)?status('Arquivado')+btn('Restaurar','restore:gallery:'+it.id,'smallbtn')+btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+(type==='gallery'?btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):''))+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
 function servicePhotoAdmin(){
- const photos=photoScopeRows();
- return panel(photoArchivedView?'Fotos dos serviços arquivadas':'Fotos dos serviços','As fotos vinculadas ficam em Serviços e Agenda no portal da cliente. Abra a categoria ou Todos para anexar outras fotos ao procedimento.', '<div class="actions"><button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button></div>'+photoToolbar(photos))+(photos.length?mediaCards('gallery',photos):panel('Fotos vinculadas','',empty('Nenhuma foto nesta lista.')));
+ const categories=photoCategoryToolbar(),photos=photoScopeRows();
+ const actions='<div class="actions"><button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+btn(photoPreview?'Voltar à gestão das fotos':'Prévia da cliente','photoPreview',photoPreview?'primary smallbtn':'smallbtn')+'</div>';
+ return panel(photoPreview?'Prévia do catálogo da cliente':photoArchivedView?'Fotos dos serviços arquivadas':'Fotos dos serviços',photoPreview?'Somente categorias, procedimentos e fotos que aparecem em Serviços no portal da cliente.':'Filtre por categoria para organizar as fotos dos procedimentos. A prévia mostra somente o conteúdo publicado.',actions+categories+(!photoPreview?photoToolbar(photos):''))+photoServiceSections(photos);
 }
 function gallery(){const photos=photoScopeRows();return head(photoArchivedView?'Inspirações arquivadas':'Álbum de inspirações','Organize fotos do seu trabalho e referências externas.',btn('Fotos das clientes','workspaceInspiration','','image')+btn('Categorias','mediaCats:gallery','','settings')+btn('Adicionar inspiração','gallery','primary','plus'))+panel('Organizar fotos','',photoToolbar(photos))+(photos.length?mediaCards('gallery',photos):panel('Inspirações','',empty('Nenhuma foto nesta lista.')))}
 let productMetrics=null,productPeriod={from:day(-29),to:today};
@@ -3231,7 +3273,7 @@ function backupDialog(mode){
  password.focus();
 }
 function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
- if(['photoArchived','photoEdit','photoSelect','photoAll','photoBulk'].includes(a))return photoListAction(a,b);
+ if(['photoArchived','photoEdit','photoSelect','photoAll','photoBulk','photoCategory','photoPreview'].includes(a))return photoListAction(a,b);
  if(a==='attendanceQuick')return attendanceQuick(b,c);if(a==='attendanceEdit')return attendanceEdit(b);if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
