@@ -399,7 +399,7 @@ async function appointmentsInteractions(page){
  await history.locator("[data-confirm-repairs]").click();
  await history.getByText("Reparos: 2x Reposição de unha quebrada").waitFor({state:"visible"});
  assert.equal(await history.locator("#appointment-month").inputValue(),"2027-01");
- assert.deepEqual(await page.evaluate(()=>window.appliedRepair.addons),[{id:"r",qty:2}]);
+ assert.deepEqual(await page.evaluate(()=>window.appliedRepair.addons),[{id:"r",qty:2,billingMode:"unit"}]);
  assert.equal(await page.evaluate(()=>window.fakeMine.appointments.find(x=>x.id==="a").duration),70);
  await history.locator('[data-repair="a"]').click();
  await history.locator('[name="needs_repair"][value="no"]').check();
@@ -479,7 +479,7 @@ async function bookingFinishInteractions(page){
  await example.click();
  const viewer=page.locator("#addon-photo-dialog");assert.ok(await viewer.isVisible());assert.equal(await viewer.locator("figcaption").innerText(),"4 unhas decoradas");
  await viewer.getByRole("button",{name:"Fechar exemplos"}).click();
- assert.ok(await viewer.count()===0);
+ await viewer.waitFor({state:"detached"});
  assert.deepEqual(await page.locator("#qty-dec-test option").allTextContents(),["0","2","4","6","8","10"]);
  await page.locator("#qty-dec-test").selectOption("2");
  await page.locator("#qty-shared-test").selectOption("7");
