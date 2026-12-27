@@ -29,10 +29,11 @@ agendaFixture.settings.agendaExceptions=[{date:slotDate,enabled:true,start:'07:0
 agendaFixture.settings.agendaBlocks=[{id:'b',date:slotDate,start:'10:00',end:'10:30'}];
 agendaFixture.appointments=[{id:'a',date:slotDate,time:'07:00',duration:83,status:'Confirmado'},{id:'canceled',date:slotDate,time:'13:00',duration:30,status:'Cancelado'}];
 const holds=[{date:slotDate,time:'14:00',duration:60,payment_required:true,status:'Solicitado',payment_expires_at:null},{date:slotDate,time:'16:00',duration:60,payment_required:true,status:'Solicitado',payment_expires_at:'2026-12-01T00:00:00Z'}];
+holds.push({date:slotDate,time:'17:30',duration:30,status:'Solicitado'},{date:slotDate,time:'15:00',duration:60,status:'Solicitado',kind:'cancel'});
 const now=Date.parse('2026-12-27T10:00:00Z');
 const availability=R.adminBookingAvailability(agendaFixture,slotDate,60,holds,0,now);
 const times=availability.slots.map(x=>x.time);
-assert.ok(times.includes('08:23'));assert.ok(times.includes('13:00'));assert.ok(times.includes('15:00'));assert.ok(times.includes('16:00'));
+assert.ok(times.includes('08:23'));assert.ok(times.includes('13:00'));assert.ok(times.includes('15:00'));assert.ok(times.includes('16:00'));assert.ok(!times.includes('17:00'));
 for(const t of ['07:00','08:15','09:15','10:00','11:15','12:00','13:15','14:00','17:15'])assert.ok(!times.includes(t),t);
 assert.throws(()=>R.assertAdminBookingHold(holds,slotDate,'13:45',60,now),/pré-reservado/);
 assert.doesNotThrow(()=>R.assertAdminBookingHold(holds,slotDate,'16:00',60,now));
