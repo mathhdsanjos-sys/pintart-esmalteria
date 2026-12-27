@@ -537,18 +537,34 @@ function installmentsView(){
  return '<div class="grid kpis">'+kpi('Total de parcelas',money(total(rows)),rows.length+' parcela(s)','wallet')+kpi('Em aberto',money(total(pending)),pending.length+' parcela(s)','clock','rose')+kpi('Já pagas',money(total(paid)),paid.length+' parcela(s)','check','green')+'</div>'+
  panel('Compras e parcelas','Cada parcela é uma saída independente na data de vencimento; o pagamento só entra no caixa na data efetiva.',table(['Cartão','Compra','Parcela','Vencimento','Pagamento','Valor','Status',''],rows.map(x=>[e(x.cardName),e(x.installmentDescription),x.installmentIndex+'/'+x.installmentCount,fmt(x.installmentDue),x.status==='Pago'?fmt(x.date):'—',money(x.amount),status(x.status),financeLedgerActions(x)]),ledgerFilterSelect('cardFilter','Cartão',[['','Todos os cartões'],...cards.map(c=>[c,c])],cardFilter),false));
 }
+function installmentCategoryOptions(){
+ return [...new Set([...expenseCategoryOptions(),...StudioRules.centers,...(state.settings.fixedExpenses||[]).map(x=>x.cat).filter(Boolean)])].filter(x=>x!=='__new__');
+}
+function installmentInput(v){
+ const raw=String((v.cat==='__new__'?v.newCategory:v.cat)||'').trim();
+ if(!raw||raw.length>150||raw==='__new__')throw Error('Informe uma categoria válida.');
+ const cat=installmentCategoryOptions().find(x=>x.toLocaleLowerCase('pt-BR')===raw.toLocaleLowerCase('pt-BR'))||raw;
+ const previous=[...state.ledger].reverse().find(x=>x.cat===cat&&StudioRules.centers.includes(x.costCenter)&&x.costCenter!=='Não classificado');
+ const inferred=StudioRules.costCenter({cat});
+ const mapped=cat==='Impostos'?'Tributos':StudioRules.expenseCategories.includes(cat)&&!['Lembrancinhas','Presentes de aniversário'].includes(cat)?'Despesas fixas':inferred==='Não classificado'?'Outros':inferred;
+ const costCenter=StudioRules.centers.includes(cat)?cat:previous?.costCenter||mapped;
+ return {...v,cat,costCenter};
+}
 function installmentForm(){
- const known=[...new Set(state.ledger.filter(x=>x.installmentGroupId).map(x=>x.cardName))];
- form('Compra parcelada',field('desc','Descrição da compra','','text','required maxlength="350"',true)+categoryField('Materiais')+select('costCenter','Centro de custo',StudioRules.centers,'Materiais e estoque')+
- field('card','Apelido do cartão','','text','required maxlength="60" list="cardNames"')+'<datalist id="cardNames">'+known.map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'+
- field('purchaseDate','Data da compra',today,'date','required max="'+today+'"')+field('firstDue','Primeiro vencimento',today,'date','required')+field('amount','Valor total da compra (R$)','','number','min=".01" step=".01" required')+select('count','Número de parcelas',Array.from({length:48},(_,i)=>[String(i+1),(i+1)+'x']),'1')+'<div class="field full callout info">Use apenas um apelido do cartão, nunca seu número ou código de segurança. As parcelas serão lançadas mês a mês, sem duplicar a despesa. Confira os vencimentos antes de confirmar.</div><div id="installmentPreview" class="field full"></div>',async v=>{
+ const known=[...new Set(['Itaú — Pintart','InfinitePay — Pintart',...state.ledger.filter(x=>x.installmentGroupId).map(x=>x.cardName).filter(Boolean)])];
+ form('Compra parcelada',field('desc','Descrição da compra','','text','required maxlength="350"',true)+select('cat','Categoria',[...installmentCategoryOptions(),['__new__','+ Criar nova categoria…']],'Materiais',true)+
+ '<div id="newInstallmentCategory" hidden style="grid-column:1/-1"><div class="field"><label for="f_newCategory">Nome da nova categoria</label><input id="f_newCategory" name="newCategory" type="text" maxlength="150" disabled></div></div>'+
+ select('card','Cartão utilizado',[['','Selecione o cartão'],...known],'',true).replace('name="card"','name="card" required')+
+ field('purchaseDate','Data da compra',today,'date','required max="'+today+'"')+field('firstDue','Primeiro vencimento',today,'date','required')+field('amount','Valor total da compra (R$)','','number','min=".01" step=".01" required')+select('count','Número de parcelas',Array.from({length:48},(_,i)=>[String(i+1),(i+1)+'x']),'1')+'<div class="field full callout info">As parcelas serão lançadas mês a mês, sem duplicar a despesa. Confira os vencimentos antes de confirmar.</div><div id="installmentPreview" class="field full"></div>',async v=>{
    if(v.purchaseDate>today)throw Error('Data da compra não pode ser futura.');
-   const rows=StudioFinancePlanning.installmentRows(v,{today,id});
+   const rows=StudioFinancePlanning.installmentRows(installmentInput(v),{today,id});
    if(!confirm('Registrar '+rows.length+' parcela(s), de '+fmt(rows[0].installmentDue)+' até '+fmt(rows.at(-1).installmentDue)+'?'))return;
-   const draft=structuredClone(state);draft.ledger.push(...rows);await masterCommit(draft,'Compra parcelada registrada.'); 
+   const draft=structuredClone(state);draft.ledger.push(...rows);await masterCommit(draft,'Compra parcelada registrada.');
  },'Registrar parcelas');
- const f=document.getElementById('modalForm');
- const preview=()=>{const out=document.getElementById('installmentPreview');try{const rows=StudioFinancePlanning.installmentRows(values(f),{today,id:()=>''});out.innerHTML='<strong>Prévia dos vencimentos</strong>'+rows.map(x=>'<div class="listrow"><span>'+x.installmentIndex+'/'+x.installmentCount+' · '+fmt(x.installmentDue)+'</span><strong>'+money(x.amount)+'</strong></div>').join('')}catch{out.innerHTML=''}};
+ const f=document.getElementById('modalForm'),selectCat=document.getElementById('f_cat'),wrapper=document.getElementById('newInstallmentCategory'),input=document.getElementById('f_newCategory');
+ const toggle=()=>{const creating=selectCat.value==='__new__';wrapper.hidden=!creating;input.required=creating;input.disabled=!creating;if(creating)input.focus()};
+ selectCat.addEventListener('change',toggle);
+ const preview=()=>{const out=document.getElementById('installmentPreview');try{const rows=StudioFinancePlanning.installmentRows(installmentInput(values(f)),{today,id:()=>''});out.innerHTML='<strong>Prévia dos vencimentos</strong>'+rows.map(x=>'<div class="listrow"><span>'+x.installmentIndex+'/'+x.installmentCount+' · '+fmt(x.installmentDue)+'</span><strong>'+money(x.amount)+'</strong></div>').join('')}catch{out.innerHTML=''}};
  f.addEventListener('input',preview);f.addEventListener('change',preview);
 }
 function installmentPayForm(lid){
@@ -3150,7 +3166,8 @@ function bindPaymentFields(){
  f.elements.method.addEventListener('change',update);update();
 }
 function getPayment(v){return StudioRules.paymentDetails(v.method,v.amount,Object.fromEntries(StudioRules.methods.map((m,i)=>[m,v['pay'+i]])))}
-function categoryField(value){return field('cat','Categoria',value||'','text','required list="expenseCategories" maxlength="150"')+'<datalist id="expenseCategories">'+['Serviços','Materiais','Marketing',...StudioRules.expenseCategories,...new Set(state.ledger.map(x=>x.cat).filter(Boolean))].map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'}
+function expenseCategoryOptions(){return [...new Set(['Serviços','Materiais','Marketing',...StudioRules.expenseCategories,...state.ledger.map(x=>x.cat).filter(Boolean)])]}
+function categoryField(value){return field('cat','Categoria',value||'','text','required list="expenseCategories" maxlength="150"')+'<datalist id="expenseCategories">'+expenseCategoryOptions().map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'}
 function ledgerForm(lid='',kind='',occurrence=null){
  const stored=state.ledger.find(x=>x.id===lid);
  const l=stored||{id:id(),date:occurrence?.due||today,type:kind==='gift'||kind==='expense'||occurrence?'Saída':'Entrada',desc:occurrence?.name||'',cat:occurrence?.template?.cat||(kind==='gift'?'Lembrancinhas':occurrence?'Outras despesas fixas':kind==='expense'?'Outros':'Serviços'),amount:occurrence?.amount||0,status:occurrence?'A pagar':'Pago',method:occurrence?.method||'Pix',payments:occurrence?.payments,costCenter:occurrence?'Despesas fixas':kind==='gift'?'Relacionamento com clientes':undefined};

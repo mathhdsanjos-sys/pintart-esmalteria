@@ -31,6 +31,31 @@ function adminFixtures(){
  for(const [label,code] of [["expediente",'form("Editar expediente",businessHoursFields(state.settings),()=>{})'],["cliente",'clientForm("c")'],["servico",'serviceForm("s")'],["aprovacao","serviceApprovalForm()"],["insumo",'stockForm("p")'],["nfse-preparar",'taxInvoicePrepare("fiscal")'],["nfse-importar",'taxInvoiceImport("fiscal")'],["nfse-conferir",'taxInvoiceReview("fiscal",{key:"1".repeat(50),number:"1",competence:today,gross:150,issuerId:"00000000000000",issuerName:"Empresa fictícia",customerId:"",customerName:"Cliente fictícia"})']]){
   run(code);out.push({name:"modal-"+label,html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
  }
+ run('page="finance";tab="installments";render();installmentForm()');
+ const installmentModal=nodes.get("modal").innerHTML;
+ const categorySelect=installmentModal.match(/<select name="cat"[^>]*>[\s\S]*?<\/select>/)?.[0];
+ assert.ok(categorySelect,"A compra parcelada deve usar uma lista de categorias");
+ assert.match(categorySelect,/<option value="Materiais" selected>/);
+ assert.match(categorySelect,/<option value="Serviço" /);
+ assert.doesNotMatch(installmentModal,/<input[^>]*name="cat"/);
+ assert.doesNotMatch(installmentModal,/name="costCenter"/);
+ assert.match(categorySelect,/Criar nova categoria/);
+ assert.match(installmentModal,/id="newInstallmentCategory" hidden/);
+ assert.match(installmentModal,/<select name="card" required/);
+ assert.match(installmentModal,/Itaú — Pintart/);
+ assert.match(installmentModal,/InfinitePay — Pintart/);
+ assert.match(installmentModal,/Cartão fictício com nome longo/);
+ assert.equal(run('installmentInput({cat:"Materiais"}).costCenter'),"Materiais e estoque");
+ assert.equal(run('installmentInput({cat:"Impostos"}).costCenter'),"Tributos");
+ assert.equal(run('installmentInput({cat:"__new__",newCategory:"  Categoria nova  "}).cat'),"Categoria nova");
+ assert.equal(run('installmentInput({cat:"__new__",newCategory:"materiais"}).cat'),"Materiais");
+ assert.throws(()=>run('installmentInput({cat:"__new__",newCategory:" "})'),/categoria válida/);
+ assert.throws(()=>run('installmentInput({cat:"__new__"})'),/categoria válida/);
+ run('state.ledger.push({cat:"Categoria nova",costCenter:"Outros"})');
+ assert.equal(run('installmentCategoryOptions().includes("Categoria nova")'),true);
+ run('state.ledger.pop()');
+ 
+ out.push({name:"modal-compra-parcelada",html:nodes.get("app").innerHTML,modal:installmentModal});
  run("authPage()");out.push({name:"login",html:nodes.get("app").innerHTML});
  return out;
 }
@@ -244,3 +269,4 @@ async function main(){
  console.log(JSON.stringify({checks:count,issues:issues.length}));assert.equal(issues.length,0,"Falhas de layout; consulte os resultados do teste.");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
