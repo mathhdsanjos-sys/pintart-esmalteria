@@ -569,8 +569,8 @@
  }
  function inspirationServices(photo){
    if(photo.kind!=="studio")return [];
-   if(Array.isArray(photo.inspiration_links))return publicServices().filter(s=>photo.inspiration_links.some(l=>l.serviceId===s.id));
-   return publicServices().filter(s=>s.id===photo.service_id||(s.photos||[]).some(p=>p.id===photo.id));
+   if(Array.isArray(photo.inspiration_links))return publicServices().filter(s=>photo.inspiration_links.some(l=>l.serviceId===s.id)&&!!inspirationPackage(photo,s));
+   return publicServices().filter(s=>(s.id===photo.service_id||(s.photos||[]).some(p=>p.id===photo.id))&&!!inspirationPackage(photo,s));
  }
  function inspirationService(photo){return inspirationServices(photo)[0];}
  function inspirationPackage(photo,service){
@@ -629,7 +629,7 @@
    const all=[...(data.studio||[]),...(data.shared||[])],saved=new Set((data.favorites||[]).map(favoriteKey));
    const exampleIds=new Set((catalog.services||[]).flatMap(s=>(s.photos||[]).map(p=>p.id)));
    // Keep previously saved references accessible, but do not duplicate service examples in the public album.
-   const editorial=all.filter(x=>x.kind!=="studio"||(!x.service_example&&!exampleIds.has(x.id)));
+   const editorial=all.filter(x=>x.kind!=="studio"||(!x.service_example&&!exampleIds.has(x.id)&&(!(x.service_id||(Array.isArray(x.inspiration_links)?x.inspiration_links.length:x.service_linked))||inspirationServices(x).length>0)));
    const photo=x=>x.kind==='studio'?'<button type="button" class="inspiration-zoom" aria-label="Ampliar foto: '+e(x.title)+'">'+publicImage(x.image,x.title,"editorial-image")+'</button>':'<div class="reference-photo" data-private-image="'+e(x.id)+'" role="img" aria-label="'+e(x.title)+'">Carregando foto…</div>';
    const card=(x,category="")=>{
      const linked=inspirationServices(x).filter(s=>!category||categoryOf(s)===category),service=linked[0];
