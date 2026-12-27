@@ -67,6 +67,19 @@
   function serviceOpenAppointments(state,id){
     return (state.appointments||[]).filter(a=>!['Concluído','Cancelado','No show','Falta'].includes(a.status)&&(a.service===id||(a.addons||[]).some(x=>x.id===id)));
   }
+  function photoOpenAppointments(state,id){
+    return (state.appointments||[]).filter(a=>!["Concluído","Cancelado","No show","Falta"].includes(a.status)&&a.inspiration===id);
+  }
+  function deletePhotoDraft(state,id,at=new Date().toISOString()){
+    const original=(state.gallery||[]).find(g=>g.id===id);
+    if(!original||original.deletedAt)throw Error("Foto indisponível ou já excluída.");
+    if(photoOpenAppointments(state,id).length)throw Error("Existem atendimentos em aberto vinculados à foto. Arquive e aguarde a conclusão ou cancelamento.");
+    const draft=clone(state),row=draft.gallery.find(g=>g.id===id);
+    if(!row.archivedAt){row.archivedAt=at;row.archivedWasActive=row.active!==false;}
+    row.active=false;row.deletedAt=at;
+    // Keep the ID, URL and composition so historical references stay intact.
+    return draft;
+  }
   // Deletion from the catalogue is deliberately a tombstone. Existing
   // appointments, financial records and foreign keys keep the service ID.
   function deleteServiceDraft(state,id,at=new Date().toISOString()){
@@ -960,5 +973,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {applyManualPriceChange,inspirationPriceChanges,applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {photoOpenAppointments,deletePhotoDraft,applyManualPriceChange,inspirationPriceChanges,applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
