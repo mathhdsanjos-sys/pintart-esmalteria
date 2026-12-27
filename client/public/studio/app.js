@@ -2154,7 +2154,83 @@ function adminBookingCategoryOrderDraft(source,from,to){
  draft.settings.portalCategoryConfig=reordered.map((name,index)=>({visible:true,...config.find(c=>c.name===name),name,order:index+1}));
  return draft;
 }
-function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!adminBookingRows().length){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);const categories=adminBookingCategories(),initial=adminBookingRows().find(s=>s.id===serviceId)||adminBookingProcedures(categories[0])[0];let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]),'',true)+select('category','Categoria',categories.map(n=>[n,n||'Sem categoria']),serviceCategoryName(initial))+select('service','Procedimento',adminBookingProcedures(serviceCategoryName(initial)).map(s=>[s.id,s.name+' — '+money(s.price)]),initial.id)+(!publicMode?'<details class="field full card" style="padding:12px" id="admin-booking-order"><summary>Organizar ordem das categorias e procedimentos</summary><div data-booking-order-content></div></details>':'')+field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">'+select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);let pendingAddons=[],previousService='';form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>',async v=>{StudioRules.assertAdminAddonDraft(pendingAddons);let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}const warnings=StudioRules.adminSlotWarnings(state,slot);if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');try{StudioRules.assertAdminAddonDraft(pendingAddons);let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),target=document.getElementById('admin-booking-addons');
+function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!adminBookingRows().length){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);const categories=adminBookingCategories(),initial=adminBookingRows().find(s=>s.id===serviceId)||adminBookingProcedures(categories[0])[0];let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]),'',true)+select('category','Categoria',categories.map(n=>[n,n||'Sem categoria']),serviceCategoryName(initial))+select('service','Procedimento',adminBookingProcedures(serviceCategoryName(initial)).map(s=>[s.id,s.name+' — '+money(s.price)]),initial.id)+(!publicMode?'<details class="field full card" style="padding:12px" id="admin-booking-order"><summary>Organizar ordem das categorias e procedimentos</summary><div data-booking-order-content></div></details>':'')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">';const bookingDetails=select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);let pendingAddons=[],previousService='',availabilityKey='',selectionMode='',agendaRows=[],availability=null;
+ const timing=publicMode?field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required'):
+ '<section class="field full card" style="padding:14px" id="admin-booking-agenda"><h3>Escolha a data e o horário</h3><p class="small muted">Consulte a agenda após definir o serviço e os adicionais.</p>'+field('date','Data desejada',date,'date','required min="'+today+'"',true)+'<div class="actions" style="margin:10px 0;gap:8px"><button type="button" class="btn smallbtn" data-booking-day="-1" aria-label="Dia anterior">←</button><button type="button" class="btn smallbtn" data-booking-day="1" aria-label="Próximo dia">→</button><button type="button" class="btn primary" data-booking-check>Ver horários disponíveis</button></div><div data-booking-slots aria-live="polite"></div><input type="hidden" name="time" value=""></section>';
+ form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>'+timing+bookingDetails,async v=>{StudioRules.assertAdminAddonDraft(pendingAddons);
+ const selection=addonSelection(document.getElementById('modalForm'));
+ if(!publicMode){
+   if(!v.time||!selectionMode||availabilityKey!==bookingKey(v))throw Error('Consulte a agenda e selecione um horário antes de confirmar.');
+   const before=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);
+   await freshAgenda();
+   const after=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);
+   if(before.price!==after.price||before.duration!==after.duration){invalidateAvailability();update();throw Error('O valor ou a duração mudou. Consulte os horários novamente.');}
+   if(availabilityKey!==bookingKey(values(frm))||values(frm).time!==v.time)throw Error('O formulário mudou. Consulte os horários novamente.');
+ }
+ let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}StudioRules.assertAdminBookingHold(agendaRows,v.date,v.time,duration);
+ const warnings=StudioRules.adminSlotWarnings(state,slot);
+ if(selectionMode==='free'&&(warnings.length||(v.date===today&&mins(v.time)<mins(attendanceNow())))){invalidateAvailability();update();throw Error('Este horário não está mais disponível. Consulte a agenda novamente.');}
+ if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');if(availabilityKey&&availabilityKey!==bookingKey(v)){invalidateAvailability();v=values(document.getElementById('modalForm'));}try{StudioRules.assertAdminAddonDraft(pendingAddons);let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode&&v.time){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),target=document.getElementById('admin-booking-addons'),agendaPanel=document.getElementById('admin-booking-agenda');
+ const bookingKey=v=>JSON.stringify([v.client,v.service,v.date,v.extras,addonSelection(frm)]);
+ const slotTarget=agendaPanel?.querySelector('[data-booking-slots]');
+ const invalidateAvailability=()=>{
+   if(publicMode||!agendaPanel)return;
+   availabilityKey='';selectionMode='';availability=null;frm.elements.time.value='';
+   slotTarget.innerHTML='<p class="small muted">Consulte os horários para esta configuração.</p>';
+ };
+ const freshAgenda=async()=>{
+   if(masterBusy||portalLoading||!StudioCloud.hasSession()||StudioCloud.hasPending()||StudioCloud.isBlocked())throw Error('Aguarde a sincronização da agenda e tente novamente.');
+   const epoch=workspaceEpoch;masterBusy=true;
+   try{
+     const rows=await StudioCloud.portalAdminList();if(!Array.isArray(rows))throw Error('Não foi possível conferir as pré-reservas.');const payload=await StudioCloud.load();
+     if(epoch!==workspaceEpoch||!StudioCloud.hasSession())throw Error('Sessão encerrada. Acesse novamente.');
+     state=hydrate(payload);lastSaved=JSON.stringify(state);portalRows=rows;portalRowsError='';agendaRows=rows;render();
+     if(!frm.isConnected)throw Error('O formulário foi fechado.');
+   }finally{masterBusy=false;}
+ };
+ const paintSlots=()=>{
+   const a=availability;if(!a||!slotTarget)return;
+   const timeValue=frm.elements.time.value;
+   slotTarget.innerHTML='<div class="summary"><strong>'+e(a.slots.length)+' horário(s) disponível(is)</strong><p class="small">'+(a.periods.length?a.periods.map(r=>e(r.start)+'–'+e(r.end)).join(' / '):'Dia sem expediente')+'</p></div>'+
+    (a.slots.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:12px 0">'+a.slots.map(r=>'<button type="button" class="btn '+(selectionMode==='free'&&timeValue===r.time?'primary':'')+'" data-booking-time="'+e(r.time)+'" aria-pressed="'+(selectionMode==='free'&&timeValue===r.time)+'">'+e(r.time)+'–'+e(r.end)+'</button>').join('')+'</div>':'<p class="small">Nenhuma vaga comporta toda a duração. Escolha outra data ou use um encaixe administrativo.</p>')+
+    (a.busy.length?'<details style="margin:10px 0"><summary>Ver horários ocupados e bloqueios ('+a.busy.length+')</summary>'+a.busy.map(b=>'<div class="listrow"><span>'+e(b.kind)+'</span><strong>'+e(b.time)+'–'+e(b.end)+'</strong></div>').join('')+'</details>':'')+
+    '<details style="margin:12px 0"'+(selectionMode==='override'?' open':'')+'><summary>Encaixe administrativo (horário manual)</summary><p class="small muted">Somente a profissional pode encaixar fora do expediente ou sobrepor atendimentos. Bloqueios pessoais e pré-reservas Pix continuam protegidos.</p><div class="actions" style="gap:8px"><input type="time" aria-label="Horário de encaixe" data-booking-override value="'+e(selectionMode==='override'?timeValue:'')+'"><button type="button" class="btn" data-booking-override-apply>Usar encaixe</button></div></details>'+
+    (timeValue?'<p class="summary"><strong>'+e(selectionMode==='override'?'Encaixe selecionado: ':'Horário selecionado: ')+e(timeValue)+'</strong></p>':'<p class="small muted">Selecione um horário para continuar.</p>');
+ };
+ if(agendaPanel)agendaPanel.addEventListener('click',async ev=>{
+   const b=ev.target.closest('button');if(!b)return;
+   if(b.hasAttribute('data-booking-day')){const next=day(Number(b.dataset.bookingDay),frm.elements.date.value||today);if(next<today)return;frm.elements.date.value=next;invalidateAvailability();update();return;}
+   if(b.hasAttribute('data-booking-check')){
+     if(masterBusy)return;
+     invalidateAvailability();const current=values(frm),key=bookingKey(current);
+     try{
+       StudioRules.assertAdminAddonDraft(pendingAddons);if(!StudioRules.isDate(current.date)||current.date<today)throw Error('Escolha uma data atual ou futura.');
+       b.disabled=true;slotTarget.textContent='Consultando a agenda atualizada…';
+       await freshAgenda();
+       if(key!==bookingKey(values(frm))){invalidateAvailability();return;}
+       const quote=StudioRules.bookingQuote(state,current.client,current.service,current.date,current.extras,addonSelection(frm));
+       availability=StudioRules.adminBookingAvailability(state,current.date,quote.duration,agendaRows,current.date===today?mins(attendanceNow()):0);
+       availabilityKey=key;paintSlots();update();
+     }catch(err){invalidateAvailability();slotTarget.textContent=err.message||'Não foi possível consultar a agenda.';}
+     finally{b.disabled=false;}
+     return;
+   }
+   if(!availability||availabilityKey!==bookingKey(values(frm)))return;
+   if(b.hasAttribute('data-booking-time')){
+     const t=b.dataset.bookingTime;if(!availability.slots.some(r=>r.time===t))return;
+     frm.elements.time.value=t;selectionMode='free';paintSlots();update();
+     [...slotTarget.querySelectorAll('[data-booking-time]')].find(el=>el.dataset.bookingTime===t)?.focus({preventScroll:true});return;
+   }
+   if(b.hasAttribute('data-booking-override-apply')){
+     const t=slotTarget.querySelector('[data-booking-override]').value,v=values(frm);
+     try{
+       const quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(frm));
+       StudioRules.assertAdminBookingHold(agendaRows,v.date,t,quote.duration);StudioRules.adminSlotWarnings(state,{date:v.date,time:t,duration:quote.duration});
+       frm.elements.time.value=t;selectionMode='override';paintSlots();update();
+     }catch(err){notify(err.message);}
+   }
+ });
+
  const pendingMarkup=()=>pendingAddons.length?'<div class="callout" style="margin-top:12px"><strong>Adicionais mantidos, mas sem vínculo neste procedimento</strong><p class="small">As quantidades foram preservadas. Escolha um procedimento compatível ou retire individualmente o adicional que não será realizado.</p>'+pendingAddons.map((r,i)=>'<div class="listrow"><div><strong>'+e(r.name)+' × '+e(r.qty)+'</strong><small>'+e(r.reason)+'</small></div><button type="button" class="btn smallbtn" data-discard-admin-addon="'+i+'">Retirar da seleção</button></div>').join('')+'</div>':'';
  const renderPending=()=>{const node=target.querySelector('[data-admin-addon-pending]');if(node)node.innerHTML=pendingMarkup();};
  const refreshAddons=()=>{
@@ -2202,7 +2278,7 @@ function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients'
    });
    refreshOrder();
  }
- frm.elements.service.addEventListener('change',refreshAddons);frm.addEventListener('input',update);refreshAddons()}
+ frm.elements.service.addEventListener('change',refreshAddons);frm.addEventListener('input',update);invalidateAvailability();refreshAddons();}
 
 function pixAppointmentPanel(a){
  const adv=StudioRules.pixAdvance(state,a.id),remaining=StudioRules.roundMoney(StudioRules.netPrice(a)-adv.received),active=['Pendente','Confirmado'].includes(a.status);
