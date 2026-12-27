@@ -311,7 +311,7 @@ function archiveDraft(type,key,restore,source=state,at=new Date().toISOString())
 }
 function archivedRecords(type=''){
  const types=Object.hasOwn(archiveLabels,type)?[type]:Object.keys(archiveLabels);
- const body=types.map(t=>{const rows=archiveRows(t).filter(isArchived);return '<h3 class="report-section-title">'+e(archiveLabels[t])+'</h3>'+(rows.length?rows.map(r=>'<div class="listrow"><span><strong>'+e(archiveName(t,r))+'</strong><small>Arquivado em '+fmt(String(r.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:'+t+':'+r.id,'smallbtn')+(t==='services'?btn('Excluir','serviceDelete:'+r.id,'smallbtn danger'):t==='gallery'?btn('Excluir','photoDelete:'+r.id,'smallbtn danger'):'')+'</div>').join(''):empty('Nenhum registro arquivado.'));}).join('');
+ const body=types.map(t=>{const rows=archiveRows(t).filter(isArchived);return '<h3 class="report-section-title">'+e(archiveLabels[t])+'</h3>'+(rows.length?rows.map(r=>'<div class="listrow"><span><strong>'+e(archiveName(t,r))+'</strong><small>Arquivado em '+fmt(String(r.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:'+t+':'+r.id,'smallbtn')+(t==='services'?btn('Excluir','serviceDelete:'+r.id,'smallbtn danger'):t==='gallery'?btn('Excluir','photoDelete:'+r.id,'smallbtn danger'):t==='fixedExpenses'?btn('Excluir conta','fixedExpenseDelete:'+r.id,'smallbtn danger'):'')+'</div>').join(''):empty('Nenhum registro arquivado.'));}).join('');
  dialog('Cadastros arquivados','<div class="callout info">Os registros permanecem vinculados ao histórico. Restaurar devolve o cadastro à lista de uso.</div>'+body,null);
 }
 async function servicePendingPortal(row){
@@ -3455,21 +3455,21 @@ function ledgerForm(lid='',kind='',occurrence=null){
  if(l.installmentGroupId)return installmentPayForm(l.id);
  if(l.courseSaleId||l.appointmentId||l.purchaseId||l.pixAdvanceFor||l.pixRefundFor||l.financeAdjustment||state.ledger.some(x=>x.relatedEntryId===l.id)){notify('Lançamento vinculado ao registro de origem.');return}
  const gift=kind==='gift'||(l.type==='Saída'&&(l.costCenter==='Relacionamento com clientes'||['Lembrancinhas','Presentes de aniversário'].includes(l.cat))),fixed=!!(occurrence||l.fixedExpenseId),due=occurrence?.due||l.dueDate,month=occurrence?.month||l.fixedMonth;
- const initialStatus=fixed&&kind==='fixedPay'?'Pago':l.status,initialDate=fixed&&initialStatus==='Pago'&&l.status!=='Pago'?today:l.date;
+ const initialStatus=fixed&&kind==='fixedPay'?'Pago':l.status,initialDate=fixed?(initialStatus==='Pago'?(l.status!=='Pago'?today:l.date):due):l.date;
  form(fixed?'Despesa fixa · '+(month||''):gift?'Gasto com clientes':stored?'Editar '+(l.type==='Saída'?'despesa':'entrada'):l.type==='Saída'?'Registrar despesa':'Registrar entrada',
  (fixed?'<div class="field full callout info">Vencimento: '+fmt(due,{day:'2-digit',month:'2-digit',year:'numeric'})+' · Uma ocorrência por mês. Informe a data efetiva ao pagar.</div>':stored&&!gift?'<details class="finance-detail-option field full"><summary>Corrigir entrada ou saída (opcional)</summary><div class="finance-detail-content">'+select('type','Natureza do lançamento',['Entrada','Saída'],l.type,true)+'</div></details>':'')+
  financeCategoryFields(l.cat,gift?[...new Set(['Lembrancinhas','Presentes de aniversário',...state.ledger.filter(x=>x.type==='Saída'&&x.costCenter==='Relacionamento com clientes').map(x=>x.cat).filter(Boolean)])]:null)+(gift?'':financeDetailField('desc',l.desc,l.cat,500))+ledgerEvidenceField(l)+
  ((!fixed&&!gift&&l.type==='Saída')?ledgerSupplierField(l):'')+
  (gift?select('clientLink','Cliente vinculada (opcional)',[['','Sem vínculo / gasto geral'],...state.clients.filter(c=>!isArchived(c)||c.id===l.expenseClientId).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.expenseClientId||'',true):!fixed&&(l.clientId||l.expenseClientId||l.type==='Entrada')?'<details class="finance-detail-option field full"'+(kind==='gift'||l.clientId||l.expenseClientId?' open':'')+'><summary>'+(kind==='gift'?'Identificar cliente do gasto':'Identificar cliente do lançamento (opcional)')+'</summary><div class="finance-detail-content">'+select('clientLink',l.type==='Entrada'?'Cliente que realizou o pagamento':'Cliente beneficiada',[['','Sem vínculo'],...state.clients.filter(c=>!isArchived(c)||c.id===(l.clientId||l.expenseClientId)).map(c=>[c.id,c.name+(isArchived(c)?' (arquivada)':'')])],l.clientId||l.expenseClientId||'',true)+'<small class="muted">Vincula este valor ao histórico financeiro da cliente. Não preencha para lançamentos gerais.</small></div></details>':'')+
  select('status','Situação do pagamento',fixed?[['A pagar','Pendente de pagamento'],['Pago','Pago']]:['Pago','Pendente','A pagar'],initialStatus)+field('amount','Valor total (R$)',l.amount,'number','min=".01" step=".01" required')+
- field('date',fixed?(initialStatus==='Pago'?'Data do pagamento':'Data de vencimento'):'Data do pagamento / vencimento',initialDate,'date',fixed&&initialStatus!=='Pago'?'required readonly':'required')+paymentFields(l,fixed?(initialStatus==='Pago'?'Forma de pagamento':'Forma prevista'):'Forma de pagamento')+(fixed?'<p class="field full small muted">Somente despesas marcadas como pagas entram nas saídas do caixa. A situação é individual para cada mês.</p>':''),async v=>{
+ field('date',fixed?(initialStatus==='Pago'?'Data do pagamento':'Data de vencimento'):'Data do pagamento / vencimento',initialDate,'date','required')+paymentFields(l,fixed?(initialStatus==='Pago'?'Forma de pagamento':'Forma prevista'):'Forma de pagamento')+(fixed?'<p class="field full small muted">Somente despesas marcadas como pagas entram nas saídas do caixa. A situação é individual para cada mês.</p>':''),async v=>{
   if(!StudioRules.isDate(v.date))throw Error('Data inválida.');
   const type=fixed||gift?'Saída':stored?v.type||l.type:l.type,paid=v.status==='Pago',payment=getPayment(v);
   if(!['Entrada','Saída'].includes(type))throw Error('Natureza do lançamento inválida.');
   if(paid&&v.date>today)throw Error('Data de pagamento não pode ser futura.');
   if(fixed&&l.status==='Pago'&&!paid&&!window.confirm('Voltar esta despesa para pendente? A saída deixará de compor o caixa realizado.'))return;
   const {cat,costCenter}=financeCategoryInput(v,l),desc=gift?(stored&&stored.desc&&stored.desc!==stored.cat?stored.desc:cat):financeDescription(v,cat,'desc',500);
-  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':gift||['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,date:fixed&&!paid?due:v.date,status:v.status,...payment};
+  const row={...l,desc,type,cat,costCenter:fixed?'Despesas fixas':gift||['Lembrancinhas','Presentes de aniversário'].includes(cat)&&type==='Saída'?'Relacionamento com clientes':costCenter,date:v.date,status:v.status,...payment};
   if(!row.desc||!row.cat)throw Error('Informe descrição e categoria.');
   if(payment.method!=='Misto')delete row.payments;
   const attachment=await optionalFinanceEvidence(v);
@@ -3481,7 +3481,7 @@ function ledgerForm(lid='',kind='',occurrence=null){
   delete row.clientId;delete row.expenseClientId;
   const clientLink=v.clientLink===undefined?(l.clientId||l.expenseClientId):v.clientLink;
   if(clientLink&&state.clients.some(c=>c.id===clientLink)){if(type==='Entrada')row.clientId=clientLink;else row.expenseClientId=clientLink;}
-  if(fixed)Object.assign(row,{fixedExpenseId:l.fixedExpenseId||occurrence.id,fixedMonth:month,dueDate:due});
+  if(fixed)Object.assign(row,{fixedExpenseId:l.fixedExpenseId||occurrence.id,fixedMonth:month,dueDate:paid?due:v.date});
   const draft=structuredClone(state);draft.ledger=[...draft.ledger.filter(x=>x.id!==row.id),row];
   const epoch=workspaceEpoch;
   await masterCommit(draft,'Lançamento salvo.');
@@ -3495,7 +3495,7 @@ function ledgerForm(lid='',kind='',occurrence=null){
     if(change)f.elements.date.value=paid?(l.status==='Pago'?l.date:today):due;
     if(dateLabel)dateLabel.textContent=paid?'Data do pagamento':'Data de vencimento';
     if(methodLabel)methodLabel.textContent=paid?'Forma de pagamento':'Forma prevista';
-    if(!paid)f.elements.date.value=due;f.elements.date.readOnly=!paid;
+    f.elements.date.readOnly=false;
    };
    f.elements.status.addEventListener('change',()=>update(true));update();
   }
@@ -3503,8 +3503,25 @@ function ledgerForm(lid='',kind='',occurrence=null){
 }
 function fixedExpenseActions(x){
  const edit=x.entry?'ledger:'+x.entry.id:'fixedPost:'+x.id+':'+x.month;
- if(x.entry?.status==='Pago')return btn('Editar pagamento / situação',edit,'smallbtn','edit');
- return '<div class="actions">'+btn('Registrar pagamento','fixedSettle:'+x.id+':'+x.month,'primary smallbtn','cash')+btn(x.entry?'Editar pendência':'Registrar pendência',edit,'smallbtn','edit')+'</div>';
+ const template=(state.settings.fixedExpenses||[]).find(f=>f.id===x.id);
+ const manage=template?(!isArchived(template)?btn('Editar conta','fixedExpense:'+x.id,'smallbtn','edit'):'')+btn('Excluir conta','fixedExpenseDelete:'+x.id,'smallbtn danger'):'';
+ return '<div class="actions">'+(x.entry?.status==='Pago'?btn('Editar pagamento / situação',edit,'smallbtn','edit'):btn('Registrar pagamento','fixedSettle:'+x.id+':'+x.month,'primary smallbtn','cash')+btn(x.entry?'Editar pendência':'Registrar pendência',edit,'smallbtn','edit'))+manage+'</div>';
+}
+function fixedExpenseDeletionDraft(source,fid){
+ const draft=structuredClone(source),item=(draft.settings.fixedExpenses||[]).find(x=>x.id===fid);
+ if(!item)throw Error('Conta indisponível.');
+ const pending=draft.ledger.filter(x=>x.fixedExpenseId===fid&&x.status!=='Pago');
+ if(pending.some(x=>x.receiptRef||draft.ledger.some(y=>y.relatedEntryId===x.id)))throw Error('Há pendências com comprovantes ou outros lançamentos vinculados. Corrija esses registros antes de excluir esta conta.');
+ const remove=new Set(pending.map(x=>x.id));
+ draft.settings.fixedExpenses=draft.settings.fixedExpenses.filter(x=>x.id!==fid);
+ draft.ledger=draft.ledger.filter(x=>!remove.has(x.id));
+ return draft;
+}
+function fixedExpenseDelete(fid){
+ const item=(state.settings.fixedExpenses||[]).find(x=>x.id===fid);if(!item)return notify('Conta indisponível.');
+ const pending=state.ledger.filter(x=>x.fixedExpenseId===fid&&x.status!=='Pago').length,paid=state.ledger.filter(x=>x.fixedExpenseId===fid&&x.status==='Pago').length;
+ try{fixedExpenseDeletionDraft(state,fid)}catch(err){return notify(err.message)}
+ dialog('Excluir conta','<div class="callout"><strong>'+e(item.name)+'</strong><p>O cadastro e suas previsões serão excluídos. '+(pending?pending+' pendência(s) lançada(s) serão removidas. ':'')+(paid?paid+' pagamento(s) já registrado(s) serão preservados no histórico. ':'')+'Você poderá cadastrar essa conta novamente.</p></div>',async()=>{await masterCommit(fixedExpenseDeletionDraft(state,fid),'Conta excluída.')},'Excluir conta');
 }
 function fixedExpensesPage(){
  const rows=StudioRules.fixedOccurrences(state,reportMonth),reminders=StudioRules.fixedReminders(state,today),templates=state.settings.fixedExpenses||[];
@@ -3513,18 +3530,21 @@ function fixedExpensesPage(){
  '<div class="report-controls">'+reportMonthPicker()+'</div>'+
  panel('Contas do mês','Cada competência pode ficar pendente ou ser paga. Somente os valores pagos entram no caixa realizado.',table(['Vencimento','Descrição','Forma','Valor','Status','Ações'],rows.map(x=>[fmt(x.due,{day:'2-digit',month:'2-digit',year:'numeric'}),e(x.name),paymentLabel(x),money(x.amount),status(x.entry?.status==='Pago'?'Pago':x.due<today?'Atrasado':'Pendente de pagamento'),fixedExpenseActions(x)]),'',false))+
  (overdue.length?panel('Contas vencidas','Inclui competências anteriores ainda não liquidadas.',table(['Vencimento','Descrição','Valor','Ações'],overdue.map(x=>[fmt(x.due,{day:'2-digit',month:'2-digit',year:'numeric'}),e(x.name),money(x.amount),fixedExpenseActions(x)]),'',false)):'')+
- panel('Despesas cadastradas','Edite valores, vencimentos e alertas. Lançamentos anteriores permanecem como registrados.',table(['Despesa','Vence dia','Valor','Forma','Lembrete','Situação','Ações'],templates.filter(f=>!isArchived(f)&&match(f)).map(f=>[e(f.name),e(f.dueDay),money(f.amount),paymentLabel(f),e(f.reminderDays)+' dias antes',status(f.active?'Ativo':'Inativo'),btn('Editar','fixedExpense:'+f.id,'smallbtn','edit')+archiveButton('fixedExpenses',f.id)]),'',true),archiveListButton('fixedExpenses')+btn('Nova despesa fixa','fixedExpense','primary','plus'));
+ panel('Despesas cadastradas','Edite valores, vencimentos e alertas. Lançamentos anteriores permanecem como registrados.',table(['Despesa','Primeiro vencimento','Vence dia','Valor','Forma','Lembrete','Situação','Ações'],templates.filter(f=>!isArchived(f)&&match(f)).map(f=>[e(f.name),StudioRules.validMonth(f.startMonth)?fmt(StudioRules.fixedDue(f.startMonth,f.dueDay)):'—',e(f.dueDay),money(f.amount),paymentLabel(f),e(f.reminderDays)+' dias antes',status(f.active?'Ativo':'Inativo'),btn('Editar','fixedExpense:'+f.id,'smallbtn','edit')+btn('Excluir conta','fixedExpenseDelete:'+f.id,'smallbtn danger')+archiveButton('fixedExpenses',f.id)]),'',true),archiveListButton('fixedExpenses')+btn('Nova despesa fixa','fixedExpense','primary','plus'));
 }
 function fixedExpenseForm(fid=''){if(fid&&archiveRows('fixedExpenses').some(x=>x.id===fid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');
  const old=(state.settings.fixedExpenses||[]).find(x=>x.id===fid);
  const f=old||{id:id(),name:'',cat:'Aluguel',amount:0,method:'Pix',dueDay:10,startMonth:currentMonth,reminderDays:3,active:true};
- form(old?'Editar despesa fixa':'Nova despesa fixa',financeCategoryFields(f.cat)+financeDetailField('name',f.name,f.cat)+field('startMonth','Primeiro mês',f.startMonth,'month','required')+field('dueDay','Dia mensal de vencimento',f.dueDay,'number','min="1" max="31" required')+field('reminderDays','Lembrar quantos dias antes?',f.reminderDays,'number','min="0" max="31" required')+field('amount','Valor previsto (R$)',f.amount,'number','min=".01" step=".01" required')+paymentFields(f,'Forma prevista')+check('active','Gerar previsão mensal enquanto ativa',f.active)+'<p class="field full small muted">Se o mês não tiver o dia escolhido, vence no último dia do mês. Desativar interrompe as projeções não lançadas; as contas já lançadas continuam registradas.</p>',async v=>{
-  const {cat}=financeCategoryInput(v,f),name=financeDescription(v,cat,'name');if(!StudioRules.validMonth(v.startMonth)||v.startMonth.slice(0,4)<String(Number(today.slice(0,4))-10))throw Error('Confira a categoria e o primeiro mês (até 10 anos atrás).');
-  const item={...f,id:f.id,name,cat,startMonth:v.startMonth,dueDay:StudioRules.number(v.dueDay,'Dia',1,31,true),reminderDays:StudioRules.number(v.reminderDays,'Lembrete',0,31,true),active:!!v.active,...getPayment(v)};
+ form(old?'Editar despesa fixa':'Nova despesa fixa',financeCategoryFields(f.cat)+financeDetailField('name',f.name,f.cat)+field('firstDate','Data do primeiro vencimento',StudioRules.fixedDue(StudioRules.validMonth(f.startMonth)?f.startMonth:currentMonth,f.dueDay),'date','required',true)+field('dueDay','Dia mensal de vencimento',f.dueDay,'number','min="1" max="31" required')+field('reminderDays','Lembrar quantos dias antes?',f.reminderDays,'number','min="0" max="31" required')+field('amount','Valor previsto (R$)',f.amount,'number','min=".01" step=".01" required')+paymentFields(f,'Forma prevista')+check('active','Gerar previsão mensal enquanto ativa',f.active)+'<p class="field full small muted">Se o mês não tiver o dia escolhido, vence no último dia do mês. Desativar interrompe as projeções não lançadas; as contas já lançadas continuam registradas.</p>',async v=>{
+  const {cat}=financeCategoryInput(v,f),name=financeDescription(v,cat,'name');if(!StudioRules.isDate(v.firstDate)||v.firstDate.slice(0,4)<String(Number(today.slice(0,4))-10))throw Error('Confira a data do primeiro vencimento (até 10 anos atrás).');
+  const item={...f,id:f.id,name,cat,startMonth:v.firstDate.slice(0,7),dueDay:StudioRules.number(v.dueDay,'Dia',1,31,true),reminderDays:StudioRules.number(v.reminderDays,'Lembrete',0,31,true),active:!!v.active,...getPayment(v)};
   if(item.method!=='Misto')delete item.payments;
   const draft=structuredClone(state);draft.settings.fixedExpenses=[...(draft.settings.fixedExpenses||[]).filter(x=>x.id!==item.id),item];await masterCommit(draft,'Despesa fixa salva.');
  });
  bindFinanceCategory();bindPaymentFields();
+ const first=document.getElementById('f_firstDate'),dayInput=document.getElementById('f_dueDay');
+ first?.addEventListener('change',()=>{if(StudioRules.isDate(first.value))dayInput.value=String(Number(first.value.slice(8,10)))});
+ dayInput?.addEventListener('change',()=>{if(StudioRules.isDate(first.value)&&Number(dayInput.value)>=1&&Number(dayInput.value)<=31)first.value=StudioRules.fixedDue(first.value.slice(0,7),Number(dayInput.value))});
 }
 function fixedPost(fid,month,settle=false){
  const x=StudioRules.fixedOccurrences(state,month).find(x=>x.id===fid);
@@ -3791,7 +3811,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
  if(a==='whatsappNext')return nextWhatsApp();if(a==='whatsappRefresh')return refreshWhatsAppQueue();if(a==='whatsappCopy')return copyWhatsAppDraft(b);if(a==='relationshipNext')return nextRelationship();if(a==='relationshipRefresh')return loadRelationships('refresh');if(a==='relationshipPreview')return relationshipPreview(b);if(a==='relationshipWhats')return relationshipWhats(b);if(a==='relationshipDismiss')return relationshipDismiss(b);
  if(a==='dailyRefresh')return loadDailyReports().catch(()=>{});if(a==='dailyConfig')return dailyConfig();if(a==='dailyEmailConfig')return dailyEmailConfig();if(a==='dailyGenerate')return dailyGenerate();if(a==='dailyHistorySearch')return searchDailyHistory();if(a==='dailyHistoryClear')return searchDailyHistory(true);if(a==='dailyHistoryPrev')return dailyHistoryPage(-1);if(a==='dailyHistoryNext')return dailyHistoryPage(1);if(a==='dailyDetail')return dailyDetail(b);
- if(a==='agendaBlock')return agendaBlockForm(b);if(a==='removeAgendaBlock')return removeAgendaBlock(b);if(a==='fixedExpense')return fixedExpenseForm(b);if(a==='fixedPost'||a==='fixedSettle')return fixedPost(b,c,a==='fixedSettle');if(a==='giftExpense')return ledgerForm('','gift');if(a==='newExpense')return ledgerForm('','expense');if(a==='installmentNew')return installmentForm();if(a==='installmentPay')return installmentPayForm(b);if(a==='projectionDrill'){projectionDetail=b;render();return;}
+ if(a==='agendaBlock')return agendaBlockForm(b);if(a==='removeAgendaBlock')return removeAgendaBlock(b);if(a==='fixedExpense')return fixedExpenseForm(b);if(a==='fixedExpenseDelete')return fixedExpenseDelete(b);if(a==='fixedPost'||a==='fixedSettle')return fixedPost(b,c,a==='fixedSettle');if(a==='giftExpense')return ledgerForm('','gift');if(a==='newExpense')return ledgerForm('','expense');if(a==='installmentNew')return installmentForm();if(a==='installmentPay')return installmentPayForm(b);if(a==='projectionDrill'){projectionDetail=b;render();return;}
  if(a==='resumeRemembered')return startAdministrative();if(a==='authMode'){if(!StudioCloud.registrationOpen)return;authMode=authMode==='login'?'register':'login';authPage();return}
  if(a==='signout'){
    if(StudioCloud.hasPending()){notify('Aguarde a sincronização.');return}
