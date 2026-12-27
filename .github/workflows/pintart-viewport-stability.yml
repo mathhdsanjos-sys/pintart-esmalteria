@@ -1,11 +1,20 @@
 name: Pintart · estabilidade dos dois portais
 on:
-  push:
-    branches: [fix/stable-viewport-both-portals, fix/mobile-dialog-card-management]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+# Test complete reviews, not every intermediate commit on a development branch.
+# A newer revision supersedes an older test of the same PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   responsive:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
