@@ -57,7 +57,7 @@ test("Accepted, invalidated, retry and non-retryable provider statuses; stable t
 test("Background worker displays only matching portal events and notification opens the correct portal",async()=>{
  const source=await readFile(new URL("../client/public/studio/push-sw.js",import.meta.url),"utf8");
  const handlers={},notifications=[],opened=[];
- const self={registration:{scope:"https://pintart.invalid/studio/cliente.html",showNotification:async(title,options)=>notifications.push({title,options})},location:{origin:"https://pintart.invalid"},clients:{matchAll:async()=>[],openWindow:async url=>opened.push(url),claim:async()=>{}},skipWaiting:async()=>{},addEventListener:(name,fn)=>handlers[name]=fn};
+ const self={registration:{scope:"https://pintart.invalid/studio/cliente",showNotification:async(title,options)=>notifications.push({title,options})},location:{origin:"https://pintart.invalid"},clients:{matchAll:async()=>[],openWindow:async url=>opened.push(url),claim:async()=>{}},skipWaiting:async()=>{},addEventListener:(name,fn)=>handlers[name]=fn};
  vm.runInNewContext(source,{self,URL});
  const trigger=async(name,event)=>{let p;handlers[name]({...event,waitUntil:x=>p=x});await p};
  await trigger("push",{data:{json:()=>({title:"Pintart",body:"Aviso",role:"admin",tag:"pintart-"+item.event})}});
@@ -66,4 +66,18 @@ test("Background worker displays only matching portal events and notification op
  assert.equal(notifications.length,1);assert.equal(notifications[0].options.tag,"pintart-"+item.event);
  await trigger("notificationclick",{notification:{close(){}}});
  assert.deepEqual(opened,["https://pintart.invalid/studio/cliente.html?push=1"]);
+});
+
+test("Canonical Cloudflare client and admin URLs preserve portal role and focus; all push assets are exported",async()=>{
+ const source=await readFile(new URL("../client/public/studio/push-sw.js",import.meta.url),"utf8");
+ for(const [role,scope,path,wrong] of [["admin","/studio/","/studio/","/studio/cliente"],["client","/studio/cliente","/studio/cliente","/studio/"]]){
+  const handlers={},focused=[],opened=[];
+  const other={url:"https://pintart.invalid"+wrong,focus:async()=>focused.push("wrong"),postMessage(){}};
+  const own={url:"https://pintart.invalid"+path,focus:async()=>focused.push(role),postMessage:m=>assert.equal(m.role,role)};
+  const self={registration:{scope:"https://pintart.invalid"+scope},location:{origin:"https://pintart.invalid"},clients:{matchAll:async()=>[other,own],openWindow:async u=>opened.push(u)},addEventListener:(n,f)=>handlers[n]=f};
+  vm.runInNewContext(source,{self,URL});let p;handlers.notificationclick({notification:{close(){}},waitUntil:x=>p=x});await p;
+  assert.deepEqual(focused,[role]);assert.deepEqual(opened,[]);
+ }
+ const exporter=await readFile(new URL("../scripts/export-pintart.cjs",import.meta.url),"utf8");
+ for(const name of ["push-sw.js","push-settings.js","push-settings.css","addon-admin.css"]){assert.ok(exporter.includes('"'+name+'"'));await readFile(new URL("../client/public/studio/"+name,import.meta.url));}
 });

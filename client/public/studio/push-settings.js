@@ -1,7 +1,8 @@
 "use strict";
 (()=>{
-  const role=location.pathname.endsWith("cliente.html")?"client":"admin";
-  const scope=role==="admin"?"/studio/index.html":"/studio/cliente.html";
+  const role=document.getElementById("customer-app")||/\/cliente(?:\.html)?\/?$/.test(location.pathname)?"client":"admin";
+  // Cloudflare canonicalizes .html routes; the client-specific scope wins over the studio root.
+  const scope=role==="admin"?"/studio/":"/studio/cliente";
   const key="pintart.push.device.v1."+role;
   const labels=role==="admin"?{agenda:"Agendamentos e cancelamentos",requests:"Solicitações e lista de espera",reminders:"Lembretes da gestão",payments:"Contas do estúdio"}:{agenda:"Agendamentos e alterações",reminders:"Lembretes e manutenção",waitlist:"Vagas e lista de espera",payments:"Pagamentos",announcements:"Comunicados do estúdio"};
   const supported=()=>window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;

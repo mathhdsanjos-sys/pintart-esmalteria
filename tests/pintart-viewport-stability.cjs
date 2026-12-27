@@ -484,7 +484,8 @@ async function bookingFinishInteractions(page){
  await page.locator("#qty-dec-test").selectOption("2");
  await page.locator("#qty-shared-test").selectOption("7");
  const conflict=page.locator("[data-addon-conflict]");
- await page.waitForFunction(()=>document.querySelector("[data-nail-count]")?.textContent==="11");
+ const quantities=await page.evaluate(()=>({count:document.querySelector("[data-nail-count]")?.textContent,rows:[...document.querySelectorAll("[data-customer-addon]")].map(x=>({id:x.id,qty:x.value,disabled:x.disabled,mode:x.dataset.billingMode}))}));
+ assert.equal(quantities.count,"11",JSON.stringify(quantities));
  await conflict.waitFor({state:"visible"});
  assert.match(await conflict.innerText(),/Você já escolheu serviço para as 10 unhas\. Qual quer substituir\?/);
  await page.getByRole("button",{name:"Retirar Decoração simples"}).click();
@@ -739,6 +740,7 @@ async function main(){
   await studioRulesInteractions(page);
   await appointmentsInteractions(page);
   await customerMenuInteractions(page);
+  await customerSetup(page); // isolate the booking fixture from prior simulated session/selection state
   await bookingFinishInteractions(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
