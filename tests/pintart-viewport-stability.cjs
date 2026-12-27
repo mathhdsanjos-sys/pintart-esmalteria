@@ -81,6 +81,14 @@ function adminFixtures(){
  out.push({name:"modal-compra-parcelada",html:nodes.get("app").innerHTML,modal:installmentModal});
  run('page="finance";tab="fixed";render();fixedExpenseForm()');
  const fixedModal=nodes.get("modal").innerHTML;
+ assert.match(fixedModal,/name="firstDate" type="date"/);
+ const fixedFuture={settings:{fixedExpenses:[{id:"rent",name:"Aluguel do estúdio",cat:"Aluguel",amount:1000,startMonth:"2027-01",dueDay:10,active:true,reminderDays:3}]},ledger:[]};
+ assert.equal(run('StudioRules.fixedOccurrences('+JSON.stringify(fixedFuture)+',"2026-12").length'),0);
+ assert.equal(run('StudioRules.fixedReminders('+JSON.stringify(fixedFuture)+',"2026-12-27").filter(x=>x.days<0).length'),0);
+ assert.equal(run('StudioRules.fixedOccurrences('+JSON.stringify(fixedFuture)+',"2027-01")[0].due'),"2027-01-10");
+ const deletionSource={...fixedFuture,ledger:[{id:"paid",fixedExpenseId:"rent",status:"Pago"},{id:"wrong",fixedExpenseId:"rent",status:"A pagar"},{id:"other",status:"A pagar"}]};
+ const deleted=JSON.parse(run('JSON.stringify(fixedExpenseDeletionDraft('+JSON.stringify(deletionSource)+',"rent"))'));
+ assert.equal(deleted.settings.fixedExpenses.length,0);assert.deepEqual(deleted.ledger.map(x=>x.id),["paid","other"]);
  assert.match(fixedModal,/<select name="cat"/);assert.match(fixedModal,/Criar nova categoria/);assert.match(fixedModal,/Descrição complementar/);assert.doesNotMatch(fixedModal,/name="name"[^>]*required/);
  assert.equal(run('financeDescription({name:" "},"Internet","name")'),"Internet");
  assert.equal(run('financeDescription({name:"Internet do estúdio"},"Internet","name")'),"Internet do estúdio");
@@ -352,7 +360,7 @@ async function webkitDialogGeometry(fixture){
   await page.setContent(wrapper('<div id="app"></div><div class="modal" id="modal">'+fixture.modal+'</div>'));
   await page.addStyleTag({content:read("style.css")});await page.addStyleTag({content:read("design-system.css")});
   const result=await page.locator(".dialog-body").evaluate(el=>{
-   const bounds=el.getBoundingClientRect(),inner=[...el.querySelectorAll('input,select,textarea,button')].map(x=>({name:x.name||x.textContent,rect:x.getBoundingClientRect()}));
+   const bounds=el.getBoundingClientRect(),inner=[...el.querySelectorAll('input,select,textarea,button')].filter(x=>!x.closest('[hidden],.hidden')&&x.getBoundingClientRect().width>0).map(x=>({name:x.name||x.textContent,rect:x.getBoundingClientRect()}));
    el.scrollLeft=100;const left=el.scrollLeft;el.scrollTop=100;
    return {width:el.clientWidth,scrollWidth:el.scrollWidth,scrollLeft:left,scrollTop:el.scrollTop,overflowX:getComputedStyle(el).overflowX,touchAction:getComputedStyle(el).touchAction,outside:inner.filter(x=>x.rect.left<bounds.left-1||x.rect.right>bounds.right+1).map(x=>x.name)};
   });
@@ -453,6 +461,18 @@ async function main(){
   await page.waitForFunction(()=>state.ledger.some(x=>x.fixedExpenseId==="fixed-test"&&x.status==="A pagar"));
   assert.equal(await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test").length),1);
   console.log("Despesa fixa: pendente, híbrido, pago e reversão sem duplicar a competência.");
+  await page.locator('[data-act="fixedExpense:fixed-test"]').first().click();
+  const nextDate=await page.evaluate(()=>{const d=new Date(today+"T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1,10);return d.toISOString().slice(0,10)});
+  await page.locator('#f_firstDate').fill(nextDate);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(day=>state.settings.fixedExpenses.find(x=>x.id==="fixed-test").startMonth===day.slice(0,7),nextDate);
+  await page.locator('[data-act="fixedExpenseDelete:fixed-test"]').first().click();
+  assert.match(await page.locator('#modal').innerText(),/pendência\(s\) lançada\(s\) serão removidas/);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>!state.settings.fixedExpenses.some(x=>x.id==="fixed-test"));
+  assert.equal(await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test").length),0);
+  console.log("Despesas fixas: primeiro vencimento futuro e exclusão de conta incorreta.");
+
   await page.evaluate(()=>{page="finance";tab="";render()});
   await page.locator('[data-act="newLedgerMenu"]').click();
   await page.locator('[data-act="newExpense"]').click();
