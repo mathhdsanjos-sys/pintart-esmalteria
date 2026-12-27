@@ -526,3 +526,33 @@
  #app .content .panel > .panel-head{padding-bottom:12px;margin-bottom:16px}
  #app .content .panel + .panel{margin-top:20px}
 }
+
+/* Keep both portals inside the viewport; scroll only the component that needs it.
+   Do not disable native pinch zoom or vertical navigation. */
+@media screen {
+  html,body{max-width:100%;overscroll-behavior-x:none}
+  html{overflow-x:hidden}
+  @supports (overflow:clip){
+    html,body{overflow-x:clip}
+  }
+  #app,#customer-app,.shell,.workspace,.content,.portal,.pagehead,.panel,.tablecard,.tablewrap,.table-wrap,.tabs,.dialog,.dialog-body{
+    min-width:0;max-width:100%;
+  }
+  .tablewrap,.table-wrap,.tabs,#customer-app .service-photo-grid{
+    overscroll-behavior-x:contain;
+  }
+  .tablewrap,.table-wrap{overflow-x:auto}
+  .kpi-val{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+}
+@media screen and (max-width:900px){
+  .grid,.split,.dashboard-row,.formgrid,.toolbar,.panel-head,.customer-record,.customer-grid,.finance-customer-row{
+    min-width:0;max-width:100%;
+  }
+  .panel,.tablecard,.dialog-body,.customer-record{overflow-wrap:anywhere}
+  .dialog-body{overflow-x:auto;overscroll-behavior-x:contain}
+  .finance-customer-row{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+  .finance-customer-value{min-width:0;white-space:normal;text-align:right;overflow-wrap:anywhere}
+}
+@container pintart-table (max-width:760px){
+  .compact-table .tablewrap{overflow:visible}
+}
