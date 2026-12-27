@@ -456,3 +456,8 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
  #customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon{width:48px;height:48px}
  #customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon svg{width:27px;height:27px}
 }
+
+#customer-app .customer-booking-tracking{padding-top:8px;margin-top:8px;border-top:1px solid #eee2da;display:grid;gap:3px;min-width:0}
+#customer-app .customer-booking-tracking p{margin:0;overflow-wrap:anywhere}
+#customer-app .customer-appointment-timeline ul{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px}
+#customer-app .customer-appointment-timeline li{display:grid;gap:3px;padding-bottom:10px;border-bottom:1px solid #eee2da;min-width:0;overflow-wrap:anywhere}
