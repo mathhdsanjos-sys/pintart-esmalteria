@@ -665,6 +665,29 @@
      if(!target.hidden)renderServices();
    }catch(err){if(target.isConnected&&!target.hidden){target.innerHTML='<p>Não foi possível consultar os valores atuais.</p><button type="button" class="btn" data-catalog-retry>Tentar novamente</button>';target.querySelector("[data-catalog-retry]").onclick=()=>loadServices();msg(err.message);}}
  }
+// Album tabs are independent from service categories. Legacy photos are classified using their linked modalities until Raquel explicitly assigns tabs.
+const AlbumTabs=(()=>{
+ const key=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
+ const defaults=[['alongamento','Alongamento'],['banho-gel','Banho de gel'],['blindagem','Blindagem'],['esmaltacao-gel','Esmaltação em gel'],['troca-esmalte','Troca de esmalte']].map(([id,name],i)=>({id,name,order:i+1,match:[key(name)]}));
+ function tabs(config){
+  if(!Array.isArray(config))return defaults.map(x=>({...x,match:x.match.slice()}));
+  const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[]})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
+ }
+ function matches(tab,service){return !tab.match.length||tab.match.includes(key(service.category??service.cat));}
+ function membership(photo,services,config){const available=tabs(config),assigned=photo.albumTabIds??photo.album_tab_ids;return Array.isArray(assigned)?available.filter(t=>assigned.includes(t.id)):available.filter(t=>t.match.length&&services.some(s=>matches(t,s)));}
+ function change(config,action,id,values={}){
+  const current=tabs(config),old=current.find(t=>t.id===id);
+  if(action==='remove'){if(!old)throw Error('Categoria indisponível.');return current.filter(t=>t.id!==id);}
+  if(!['create','edit'].includes(action)||action==='edit'&&!old||action==='create'&&old)throw Error('Categoria indisponível.');
+  const name=String(values.name||'').trim().replace(/\s+/g,' '),order=Number(values.order);
+  if(name.length<2||name.length>60||/[\u0000-\u001f\u007f]/.test(name)||current.some(t=>t.id!==id&&key(t.name)===key(name)))throw Error('Informe um nome diferente, entre 2 e 60 caracteres.');
+  if(!Number.isInteger(order)||order<1||order>999)throw Error('Informe a ordem entre 1 e 999.');
+  if(action==='create'&&current.length>=50)throw Error('Limite de 50 categorias.');
+  return tabs([...current.filter(t=>t.id!==id),{id,name,order,match:old?.match||[]}]);
+ }
+ return {tabs,matches,membership,change};
+})();
+
  const favoriteKey=x=>x.kind+":"+x.id;
  let inspirationCategory="";
  function inspirationMarkup(data){
@@ -673,8 +696,8 @@
    // Keep previously saved references accessible, but do not duplicate service examples in the public album.
    const editorial=all.filter(x=>x.kind!=="studio"||(!x.service_example&&!exampleIds.has(x.id)&&(!(x.service_id||(Array.isArray(x.inspiration_links)?x.inspiration_links.length:x.service_linked))||inspirationServices(x).length>0)));
    const photo=x=>x.kind==='studio'?'<button type="button" class="inspiration-zoom" aria-label="Ampliar foto: '+e(x.title)+'">'+publicImage(x.image,x.title,"editorial-image")+'</button>':'<div class="reference-photo" data-private-image="'+e(x.id)+'" role="img" aria-label="'+e(x.title)+'">Carregando foto…</div>';
-   const card=(x,category="")=>{
-     const linked=inspirationServices(x).filter(s=>!category||categoryOf(s)===category),service=linked[0];
+   const card=(x,album=null)=>{
+     const linked=inspirationServices(x).filter(s=>!album||AlbumTabs.matches(album,s)),service=linked[0];
      const combinations=linked.map(s=>({service:s,quote:inspirationPackage(x,s)})).filter(x=>x.quote);
      const linkChoices=combinations.length>1?'<label>Serviço / intervalo da manutenção<select data-inspiration-service-choice>'+combinations.map(({service:s,quote:q})=>'<option value="'+e(s.id)+'">'+e(s.name+' · '+money(q.price)+' · '+q.duration+' min')+'</option>').join('')+'</select></label>':'';
 
@@ -691,12 +714,14 @@
        (!canBook?'<p class="small muted">'+(!catalog.open?'Agenda online fechada.':!combination?'Combinação indisponível. O estúdio precisa revisar os adicionais.':'Serviço indisponível no momento.')+'</p>':'')+'<div class="actions editorial-actions">'+book+manage+'</div></article>';
    };
    const available=all.filter(x=>saved.has(favoriteKey(x)));
-   const cats=[...new Set(editorial.flatMap(x=>inspirationServices(x).map(categoryOf)))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-   const unlinked=editorial.filter(x=>!inspirationServices(x).length);
-   if(inspirationCategory&&!cats.includes(inspirationCategory)&&inspirationCategory!=="__unlinked")inspirationCategory="";
-   const filtered=inspirationCategory==="__unlinked"?unlinked:editorial.filter(x=>inspirationServices(x).some(s=>categoryOf(s)===inspirationCategory));
-   const categoryPicker='<div class="field"><label for="inspiration-category">Escolha a modalidade</label><select id="inspiration-category"><option value="">Selecione uma categoria</option>'+cats.map(c=>'<option value="'+e(c)+'"'+(inspirationCategory===c?' selected':'')+'>'+e(c)+'</option>').join('')+(unlinked.length?'<option value="__unlinked"'+(inspirationCategory==="__unlinked"?' selected':'')+'>Outras referências</option>':'')+'</select></div>';
-   return customerTopic('inspiration-album','Inspirações',categoryPicker+'<div class="editorial-grid inspiration-grid">'+(inspirationCategory?(filtered.length?filtered.map(x=>card(x,inspirationCategory==="__unlinked"?"":inspirationCategory)).join(""):'<p class="muted">Nenhuma inspiração nesta categoria.</p>'):'<p class="muted">Selecione a modalidade para visualizar as inspirações.</p>')+'</div>' ,{primary:true,action:'<button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button>'})+
+   const tabs=AlbumTabs.tabs(data.album_categories),membership=x=>AlbumTabs.membership(x,inspirationServices(x),data.album_categories);
+   if(inspirationCategory&&!tabs.some(t=>t.id===inspirationCategory))inspirationCategory="";
+   const selected=tabs.find(t=>t.id===inspirationCategory);
+   const filtered=selected?editorial.filter(x=>membership(x).some(t=>t.id===selected.id)&&(!inspirationServices(x).length||inspirationServices(x).some(s=>AlbumTabs.matches(selected,s)))):[];
+   const categoryPicker='<div class="actions" aria-label="Escolha a modalidade">'+tabs.map(t=>'<button type="button" class="btn'+(inspirationCategory===t.id?' primary':'')+'" data-album-tab="'+e(t.id)+'" aria-pressed="'+(inspirationCategory===t.id)+'">'+e(t.name)+'</button>').join('')+'</div>';
+   const otherRefs=editorial.filter(x=>x.kind==='shared'||(x.kind==='studio'&&!inspirationServices(x).length&&!Array.isArray(x.album_tab_ids)&&!membership(x).length));
+   return customerTopic('inspiration-album','Inspirações',categoryPicker+'<div class="editorial-grid inspiration-grid">'+(selected?(filtered.length?filtered.map(x=>card(x,selected)).join(""):'<p class="muted">Nenhuma inspiração nesta categoria.</p>'):'<p class="muted">Selecione a modalidade para visualizar as inspirações.</p>')+'</div>',{primary:true,action:'<button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button>'})+
+   (otherRefs.length?customerTopic('other-references','Outras referências','<div class="editorial-grid inspiration-grid">'+otherRefs.map(x=>card(x)).join("")+'</div>'):'')+
    customerTopic('saved-references','Minhas referências salvas','<div class="editorial-grid inspiration-grid">'+(available.length?available.map(x=>card(x)).join(""):'<p class="muted">Salve as inspirações de que gostar para consultar aqui.</p>')+'</div>')+
    customerTopic('private-photos','Minhas fotos','<p class="small muted topic-intro">As fotos que você anexar ficam privadas para você e Raquel; elas só aparecem no álbum geral se você autorizar e Raquel publicar.</p><div class="editorial-grid inspiration-grid">'+((data.uploads||[]).length?data.uploads.map(x=>card(x)).join(""):'<p class="muted">Nenhuma foto anexada.</p>')+'</div>')+
    customerTopic('attach-reference','Anexar referência','<form id="inspiration-upload" class="reference-form"><div class="field"><label>Título<input name="title" maxlength="120" required placeholder="Ex.: francesinha delicada"></label></div><div class="field"><label>Observação (opcional)<textarea name="caption" maxlength="500" rows="3"></textarea></label></div><div class="field"><label>Foto (JPG, PNG ou WebP, até 15 MB antes da compactação)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label></div><label class="customer-consent"><input type="checkbox" name="allow_publish"><span>Autorizo Raquel a publicar esta foto como inspiração para outras clientes, se desejar.</span></label><p class="small muted">Não envie documentos, imagens íntimas ou fotos de outras pessoas sem permissão. Até 12 fotos por perfil. A foto será compactada.</p><button type="submit" class="btn primary">Salvar referência privada</button></form>');
@@ -722,7 +747,7 @@
    catch(err){if(target.isConnected){target.innerHTML='<p>Não foi possível consultar os valores atuais das inspirações.</p><button type="button" class="btn" data-catalog-retry>Tentar novamente</button>';target.querySelector("[data-catalog-retry]").onclick=()=>loadInspirations().catch(error=>msg(error.message));}throw err;}
    if(!target.isConnected)return;imageObserver?.disconnect();
    target.innerHTML=inspirationMarkup(data);
-   const categoryPicker=target.querySelector("#inspiration-category");if(categoryPicker)categoryPicker.onchange=()=>{inspirationCategory=categoryPicker.value;loadInspirations().catch(err=>msg(err.message));};
+   target.querySelectorAll("[data-album-tab]").forEach(button=>button.onclick=()=>{inspirationCategory=button.dataset.albumTab;loadInspirations().catch(err=>msg(err.message));});
    const pictures=new Map();
    const loadPhoto=async node=>{try{let key=node.dataset.privateImage;if(!pictures.has(key))pictures.set(key,api.workspace("image",{id:key}));const img=await pictures.get(key);if(node.isConnected&&/^[A-Za-z0-9+/=]+$/.test(img.photo)){const image=document.createElement("img");image.className="editorial-image";image.alt=node.getAttribute("aria-label")||"Referência";image.src="data:image/jpeg;base64,"+img.photo;node.replaceWith(image)}}catch{if(node.isConnected)node.textContent="Foto indisponível."}};
    if("IntersectionObserver" in window){imageObserver=new IntersectionObserver(entries=>{entries.forEach(x=>{if(x.isIntersecting){imageObserver.unobserve(x.target);loadPhoto(x.target)}})},{rootMargin:"100px"});target.querySelectorAll("[data-private-image]").forEach(n=>imageObserver.observe(n))}
