@@ -2150,24 +2150,24 @@ function settings(){return head('Configurações','Personalize as regras de oper
 const officialCustomerPortal='https://pintart-esmalteria.pintartesmalteriaa.workers.dev/studio/cliente.html';
 const publicBioUrl=new URL('./bio.html',officialCustomerPortal).href;
 const customerPortalMessage='Olá! Acesse o portal da Pintart Esmalteria para consultar serviços, horários e agendar seu atendimento: ';
-const portalCustomerTabs=[['overview','Visão geral'],['notifications','Notificações'],['services','Serviços'],['booking','Agenda'],['appointments','Meus agendamentos'],['finance','Meus pagamentos'],['inspirations','Inspirações'],['academy','Meus cursos'],['products','Vitrine'],['profile','Meu perfil'],['rules','Regras do estúdio'],['about','Sobre o estúdio']];
+const portalCustomerTabs=[['booking','Agendar horário'],['appointments','Meus agendamentos'],['services','Serviços'],['inspirations','Inspirações'],['notifications','Notificações'],['finance','Meus pagamentos'],['profile','Meu perfil'],['rules','Regras do estúdio'],['about','Sobre o estúdio'],['academy','Meus cursos'],['products','Vitrine']];
 function portalCustomerTabOrder(source=state){
  const byId=new Map(portalCustomerTabs),stored=Array.isArray(source.settings.portalTabOrder)?source.settings.portalTabOrder:[];
  return [...new Set([...stored.filter(k=>byId.has(k)),...byId.keys()])];
 }
 function portalTabOrderPanel(){
  const rows=portalCustomerTabOrder(),labels=new Map(portalCustomerTabs);
- return panel('Ordem das abas do portal','Use Subir e Descer para definir a posição de cada aba. O primeiro item é exibido primeiro. Meus cursos e Vitrine só aparecem quando disponíveis para a cliente.',
+ return panel('Ordem dos cartões do menu','Use Subir e Descer para definir a posição dos cartões no menu principal da cliente. Meus cursos e Vitrine só aparecem quando disponíveis para a cliente.',
  '<div class="portal-tab-order-list">'+rows.map((key,i)=>'<div class="portal-tab-order-row" data-portal-tab-order="'+e(key)+'"><strong>'+e(labels.get(key))+'</strong><div class="actions">'+(i>0?btn('Subir','portalTabMove:'+key+':up','smallbtn'):'')+(i<rows.length-1?btn('Descer','portalTabMove:'+key+':down','smallbtn'):'')+'</div></div>').join('')+'</div>',btn('Restaurar ordem padrão','portalTabReset','smallbtn'));
 }
 async function portalTabMove(key,direction){
  const rows=portalCustomerTabOrder(),i=rows.indexOf(key),j=i+(direction==='up'?-1:1);
  if(i<0||j<0||j>=rows.length)return;
  [rows[i],rows[j]]=[rows[j],rows[i]];const draft=structuredClone(state);draft.settings.portalTabOrder=rows;
- await masterCommit(draft,'Ordem das abas atualizada no portal da cliente.');
+ await masterCommit(draft,'Ordem dos cartões atualizada no portal da cliente.');
 }
 async function portalTabReset(){
- if(!confirm('Restaurar a ordem padrão de todas as abas do portal?'))return;
+ if(!confirm('Restaurar a ordem padrão dos cartões do menu?'))return;
  const draft=structuredClone(state);draft.settings.portalTabOrder=portalCustomerTabs.map(([key])=>key);
  await masterCommit(draft,'Ordem padrão restaurada.');
 }
@@ -2185,7 +2185,7 @@ function portalShare(){
   ['Acesso das clientes','Consulte cadastros e permissões de acesso.',pageBtn('Gerenciar acesso','launch','','users')]
  ];
  return head('Portal da cliente','Gerencie a divulgação e o agendamento online.')+
- '<div class="portal-management-tabs">'+tabbar([['','Agendamento online'],['tabs','Ordem das abas'],['bio','Página de bio']])+'</div>'+
+ '<div class="portal-management-tabs">'+tabbar([['','Agendamento online'],['tabs','Ordem dos cartões'],['bio','Página de bio']])+'</div>'+
  (tab==='tabs'?portalTabOrderPanel():tab==='bio'?
  panel('Página de bio pública','Divulgue o estúdio sem exigir login. Os agendamentos continuam protegidos no portal.',
  '<div class="portal-bio-preview"><div class="portal-bio-identity"><img src="./logo-pintart.webp" alt="Logo Pintart"><h3>Bio da Pintart</h3><p>Personalize a foto, apresentação, WhatsApp, Instagram e endereço. Somente os campos que você salvar e publicar ficarão acessíveis ao público.</p></div><a class="btn primary" href="./bio.html" target="_blank" rel="noopener noreferrer">Abrir página pública</a></div>'+
