@@ -663,3 +663,9 @@
 @media screen and (max-width:760px){
  .finance-period-fields:has(#projectionStart){grid-template-columns:minmax(0,1fr);gap:14px}
 }
+
+/* Collapsed panels are not interactive until their summary is opened. */
+@media screen{
+ details.card.panel:not([open])>:not(summary){display:none!important}
+ details.card.panel[open]>.grid.split{min-width:0}
+}
