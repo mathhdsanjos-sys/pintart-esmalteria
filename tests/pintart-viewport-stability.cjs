@@ -260,7 +260,9 @@ async function profileInteractions(page){
  assert.equal(await contact.locator('a[href="tel:+5547999991234"]').count(),1);
  assert.equal(await contact.locator('a[href="https://wa.me/5547999991234"]').count(),1);
  assert.match(await contact.innerText(),/\+55 \(47\) 9 9999-1234/);
- assert.equal(await page.locator(".client-profile-actions button").count(),12);
+ assert.equal(await page.locator(".client-profile-actions button").count(),14);
+ assert.equal(await page.locator(".client-profile-actions [data-act='clientHistory:c1']").count(),1);
+ assert.equal(await page.locator(".client-profile-actions [data-act='clientHistoryContact:c1']").count(),1);
  assert.equal(await page.locator(".client-profile-actions [data-act=\'clientAccount:c1\']").count(),1);
  assert.equal(await page.locator(".client-profile-actions [data-act=\'clientPaymentPolicy:c1\']").count(),1);
  assert.equal(await page.locator(".client-profile-metric").count(),7);
@@ -280,6 +282,41 @@ async function profileInteractions(page){
  assert.doesNotMatch(await page.locator("#client-emergency-contact").innerText(),/Contato fictício/);
  assert.deepEqual(await page.evaluate(()=>window.emergencyReads),["c1","c2"]);
  console.log("Contato de emergência: ausência sem links incorretos, dados isolados por cliente");
+ await page.evaluate(()=>{
+  window.historyQueries=[];window.contactRecords=[];
+  StudioCloud.clientHistory=async filter=>{window.historyQueries.push({...filter});return {total:51,limit:50,rows:[{client_name:"Cliente fictícia",source:"ledger_entries",operation:"update",occurred_at:"2027-01-15T14:00:00Z",before_data:{status:"A pagar",amount:150,description:"<script>registro</script>"},after_data:{status:"Pago",amount:150,description:"<script>registro</script>"}}]}};
+  StudioCloud.registerClientContact=async args=>{window.contactRecords.push(args);return {id:123}};
+ });
+ await page.evaluate(()=>clientProfile("c1"));
+ await page.locator('[data-act="clientHistory:c1"]').click();
+ await page.locator(".client-history-event").first().waitFor({state:"visible"});
+ assert.equal(await page.locator('#f_client_id').inputValue(),"c1");
+ await page.locator(".client-history-details summary").click();
+ assert.match(await page.locator(".client-history-fields").innerText(),/Antes: A pagar/);
+ assert.match(await page.locator(".client-history-fields").innerText(),/Depois: Pago/);
+ assert.equal(await page.locator(".client-history-event script").count(),0);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:width<600?667:900});
+  const result=await measure(page,"modal");
+  assert.ok(!result.overlap.length&&!result.overflow.length&&result.body<=result.viewport+2,JSON.stringify(result));
+ }
+ await page.locator('#f_from').fill('2027-01-01');
+ await page.locator('#f_to').fill('2027-01-31');
+ await page.locator('#modalForm button[type="submit"]').click();
+ await page.locator(".client-history-event").first().waitFor({state:"visible"});
+ assert.deepEqual(await page.evaluate(()=>window.historyQueries.at(-1)),{client_id:"c1",from:"2027-01-01",to:"2027-01-31",offset:0});
+ await page.locator('[data-act="clientHistoryPage:50"]').click();
+ await page.locator(".client-history-event").first().waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>window.historyQueries.at(-1).offset),50);
+ await page.locator('[data-act="clientHistoryContact:c1"]').click();
+ await page.locator('#f_channel').selectOption('WhatsApp');
+ await page.locator('#f_result').selectOption('respondido');
+ await page.locator('#f_note').fill('Retorno fictício');
+ await page.locator('#modalForm button[type="submit"]').click();
+ await page.waitForFunction(()=>window.contactRecords.length===1);
+ assert.deepEqual(await page.evaluate(()=>window.contactRecords[0]),{client_id:"c1",channel:"WhatsApp",result:"respondido",note:"Retorno fictício"});
+ console.log("Histórico: eventos antigos e novos, filtro de período, paginação segura e contato registrado (simulados).");
+
 }
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
