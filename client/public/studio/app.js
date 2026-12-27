@@ -1170,12 +1170,98 @@ function inspirationCardSummary(item){
  }
  return inspirationLinks(item).map(link=>{try{const q=StudioRules.inspirationQuote(state,link.serviceId,today,link.addons||[]);return '<p><strong>'+e(service(link.serviceId).name)+' · '+money(q.price)+' · '+e(q.duration)+' min</strong></p>'+(q.addons.length?'<p class="small muted">'+q.addons.map(a=>e(a.qty+' × '+a.name)).join(' · ')+'</p>':'')+inspirationFuturePriceMarkup(link.serviceId,link.addons||[]);}catch{return '<p class="small warning">Combinação indisponível. Revise o vínculo.</p>'}}).join('');
 }
-function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(it.desc||'')+'</p>'+(type==='gallery'?inspirationCardSummary(it):'')+'<div class="actions">'+status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+(type==='gallery'?btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):'')+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
-function servicePhotoAdmin(){
- const photos=activeRows('gallery').filter(x=>x.serviceId&&x.galleryRole!=='inspiration');
- return panel('Fotos dos serviços','As fotos vinculadas ficam em Serviços e Agenda no portal da cliente. Abra a categoria ou Todos para anexar outras fotos ao procedimento.', '<div class="actions">'+'<button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+archiveListButton('gallery')+'</div>')+(photos.length?mediaCards('gallery',photos):panel('Fotos vinculadas','Anexe fotos editando o serviço na lista de serviços.',empty('Nenhuma foto vinculada aos serviços.')));
+// Selection is local to the current photo list; one cloud commit per confirmed batch.
+let photoEditMode=false,photoArchivedView=false,photoSelected=new Set(),photoCategory=null,photoPreview=false;
+function resetPhotoSelection(){photoEditMode=false;photoArchivedView=false;photoCategory=null;photoPreview=false;photoSelected.clear();}
+const photoServiceCategory=(service)=>String(service?.cat||'').trim()||'Sem categoria';
+function photoPublicServices(source=state){
+ const config=source.settings?.portalCategoryConfig||[],order=s=>Math.min(1000,...config.filter(c=>c.name===String(s.cat||'').trim()&&/^\d{1,3}$/.test(String(c.order))).map(c=>Number(c.order)));
+ const compare=(a,b)=>String(a||'').localeCompare(String(b||''),'en-US');
+ // Match portal_dispatch: visible, active primary services ordered by category order, category and name.
+ return archiveRows('services',source).filter(s=>s.active===true&&!s.archivedAt&&!s.addonOnly&&!config.some(c=>c.name===String(s.cat||'').trim()&&c.visible===false)).sort((a,b)=>order(a)-order(b)||compare(a.cat,b.cat)||compare(a.name,b.name));
 }
-function gallery(){return head('Álbum de inspirações','Organize fotos do seu trabalho e referências externas.',btn('Fotos das clientes','workspaceInspiration','','image')+btn('Categorias','mediaCats:gallery','','settings')+archiveListButton('gallery')+btn('Adicionar inspiração','gallery','primary','plus')) +mediaCards('gallery',activeRows('gallery').filter(x=>!x.serviceId||x.galleryRole==='inspiration'))}
+function photoBaseRows(source=state){
+ const servicePhotos=page==='services'&&tab==='servicePhotos';
+ if(!servicePhotos&&page!=='gallery')return [];
+ return archiveRows('gallery',source).filter(x=>isArchived(x)===photoArchivedView&&(servicePhotos?!!x.serviceId&&x.galleryRole!=='inspiration':!x.serviceId||x.galleryRole==='inspiration'));
+}
+function photoPublicRows(service,source=state){return archiveRows('gallery',source).filter(x=>x.serviceId===service.id&&x.galleryRole!=='inspiration'&&x.active===true&&!x.archivedAt&&/^https:\/\/[^\s]+$/.test(String(x.image||''))).slice(0,12);}
+function photoCategoryNames(source=state){
+ const publicNames=[...new Set(photoPublicServices(source).map(photoServiceCategory))];
+ if(photoPreview)return publicNames;
+ const rows=photoBaseRows(source),extra=rows.map(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId)));
+ return [...new Set([...publicNames,...extra.sort((a,b)=>a.localeCompare(b,'pt-BR'))])];
+}
+function photoScopeRows(source=state){
+ const rows=photoBaseRows(source);
+ if(page!=='services'||tab!=='servicePhotos'||photoCategory===null)return rows;
+ return rows.filter(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId))===photoCategory);
+}
+function photoCategoryToolbar(){
+ const names=photoCategoryNames();if(photoCategory!==null&&!names.includes(photoCategory)){photoCategory=null;photoSelected.clear();}
+ const button=(name,label,key)=>'<button type="button" class="btn smallbtn'+(photoCategory===name?' primary':'')+'" aria-pressed="'+(photoCategory===name)+'" data-act="photoCategory'+(key===null?'':':'+e(encodeURIComponent(key)))+'">'+e(label)+'</button>';
+ const publicNames=new Set(photoPublicServices().map(photoServiceCategory));
+ return '<div class="actions" style="margin-top:12px" aria-label="Categorias do catálogo">'+button(null,'Todas',null)+names.map(n=>button(n,n+(!photoPreview&&!publicNames.has(n)?' · Só gestão':''),n)).join('')+'</div>';
+}
+function photoServiceSections(photos){
+ const published=photoPublicServices(),publicIds=new Set(published.map(s=>s.id));
+ const rows=photoPreview?published.filter(s=>photoCategory===null||photoServiceCategory(s)===photoCategory):[...published.filter(s=>photos.some(p=>p.serviceId===s.id)),...state.services.filter(s=>!publicIds.has(s.id)&&photos.some(p=>p.serviceId===s.id))];
+ const groups=new Map();for(const service of rows){const key=photoServiceCategory(service);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(service);}
+ const orphan=photoPreview?[]:photos.filter(p=>!state.services.some(s=>s.id===p.serviceId));
+ let html=[...groups].map(([name,services])=>'<section style="margin:20px 0"><div class="svc-section-head"><h2>'+e(name)+'</h2></div>'+services.map(s=>{
+  const list=photoPreview?photoPublicRows(s):photos.filter(p=>p.serviceId===s.id);
+  if(photoPreview)return panel(s.name,money(StudioRules.effectivePrice(state,s,today))+' · '+e(s.duration)+' min',list.length?'<div class="grid three">'+list.map(p=>'<figure class="card itemcard"><img class="photo" src="'+e(p.image)+'" alt="'+e(p.name)+'" loading="lazy"><figcaption>'+e(p.name)+'</figcaption></figure>').join('')+'</div>':empty('Nenhuma foto visível neste procedimento.'));
+  const visible=new Set(publicIds.has(s.id)?photoPublicRows(s).map(p=>p.id):[]);
+  return panel(s.name,photoArchivedView?list.length+' foto(s) arquivada(s)':visible.size+' foto(s) visível(is) no portal'+(!publicIds.has(s.id)?' · Procedimento não exibido à cliente':''),mediaCards('gallery',list));
+ }).join('')+'</section>').join('');
+ if(orphan.length)html+=panel('Serviço indisponível','Fotos sem procedimento disponível.',mediaCards('gallery',orphan));
+ return html||panel('Fotos vinculadas','',empty('Nenhuma foto nesta lista.'));
+}
+function photoSelectionLabel(it){return '<button type="button" class="btn '+(photoSelected.has(it.id)?'primary':'')+'" style="width:100%;margin-bottom:10px" aria-pressed="'+photoSelected.has(it.id)+'" aria-label="Selecionar foto: '+e(it.name)+'" data-act="photoSelect:'+e(it.id)+'">'+(photoSelected.has(it.id)?'✓ Selecionada':'Selecionar foto')+'</button>';}
+function photoToolbar(photos){
+ const count=photos.filter(x=>photoSelected.has(x.id)).length;
+ const archiveCount=archiveRows('gallery').filter(x=>isArchived(x)&&(page==='services'?!!x.serviceId&&x.galleryRole!=='inspiration':!x.serviceId||x.galleryRole==='inspiration')).length;
+ const normal=btn(photoArchivedView?'Voltar às fotos ativas':'Arquivadas ('+archiveCount+')','photoArchived','smallbtn')+btn(photoEditMode?'Concluir edição':'Editar','photoEdit','smallbtn','edit');
+ return '<div class="actions">'+normal+'</div>'+(photoEditMode?'<div class="callout info" style="margin-top:12px"><strong aria-live="polite">'+count+' de '+photos.length+' foto(s) selecionada(s)</strong><div class="actions" style="margin-top:10px">'+btn(count===photos.length&&count?'Desmarcar todas':'Selecionar todas','photoAll','smallbtn')+(!photoArchivedView&&count?btn('Arquivar selecionadas','photoBulk:archive','smallbtn'):'')+(count?btn('Excluir selecionadas','photoBulk:delete','smallbtn danger'):'')+'</div></div>':'');
+}
+function photoBatchDraft(source,keys,operation,at=new Date().toISOString()){
+ const ids=[...new Set(keys)];if(!ids.length||!['archive','delete'].includes(operation))throw Error('Selecione as fotos.');
+ const rows=ids.map(key=>archiveRows('gallery',source).find(x=>x.id===key));
+ if(rows.some(x=>!x||operation==='archive'&&isArchived(x)))throw Error('Algumas fotos foram atualizadas. Revise a seleção.');
+ if(operation==='delete'){
+  const blocked=rows.filter(x=>StudioRules.photoOpenAppointments(source,x.id).length);
+  if(blocked.length)throw Error('Exclusão bloqueada: '+blocked.map(x=>x.name).join(', ')+'. Arquive as fotos e aguarde a conclusão dos atendimentos.');
+ }
+ return ids.reduce((draft,key)=>operation==='delete'?StudioRules.deletePhotoDraft(draft,key,at):archiveDraft('gallery',key,false,draft,at),source);
+}
+function photoBatchConfirm(operation){
+ const rows=photoScopeRows().filter(x=>photoSelected.has(x.id)),keys=rows.map(x=>x.id);if(!keys.length)return;
+ const blocked=operation==='delete'?rows.filter(x=>StudioRules.photoOpenAppointments(state,x.id).length):[];
+ if(blocked.length)return dialog('Exclusão em lote bloqueada','<div class="callout"><strong>'+blocked.length+' foto(s) ainda vinculada(s) a atendimentos em aberto.</strong><p>'+blocked.map(x=>e(x.name)).join('<br>')+'</p><p>Nenhuma foto foi excluída. '+(photoArchivedView?'Aguarde a conclusão ou o cancelamento dos atendimentos.':'Arquive as fotos selecionadas ou desmarque as protegidas e tente novamente.')+'</p></div>'+(!photoArchivedView?'<div class="actions">'+btn('Arquivar selecionadas','photoBulk:archive','primary')+'</div>':''),null);
+ const deleting=operation==='delete';
+ dialog((deleting?'Excluir':'Arquivar')+' '+keys.length+' foto(s)','<p>'+(deleting?'As fotos selecionadas sairão do catálogo. O arquivo e o histórico permanecerão preservados. Se houver reserva pendente, nenhuma exclusão será aplicada.':'As fotos sairão das listas de uso. Os agendamentos existentes serão preservados e você poderá restaurá-las.')+'</p><ul>'+rows.map(x=>'<li>'+e(x.name)+'</li>').join('')+'</ul>',async()=>{
+  const visible=new Set(photoScopeRows().map(x=>x.id));if(keys.some(k=>!visible.has(k)))throw Error('A lista mudou. Revise a seleção.');
+  const draft=photoBatchDraft(state,keys,operation);
+  await masterCommit(draft,keys.length+' foto(s) '+(deleting?'excluída(s)':'arquivada(s)')+'. Histórico preservado.',()=>{photoSelected.clear();photoEditMode=false;close();render();});
+ },deleting?'Excluir fotos':'Arquivar fotos');
+}
+function photoListAction(action,key){
+ if(action==='photoPreview'){photoPreview=!photoPreview;photoArchivedView=false;photoEditMode=false;photoSelected.clear();photoCategory=null;}
+ else if(action==='photoCategory'){const name=key===undefined?null:decodeURIComponent(key);if(name!==null&&!photoCategoryNames().includes(name))return;photoCategory=name;photoSelected.clear();}
+ else if(action==='photoArchived'){photoArchivedView=!photoArchivedView;photoEditMode=false;photoSelected.clear();photoCategory=null;}
+ else if(action==='photoEdit'){photoEditMode=!photoEditMode;photoSelected.clear();}
+ else if(action==='photoSelect'&&photoEditMode&&photoScopeRows().some(x=>x.id===key)){if(photoSelected.has(key))photoSelected.delete(key);else photoSelected.add(key);}
+ else if(action==='photoAll'&&photoEditMode){const rows=photoScopeRows();if(rows.length&&rows.every(x=>photoSelected.has(x.id)))photoSelected.clear();else photoSelected=new Set(rows.map(x=>x.id));}
+ else if(action==='photoBulk'&&photoEditMode&&['delete','archive'].includes(key))return photoBatchConfirm(key);
+ render();
+}
+function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(type==='gallery'&&photoEditMode?photoSelectionLabel(it):'')+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(it.desc||'')+'</p>'+(type==='gallery'?inspirationCardSummary(it):'')+'<div class="actions">'+(type==='gallery'&&photoEditMode?'':isArchived(it)?status('Arquivado')+btn('Restaurar','restore:gallery:'+it.id,'smallbtn')+btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+(type==='gallery'?btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):''))+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
+function servicePhotoAdmin(){
+ const categories=photoCategoryToolbar(),photos=photoScopeRows();
+ const actions='<div class="actions"><button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+btn(photoPreview?'Voltar à gestão das fotos':'Prévia da cliente','photoPreview',photoPreview?'primary smallbtn':'smallbtn')+'</div>';
+ return panel(photoPreview?'Prévia do catálogo da cliente':photoArchivedView?'Fotos dos serviços arquivadas':'Fotos dos serviços',photoPreview?'Somente categorias, procedimentos e fotos que aparecem em Serviços no portal da cliente.':'Filtre por categoria para organizar as fotos dos procedimentos. A prévia mostra somente o conteúdo publicado.',actions+categories+(!photoPreview?photoToolbar(photos):''))+photoServiceSections(photos);
+}
+function gallery(){const photos=photoScopeRows();return head(photoArchivedView?'Inspirações arquivadas':'Álbum de inspirações','Organize fotos do seu trabalho e referências externas.',btn('Fotos das clientes','workspaceInspiration','','image')+btn('Categorias','mediaCats:gallery','','settings')+btn('Adicionar inspiração','gallery','primary','plus'))+panel('Organizar fotos','',photoToolbar(photos))+(photos.length?mediaCards('gallery',photos):panel('Inspirações','',empty('Nenhuma foto nesta lista.')))}
 let productMetrics=null,productPeriod={from:day(-29),to:today};
 function store(){return head('Vitrine e métricas','Produtos recomendados, links de compra e acompanhamento real de cliques.',btn('Categorias','mediaCats:products','','settings')+archiveListButton('products')+btn('Novo produto','products','primary','plus'))+tabbar([['','Produtos'],['analytics','Métricas']])+(tab==='analytics'?productMetricsMarkup():mediaCards('products'))}
 function productMetricsMarkup(){
@@ -3187,6 +3273,7 @@ function backupDialog(mode){
  password.focus();
 }
 function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
+ if(['photoArchived','photoEdit','photoSelect','photoAll','photoBulk','photoCategory','photoPreview'].includes(a))return photoListAction(a,b);
  if(a==='attendanceQuick')return attendanceQuick(b,c);if(a==='attendanceEdit')return attendanceEdit(b);if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
@@ -3235,7 +3322,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
    if(!window.confirm('Ao ativar, clientes autenticadas com atendimento ativo poderão receber a chave Pix, nome e cidade do recebedor para pagar o sinal. Confira a conta cadastrada. Ativar?'))return;
  }
  state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='photoDelete')return deletePhotoRecord(b);if(a==='serviceDelete')return deleteServiceRecord(b);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
-function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
+function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;resetPhotoSelection();recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
 // Pointer events cover mouse, pen and touch; the handle reserves the touch gesture.
 function dispatchServiceReorder(grid,from,to){
  const kind=grid.dataset.bookingOrder;
@@ -3304,7 +3391,7 @@ document.addEventListener('keydown',ev=>{
  ev.preventDefault();if(cards[next]&&next!==i)dispatchServiceReorder(card.parentElement,card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
 });
 document.addEventListener('toggle',ev=>{const detail=ev.target;if(page!=='services'||filter||!detail.matches?.('details[data-service-category]')||!detail.isConnected)return;if(detail.open)serviceOpenCategories.add(detail.dataset.serviceCategory);else serviceOpenCategories.delete(detail.dataset.serviceCategory)},true);
-document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
+document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;resetPhotoSelection();tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
  ev.preventDefault();const f=ev.target,v=values(f),submit=f.querySelector('button[type=submit]'),msg=document.getElementById('authMessage');submit.disabled=true;msg.textContent='Aguarde…';
  if(authMode==='register'){StudioCloud.register(v.email.trim().toLowerCase(),v.password).then(()=>{authMode='login';authPage('Confirme seu e-mail na mensagem do Supabase e entre com a senha criada. O administrador precisa estar autorizado.')}).catch(err=>{msg.textContent=err.message;submit.disabled=false});return}
  StudioCloud.login(v.email.trim().toLowerCase(),v.password).then(result=>{if(result.requiresMfa)mfaLoginPage(result.factors);else openAdministrativePayload(result.payload)}).catch(err=>{msg.textContent=err.message;submit.disabled=false});return

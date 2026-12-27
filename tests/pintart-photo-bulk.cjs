@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const R=require('../client/public/studio/rules.js');
+const source=fs.readFileSync(require.resolve('../client/public/studio/app.js'),'utf8');
+const state={gallery:[{id:'a',name:'Foto A',serviceId:'p',active:true,image:'https://example.test/a.webp'},{id:'b',name:'Foto B',serviceId:'p',active:true},{id:'c',name:'Foto C',galleryRole:'inspiration',active:true},{id:'d',name:'Foto D',serviceId:'p',archivedAt:'2026-12-20',active:false}],appointments:[{id:'reserved',inspiration:'a',status:'Confirmado'}],ledger:[{id:'receipt'}],services:[],settings:{}};
+const ctx={state,StudioRules:R,structuredClone,page:'services',tab:'servicePhotos',today:'2026-12-27',e:String,fmt:String,btn:(label,act)=>label+' '+act,dialog:(title,body,handler)=>{ctx.modal={title,body,handler}},masterCommit:async(draft,msg,after)=>{ctx.commits=(ctx.commits||0)+1;ctx.state=draft;after?.()},close:()=>{},render:()=>{}};
+vm.createContext(ctx);
+vm.runInContext(source.slice(source.indexOf('const archiveLabels='),source.indexOf('function archivedRecords(')),ctx);
+vm.runInContext(source.slice(source.indexOf('let photoEditMode='),source.indexOf('function mediaCards(')),ctx);
+const run=s=>vm.runInContext(s,ctx), ids=rows=>Array.from(rows,x=>x.id);
+assert.deepEqual(ids(run('photoScopeRows()')),['a','b']);
+run("photoListAction('photoEdit');photoListAction('photoAll')");assert.equal(run('photoSelected.size'),2);assert.match(run('photoToolbar(photoScopeRows())'),/2 de 2/);
+run("photoListAction('photoBulk','delete')");assert.match(ctx.modal.title,/bloqueada/);assert.match(ctx.modal.body,/Foto A/);assert.equal(ctx.modal.handler,null);assert.equal(ctx.commits,undefined);
+assert.throws(()=>run("photoBatchDraft(state,['b','a'],'delete')"),/Exclusão bloqueada/);assert.equal(state.gallery[1].deletedAt,undefined);
+run("photoListAction('photoBulk','archive')");assert.equal(typeof ctx.modal.handler,'function');
+(async()=>{await ctx.modal.handler();assert.equal(ctx.commits,1);assert.deepEqual(ctx.state.appointments,state.appointments);assert.deepEqual(ctx.state.ledger,state.ledger);assert.equal(ctx.state.gallery[0].active,false);assert.equal(ctx.state.gallery[1].active,false);assert.equal(ctx.state.gallery[2].active,true);assert.equal(run('photoSelected.size'),0);
+run("photoListAction('photoArchived');photoListAction('photoEdit');photoListAction('photoSelect','b');photoListAction('photoSelect','d');photoListAction('photoBulk','delete')");await ctx.modal.handler();assert.equal(ctx.commits,2);assert.ok(ctx.state.gallery[1].deletedAt);assert.ok(ctx.state.gallery[3].deletedAt);assert.equal(ctx.state.gallery[0].image,state.gallery[0].image);assert.equal(ctx.state.gallery[0].deletedAt,undefined);assert.deepEqual(ctx.state.appointments,state.appointments);
+run("resetPhotoSelection();page='gallery';photoListAction('photoEdit');photoListAction('photoAll')");assert.deepEqual(ids(run('photoScopeRows()')),['c']);assert.equal(run('photoSelected.size'),1);run('resetPhotoSelection()');assert.equal(run('photoSelected.size'),0);console.log('OK — seleção por catálogo, lote atômico, proteção e histórico.')})().catch(e=>{console.error(e);process.exitCode=1});
