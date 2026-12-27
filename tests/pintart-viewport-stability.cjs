@@ -481,7 +481,8 @@ async function bookingFinishInteractions(page){
  await viewer.getByRole("button",{name:"Fechar exemplos"}).click();
  await viewer.waitFor({state:"detached"});
  assert.deepEqual(await page.locator("#qty-dec-test option").allTextContents(),["0","2","4","6","8","10"]);
- await page.locator("#qty-dec-test").selectOption("2");
+ await page.locator("#qty-dec-test").selectOption({label:"4"}); // 4 nails = 2 billable pairs
+ assert.equal(await page.locator("#qty-dec-test").inputValue(),"2");
  await page.locator("#qty-shared-test").selectOption("7");
  const conflict=page.locator("[data-addon-conflict]");
  const quantities=await page.evaluate(()=>({count:document.querySelector("[data-nail-count]")?.textContent,rows:[...document.querySelectorAll("[data-customer-addon]")].map(x=>({id:x.id,qty:x.value,disabled:x.disabled,mode:x.dataset.billingMode}))}));
