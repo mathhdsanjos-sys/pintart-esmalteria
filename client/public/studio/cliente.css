@@ -428,3 +428,31 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .finance-customer-value{display:grid;justify-items:end;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .finance-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px}
 @media(max-width:500px){.finance-customer-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-customer-kpis .customer-kpi:last-child{grid-column:1/-1}.finance-customer-row{gap:8px}.finance-customer-value strong{font-size:1rem}}
+
+/* One main menu, shared by all customer destinations. */
+#customer-app .customer-portal .customer-main-menu{min-width:0;margin:18px 0 22px}
+#customer-app .customer-portal .customer-main-menu h2{margin:0 0 14px;scroll-margin-top:12px;color:var(--navy);font-family:var(--font-display);font-size:clamp(24px,3vw,30px)}
+#customer-app .customer-portal .customer-menu-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0}
+#customer-app .customer-portal .customer-menu-grid .overview-shortcut{width:100%;min-width:0;min-height:174px;padding:17px 16px;gap:13px;border-radius:18px!important;white-space:normal}
+#customer-app .customer-portal .overview-shortcut-top{display:flex;width:100%;min-width:0;align-items:center;justify-content:space-between;gap:8px}
+#customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon{width:52px;height:52px;border-radius:15px}
+#customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon svg{width:29px;height:29px}
+#customer-app .customer-portal .customer-menu-grid .overview-arrow{position:static;font-size:25px;line-height:1;flex:none}
+#customer-app .customer-portal .customer-menu-grid .overview-shortcut-copy{width:100%;padding:0}
+#customer-app .customer-portal .customer-menu-grid .overview-shortcut-copy strong{font-size:17px}
+#customer-app .customer-portal .overview-menu-badge{justify-self:start;background:#f3e4dd;color:#744f47;border-radius:9px;padding:3px 8px;font-size:12px;line-height:1.3;font-weight:650;overflow-wrap:anywhere;max-width:100%}
+#customer-app .customer-portal .overview-shortcut:focus-visible,#customer-app .customer-portal .customer-menu-return:focus-visible{outline:3px solid #b58b72;outline-offset:3px}
+#customer-app .customer-portal .customer-menu-back{margin:16px 0 14px;scroll-margin-top:12px}
+#customer-app .customer-portal .customer-menu-return{display:inline-flex;align-items:center;gap:10px;min-height:44px;max-width:100%;white-space:normal;text-align:left;background:#fffdfa}
+#customer-app .customer-portal .customer-menu-return span{font-size:21px;line-height:1;color:#8b5c54}
+@media(max-width:900px){
+ #customer-app .customer-portal .customer-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #customer-app .customer-portal .customer-menu-grid .overview-shortcut{min-height:166px}
+}
+@media(max-width:400px){
+ #customer-app .customer-portal .customer-menu-grid{gap:10px}
+ #customer-app .customer-portal .customer-menu-grid .overview-shortcut{padding:13px 12px;gap:10px;min-height:150px}
+ #customer-app .customer-portal .customer-menu-grid .overview-shortcut-copy strong{font-size:15px}
+ #customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon{width:48px;height:48px}
+ #customer-app .customer-portal .customer-menu-grid .overview-shortcut-icon svg{width:27px;height:27px}
+}
