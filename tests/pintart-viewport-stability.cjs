@@ -81,6 +81,14 @@ function adminFixtures(){
  out.push({name:"modal-compra-parcelada",html:nodes.get("app").innerHTML,modal:installmentModal});
  run('page="finance";tab="fixed";render();fixedExpenseForm()');
  const fixedModal=nodes.get("modal").innerHTML;
+ assert.match(fixedModal,/name="firstDate" type="date"/);
+ const fixedFuture={settings:{fixedExpenses:[{id:"rent",name:"Aluguel do estúdio",cat:"Aluguel",amount:1000,startMonth:"2027-01",dueDay:10,active:true,reminderDays:3}]},ledger:[]};
+ assert.equal(run('StudioRules.fixedOccurrences('+JSON.stringify(fixedFuture)+',"2026-12").length'),0);
+ assert.equal(run('StudioRules.fixedReminders('+JSON.stringify(fixedFuture)+',"2026-12-27").filter(x=>x.days<0).length'),0);
+ assert.equal(run('StudioRules.fixedOccurrences('+JSON.stringify(fixedFuture)+',"2027-01")[0].due'),"2027-01-10");
+ const deletionSource={...fixedFuture,ledger:[{id:"paid",fixedExpenseId:"rent",status:"Pago"},{id:"wrong",fixedExpenseId:"rent",status:"A pagar"},{id:"other",status:"A pagar"}]};
+ const deleted=JSON.parse(run('JSON.stringify(fixedExpenseDeletionDraft('+JSON.stringify(deletionSource)+',"rent"))'));
+ assert.equal(deleted.settings.fixedExpenses.length,0);assert.deepEqual(deleted.ledger.map(x=>x.id),["paid","other"]);
  assert.match(fixedModal,/<select name="cat"/);assert.match(fixedModal,/Criar nova categoria/);assert.match(fixedModal,/Descrição complementar/);assert.doesNotMatch(fixedModal,/name="name"[^>]*required/);
  assert.equal(run('financeDescription({name:" "},"Internet","name")'),"Internet");
  assert.equal(run('financeDescription({name:"Internet do estúdio"},"Internet","name")'),"Internet do estúdio");
@@ -166,10 +174,11 @@ async function measure(page,kind){
   // Document horizontal scrolling is never intended; individual scrollable tables/calendars are.
   const offenders=document.documentElement.scrollWidth>viewport+2?[...document.querySelectorAll("body *")].filter(e=>visible(e)&&!e.closest(".sidebar,.tablewrap")&&e.getBoundingClientRect().right>viewport+2).map(e=>({tag:e.tagName,class:String(e.className?.baseVal||e.className||"").slice(0,80),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)})).slice(0,16):[];
   const y=window.scrollY;window.scrollTo(100000,y);const rootShift=Math.abs(window.scrollX);window.scrollTo(0,y);
-  return {viewport,rootShift,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
+  const dialogBody=kind==='modal'?scope.querySelector('.dialog-body'):null;const dialogOverflow=viewport<=900&&dialogBody?Math.max(0,dialogBody.scrollWidth-dialogBody.clientWidth):0;
+  return {viewport,rootShift,dialogOverflow,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
  },kind);
 }
-function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css">':'')+'<link rel="stylesheet" href="design-system.css"></head><body>'+body+'</body></html>'}
+function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css">':'')+'<link rel="stylesheet" href="design-system.css"></head><body>'+body+'</body></html>'}
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
@@ -318,6 +327,48 @@ async function profileInteractions(page){
  console.log("Histórico: eventos antigos e novos, filtro de período, paginação segura e contato registrado (simulados).");
 
 }
+
+async function mobileDialogGestures(browser,fixture){
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3});
+ const page=await context.newPage();
+ try{
+  await page.setContent(wrapper('<div id="app"></div><div class="modal" id="modal">'+fixture.modal+'</div>'));
+  await page.addStyleTag({content:read("style.css")});await page.addStyleTag({content:read("design-system.css")});
+  const body=page.locator(".dialog-body");
+  const before=await body.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,scrollHeight:el.scrollHeight,height:el.clientHeight,scrollLeft:el.scrollLeft,left:el.getBoundingClientRect().left}));
+  assert.ok(before.scrollHeight>before.height,"A janela deve continuar rolável verticalmente");
+  assert.ok(before.scrollWidth<=before.width+1,JSON.stringify(before));
+  const cdp=await context.newCDPSession(page);
+  async function swipe(x,y,dx,dy){
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+   for(let i=1;i<=10;i++){await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+dx*i/10,y:y+dy*i/10}]});await page.waitForTimeout(20)}
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await page.waitForTimeout(250);
+  }
+  const r=await body.boundingBox();
+  await swipe(r.x+r.width*.80,r.y+r.height*.35,-r.width*.62,0);
+  const moved=await body.evaluate(el=>({left:el.scrollLeft,x:el.getBoundingClientRect().left,root:scrollX,visual:visualViewport.offsetLeft}));
+  assert.equal(moved.left,0);assert.equal(moved.root,0);assert.equal(moved.visual,0);assert.equal(moved.x,before.left);
+  await swipe(r.x+r.width*.5,r.y+r.height*.82,0,-r.height*.56);
+  assert.ok(await body.evaluate(el=>el.scrollTop)>20,"Swipe vertical deve funcionar");
+  console.log("Modal móvel com campos de data: gesto horizontal bloqueado, gesto vertical funcional.");
+ }finally{await context.close()}
+}
+async function webkitDialogGeometry(fixture){
+ const {webkit,devices}=require("playwright"),browser=await webkit.launch({headless:true});
+ try{
+  const page=await browser.newPage({...devices["iPhone 13"]});
+  await page.setContent(wrapper('<div id="app"></div><div class="modal" id="modal">'+fixture.modal+'</div>'));
+  await page.addStyleTag({content:read("style.css")});await page.addStyleTag({content:read("design-system.css")});
+  const result=await page.locator(".dialog-body").evaluate(el=>{
+   const bounds=el.getBoundingClientRect(),inner=[...el.querySelectorAll('input,select,textarea,button')].filter(x=>!x.closest('[hidden],.hidden')&&x.getBoundingClientRect().width>0).map(x=>({name:x.name||x.textContent,rect:x.getBoundingClientRect()}));
+   el.scrollLeft=100;const left=el.scrollLeft;el.scrollTop=100;
+   return {width:el.clientWidth,scrollWidth:el.scrollWidth,scrollLeft:left,scrollTop:el.scrollTop,overflowX:getComputedStyle(el).overflowX,touchAction:getComputedStyle(el).touchAction,outside:inner.filter(x=>x.rect.left<bounds.left-1||x.rect.right>bounds.right+1).map(x=>x.name)};
+  });
+  assert.ok(result.scrollWidth<=result.width+1&&result.scrollLeft===0&&!result.outside.length&&result.scrollTop>0,JSON.stringify(result));
+  assert.equal(result.overflowX,"hidden");assert.equal(result.touchAction,"pan-y");
+  console.log("WebKit em perfil iPhone: campos e datas contidos; rolagem vertical preservada.",JSON.stringify(result));
+ }finally{await browser.close()}
+}
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
@@ -325,7 +376,9 @@ async function main(){
  const issues=[],captures=path.resolve("responsive-results");fs.mkdirSync(captures,{recursive:true});let count=0;
  try {
   const page=await browser.newPage();await page.route("**/*",async route=>{const u=new URL(route.request().url());if(u.hostname!=="pintart.invalid")return route.abort();const name=u.pathname.split("/studio/")[1];if(name==="customer-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<main id="customer-app"></main>',true)});if(name==="admin-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<div id="app"></div><div id="modal" class="modal hidden"></div><div id="toast"></div>')});const file=path.resolve(dir,name||"");if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
-  const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.rootShift>1||result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
+  const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.rootShift>1||result.dialogOverflow>2||result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
+  await mobileDialogGestures(browser,fixtures.find(f=>f.name==='modal-compra-parcelada'));
+  await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
   await profileInteractions(page);
   await page.evaluate(()=>{StudioCloud.save=async()=>{};window.confirm=()=>true;state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="finance";tab="installments";render();installmentForm()});
@@ -335,12 +388,50 @@ async function main(){
   await page.locator('#f_card').selectOption('Itaú — Pintart');
   await page.locator('#f_amount').fill('120');
   await page.locator('#f_count').selectOption('3');
+  await page.locator('[data-act="spendCardManage:purchase"]').click();
+  await page.locator('[data-act="spendCardNew"]').click();
+  await page.locator('#f_name').fill('Cartão de teste');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>registeredSpendCards().some(x=>x.name==='Cartão de teste'));
+  const cardId=await page.evaluate(()=>registeredSpendCards().find(x=>x.name==='Cartão de teste').id);
+  await page.locator('[data-act="spendCardEdit:'+cardId+'"]').click();
+  await page.locator('#f_name').fill('Cartão renomeado');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>registeredSpendCards().some(x=>x.name==='Cartão renomeado'));
+  await page.locator('[data-act="spendCardMove:'+cardId+':up"]').click();
+  await page.waitForFunction(id=>registeredSpendCards()[1].id===id,cardId);
+  await page.locator('[data-act="spendCardToggle:'+cardId+'"]').click();
+  await page.waitForFunction(id=>registeredSpendCards().find(x=>x.id===id).active===false,cardId);
+  await page.locator('[data-act="spendCardBack"]').click();
+  assert.equal(await page.locator('#f_desc').inputValue(),'Compra fictícia');
+  assert.equal(await page.locator('#f_cat').inputValue(),'__new__');
+  assert.equal(await page.locator('#f_newCategory').inputValue(),'Categoria nova de teste');
+  assert.equal(await page.locator('#f_card').inputValue(),'Itaú — Pintart');
+  assert.equal(await page.locator('#f_amount').inputValue(),'120');
+  assert.equal(await page.locator('#f_count').inputValue(),'3');
+  assert.equal(await page.locator('#f_card option[value="Cartão renomeado"]').count(),0);
   await page.locator('#modalForm button[type="submit"]').click();
   await page.waitForFunction(()=>state.ledger.length===3);
   assert.equal(await page.evaluate(()=>state.ledger[0].cat),'Categoria nova de teste');
   assert.equal(await page.locator('details[data-installment-group]').count(),1);
   await page.locator('details[data-installment-group] > summary').click();
   assert.equal(await page.locator('details[data-installment-group] tbody tr').count(),3);
+  await page.locator('[data-act="spendCardManage"]').click();
+  await page.locator('[data-act="spendCardEdit:card-default-0"]').click();
+  await page.locator('#f_name').fill('Itaú atualizado');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>registeredSpendCards()[0].name==='Itaú atualizado');
+  assert.equal(await page.evaluate(()=>state.ledger[0].cardName),'Itaú — Pintart');
+  await page.locator('[data-act="spendCardToggle:'+cardId+'"]').click();
+  await page.waitForFunction(id=>registeredSpendCards().find(x=>x.id===id).active===true,cardId);
+  await page.locator('#modal [data-act="close"]').first().click();
+  await page.locator('[data-act="installmentNew"]').first().click();
+  assert.equal(await page.locator('#f_card option[value="Itaú — Pintart"]').count(),0);
+  assert.equal(await page.locator('#f_card option[value="Itaú atualizado"]').count(),1);
+  assert.equal(await page.locator('#f_card option[value="Cartão renomeado"]').count(),1);
+  await page.locator('#modal [data-act="close"]').first().click();
+  console.log("Cartões: criar, editar, ordenar, inativar, reativar, preservar compra e histórico.");
+
   await page.locator('.admin-profile-trigger').click();
   await page.locator('[data-act="adminAvatar"]').click();
   await page.locator('#f_adminAvatarMode').selectOption('custom');
@@ -370,6 +461,18 @@ async function main(){
   await page.waitForFunction(()=>state.ledger.some(x=>x.fixedExpenseId==="fixed-test"&&x.status==="A pagar"));
   assert.equal(await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test").length),1);
   console.log("Despesa fixa: pendente, híbrido, pago e reversão sem duplicar a competência.");
+  await page.locator('[data-act="fixedExpense:fixed-test"]').first().click();
+  const nextDate=await page.evaluate(()=>{const d=new Date(today+"T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1,10);return d.toISOString().slice(0,10)});
+  await page.locator('#f_firstDate').fill(nextDate);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(day=>state.settings.fixedExpenses.find(x=>x.id==="fixed-test").startMonth===day.slice(0,7),nextDate);
+  await page.locator('[data-act="fixedExpenseDelete:fixed-test"]').first().click();
+  assert.match(await page.locator('#modal').innerText(),/pendência\(s\) lançada\(s\) serão removidas/);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>!state.settings.fixedExpenses.some(x=>x.id==="fixed-test"));
+  assert.equal(await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test").length),0);
+  console.log("Despesas fixas: primeiro vencimento futuro e exclusão de conta incorreta.");
+
   await page.evaluate(()=>{page="finance";tab="";render()});
   await page.locator('[data-act="newLedgerMenu"]').click();
   await page.locator('[data-act="newExpense"]').click();
