@@ -207,6 +207,33 @@
     if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
+  // Read-only selection from the same scheduling rules as the admin calendar.
+  function adminBookingHeld(rows,date,now=Date.now()){
+    return (rows||[]).filter(r=>r.date===date&&r.payment_required&&r.status==='Solicitado'&&(!r.payment_expires_at||new Date(r.payment_expires_at).getTime()>now));
+  }
+  function assertAdminBookingHold(rows,date,time,duration,now=Date.now()){
+    const start=minutes(time);
+    if(adminBookingHeld(rows,date,now).some(r=>overlap(start,start+duration,minutes(r.time),minutes(r.time)+Number(r.duration))))throw Error('Horário pré-reservado por outra cliente. Escolha outra vaga.');
+  }
+  function adminBookingAvailability(state,date,duration,rows=[],earliest=0,now=Date.now()){
+    duration=number(duration,'Duração',5,1440,true);
+    if(!isDate(date))throw Error('Data inválida.');
+    const hours=workHours(state.settings,date),clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+    const busy=[...(state.appointments||[]).filter(a=>a.date===date&&activeStatuses.has(a.status)).map(a=>({start:minutes(a.time),end:minutes(a.time)+Number(a.duration),kind:'Atendimento'})),
+      ...blocksOn(state,date).map(b=>({start:minutes(b.start),end:minutes(b.end),kind:'Bloqueio pessoal'})),
+      ...adminBookingHeld(rows,date,now).map(r=>({start:minutes(r.time),end:minutes(r.time)+Number(r.duration),kind:'Pré-reserva Pix'}))].sort((a,b)=>a.start-b.start);
+    const candidates=new Set();
+    for(const period of hours?.periods||[]){
+      const start=minutes(period.start),end=minutes(period.end);
+      for(let t=start;t+duration<=end;t+=15)candidates.add(t);
+      // Exact opening after a procedure, block or reservation, even if it
+      // ends off the regular 15-minute grid.
+      for(const b of busy)if(b.end>=start&&b.end+duration<=end)candidates.add(b.end);
+      if(earliest>=start&&earliest+duration<=end)candidates.add(earliest);
+    }
+    const slots=[...candidates].sort((a,b)=>a-b).filter(t=>t>=earliest&&!busy.some(b=>overlap(t,t+duration,b.start,b.end))).map(t=>({time:clock(t),end:clock(t+duration)}));
+    return {slots,busy:busy.map(b=>({time:clock(b.start),end:clock(b.end),kind:b.kind})),periods:hours?.periods||[]};
+  }
   const discount=a=>roundMoney(Number(a.cashbackDiscount||0));
   const netPrice=a=>roundMoney(Number(a.price)-discount(a));
   function pixAdvance(state,aid){
@@ -851,5 +878,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
