@@ -30,3 +30,11 @@ console.log('OK — reparos opcionais em inspiração, adicionais fixos preserva
 assert.match(admin,/btn\(albumPreview\?'Voltar à gestão':'Prévia da cliente','albumPreview','smallbtn'\)\+btn\('Gerenciar categorias','albumCategories'/);
 assert.doesNotMatch(admin,/servicePhotoCatalogTabs/);assert.doesNotMatch(client,/service_catalog_categories/);
 assert.match(client,/repairYes.checked=true/);
+
+// Actual combined service category from production must not hide either album.
+const combined=[{category:'Alongamento e Banho de Gel',name:'Alongamento de Unhas'},{category:'Alongamento e Banho de Gel',name:'Banho de Gel'},{category:'Alongamento e Banho de Gel',name:'Manutenção de 14 a 21 dias'},{category:'Alongamento e Banho de Gel',name:'Manutenção de Banho de Gel'}];
+ctx.combined=combined;
+assert.deepEqual(arr(run("AlbumTabs.membership({},combined,null).map(t=>t.id)")),['alongamento','banho-gel']);
+assert.deepEqual(arr(run("combined.filter(s=>AlbumTabs.matches(AlbumTabs.tabs(null)[0],s)).map(s=>s.name)")),['Alongamento de Unhas','Manutenção de 14 a 21 dias']);
+assert.deepEqual(arr(run("combined.filter(s=>AlbumTabs.matches(AlbumTabs.tabs(null)[1],s)).map(s=>s.name)")),['Banho de Gel','Manutenção de Banho de Gel']);
+console.log('OK — categoria combinada de serviços permanece separada nas duas modalidades do álbum.');
