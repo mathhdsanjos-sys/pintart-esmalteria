@@ -1164,9 +1164,11 @@ const AlbumTabs=(()=>{
  const defaults=[['alongamento','Alongamento'],['banho-gel','Banho de gel'],['blindagem','Blindagem'],['esmaltacao-gel','Esmaltação em gel'],['troca-esmalte','Troca de esmalte']].map(([id,name],i)=>({id,name,order:i+1,match:[key(name)]}));
  function tabs(config){
   if(!Array.isArray(config))return defaults.map(x=>({...x,match:x.match.slice()}));
-  const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[]})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
+  const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[],...(Array.isArray(x.catalogMatch)?{catalogMatch:x.catalogMatch.filter(v=>typeof v==='string').map(key)}:{})})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
  }
  function matches(tab,service){return !tab.match.length||tab.match.includes(key(service.category??service.cat));}
+ function catalogMatches(tab,service){return !!service&&(tab.catalogMatch??tab.match).includes(key(service.category??service.cat));}
+ function catalogGroups(config,services){return new Map(tabs(config).map(t=>[t.name,services.filter(s=>catalogMatches(t,s))]));}
  function membership(photo,services,config){const available=tabs(config),assigned=photo.albumTabIds??photo.album_tab_ids;return Array.isArray(assigned)?available.filter(t=>assigned.includes(t.id)):available.filter(t=>t.match.length&&services.some(s=>matches(t,s)));}
  function change(config,action,id,values={}){
   const current=tabs(config),old=current.find(t=>t.id===id);
@@ -1176,9 +1178,9 @@ const AlbumTabs=(()=>{
   if(name.length<2||name.length>60||/[\u0000-\u001f\u007f]/.test(name)||current.some(t=>t.id!==id&&key(t.name)===key(name)))throw Error('Informe um nome diferente, entre 2 e 60 caracteres.');
   if(!Number.isInteger(order)||order<1||order>999)throw Error('Informe a ordem entre 1 e 999.');
   if(action==='create'&&current.length>=50)throw Error('Limite de 50 categorias.');
-  return tabs([...current.filter(t=>t.id!==id),{id,name,order,match:old?.match||[]}]);
+  return tabs([...current.filter(t=>t.id!==id),{id,name,order,match:old?.match||[],...(Array.isArray(values.catalogMatch)?{catalogMatch:values.catalogMatch.map(key)}:Array.isArray(old?.catalogMatch)?{catalogMatch:old.catalogMatch}:{})}]);
  }
- return {tabs,matches,membership,change};
+ return {tabs,matches,catalogMatches,catalogGroups,membership,change};
 })();
 
 function inspirationLinks(item){return Array.isArray(item.inspirationLinks)?item.inspirationLinks:item.serviceId?[{serviceId:item.serviceId,addons:item.inspirationAddons||[]}]:[];}
@@ -1209,35 +1211,36 @@ function photoBaseRows(source=state){
  return archiveRows('gallery',source).filter(x=>isArchived(x)===photoArchivedView&&(servicePhotos?!!x.serviceId&&x.galleryRole!=='inspiration':!x.serviceId||x.galleryRole==='inspiration'));
 }
 function photoPublicRows(service,source=state){return archiveRows('gallery',source).filter(x=>x.serviceId===service.id&&x.galleryRole!=='inspiration'&&x.active===true&&!x.archivedAt&&/^https:\/\/[^\s]+$/.test(String(x.image||''))).slice(0,12);}
-function photoCategoryNames(source=state){
- const publicNames=[...new Set(photoPublicServices(source).map(photoServiceCategory))];
- if(photoPreview)return publicNames;
- const rows=photoBaseRows(source),extra=rows.map(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId)));
- return [...new Set([...publicNames,...extra.sort((a,b)=>a.localeCompare(b,'pt-BR'))])];
+function photoCategoryNames(source=state){return albumTabs(source).map(t=>t.id).concat(photoPreview?[]:['__unassigned']);}
+function servicePhotoMatches(service,category,source=state){
+ const list=albumTabs(source);if(category===null)return true;
+ if(category==='__unassigned')return !list.some(t=>AlbumTabs.catalogMatches(t,service));
+ return list.some(t=>t.id===category&&AlbumTabs.catalogMatches(t,service));
 }
 function photoScopeRows(source=state){
  const rows=photoBaseRows(source);
  if(page==='gallery')return albumTab===null?rows:rows.filter(p=>albumTab==='__unassigned'?albumMembership(p,source).length===0:albumMembership(p,source).some(t=>t.id===albumTab));
  if(page!=='services'||tab!=='servicePhotos'||photoCategory===null)return rows;
- return rows.filter(x=>photoServiceCategory(source.services.find(s=>s.id===x.serviceId))===photoCategory);
+ return rows.filter(x=>servicePhotoMatches(source.services.find(s=>s.id===x.serviceId),photoCategory,source));
 }
 function photoCategoryToolbar(){
  const names=photoCategoryNames();if(photoCategory!==null&&!names.includes(photoCategory)){photoCategory=null;photoSelected.clear();}
- const button=(name,label,key)=>'<button type="button" class="btn smallbtn'+(photoCategory===name?' primary':'')+'" aria-pressed="'+(photoCategory===name)+'" data-act="photoCategory'+(key===null?'':':'+e(encodeURIComponent(key)))+'">'+e(label)+'</button>';
- const publicNames=new Set(photoPublicServices().map(photoServiceCategory));
- return '<div class="actions" style="margin-top:12px" aria-label="Categorias do catálogo">'+button(null,'Todas',null)+names.map(n=>button(n,n+(!photoPreview&&!publicNames.has(n)?' · Só gestão':''),n)).join('')+'</div>';
+ const button=(id,label)=>'<button type="button" class="btn smallbtn'+(photoCategory===id?' primary':'')+'" aria-pressed="'+(photoCategory===id)+'" data-act="photoCategory'+(id===null?'':':'+e(encodeURIComponent(id)))+'">'+e(label)+'</button>';
+ return '<div class="actions" style="margin-top:12px" aria-label="Categorias do catálogo">'+button(null,'Todas')+albumTabs().map(t=>button(t.id,t.name)).join('')+(!photoPreview?button('__unassigned','Sem classificação'):'')+'</div>';
 }
 function photoServiceSections(photos){
  const published=photoPublicServices(),publicIds=new Set(published.map(s=>s.id));
- const rows=photoPreview?published.filter(s=>photoCategory===null||photoServiceCategory(s)===photoCategory):[...published.filter(s=>photos.some(p=>p.serviceId===s.id)),...state.services.filter(s=>!publicIds.has(s.id)&&photos.some(p=>p.serviceId===s.id))];
- const groups=new Map();for(const service of rows){const key=photoServiceCategory(service);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(service);}
+ const rows=photoPreview?published:[...published.filter(s=>photos.some(p=>p.serviceId===s.id)),...state.services.filter(s=>!publicIds.has(s.id)&&photos.some(p=>p.serviceId===s.id))];
+ const groups=new Map();
+ for(const t of albumTabs()){if(photoCategory!==null&&photoCategory!==t.id)continue;const list=rows.filter(s=>AlbumTabs.catalogMatches(t,s));if(photoPreview||list.length)groups.set(t.name,list);}
+ if(!photoPreview&&(photoCategory===null||photoCategory==='__unassigned')){const list=rows.filter(s=>servicePhotoMatches(s,'__unassigned'));if(list.length)groups.set('Sem classificação',list);}
  const orphan=photoPreview?[]:photos.filter(p=>!state.services.some(s=>s.id===p.serviceId));
- let html=[...groups].map(([name,services])=>'<section style="margin:20px 0"><div class="svc-section-head"><h2>'+e(name)+'</h2></div>'+services.map(s=>{
+ let html=[...groups].map(([name,services])=>'<section style="margin:20px 0"><div class="svc-section-head"><h2>'+e(name)+'</h2></div>'+(services.length?services.map(s=>{
   const list=photoPreview?photoPublicRows(s):photos.filter(p=>p.serviceId===s.id);
   if(photoPreview)return panel(s.name,money(StudioRules.effectivePrice(state,s,today))+' · '+e(s.duration)+' min',list.length?'<div class="grid three">'+list.map(p=>'<figure class="card itemcard"><img class="photo" src="'+e(p.image)+'" alt="'+e(p.name)+'" loading="lazy"><figcaption>'+e(p.name)+'</figcaption></figure>').join('')+'</div>':empty('Nenhuma foto visível neste procedimento.'));
-  const visible=new Set(publicIds.has(s.id)?photoPublicRows(s).map(p=>p.id):[]);
-  return panel(s.name,photoArchivedView?list.length+' foto(s) arquivada(s)':visible.size+' foto(s) visível(is) no portal'+(!publicIds.has(s.id)?' · Procedimento não exibido à cliente':''),mediaCards('gallery',list));
- }).join('')+'</section>').join('');
+  const visible=new Set(publicIds.has(s.id)&&!servicePhotoMatches(s,'__unassigned')?photoPublicRows(s).map(p=>p.id):[]);
+  return panel(s.name,photoArchivedView?list.length+' foto(s) arquivada(s)':visible.size+' foto(s) visível(is) no catálogo'+(!visible.size?' · Confira a classificação e publicação':''),mediaCards('gallery',list));
+ }).join(''):empty('Nenhum procedimento nesta modalidade.'))+'</section>').join('');
  if(orphan.length)html+=panel('Serviço indisponível','Fotos sem procedimento disponível.',mediaCards('gallery',orphan));
  return html||panel('Fotos vinculadas','',empty('Nenhuma foto nesta lista.'));
 }
@@ -1284,7 +1287,7 @@ function photoListAction(action,key){
 function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(type==='gallery'&&photoEditMode?photoSelectionLabel(it):'')+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(it.desc||'')+'</p>'+(type==='gallery'?inspirationCardSummary(it):'')+'<div class="actions">'+(type==='gallery'&&photoEditMode?'':isArchived(it)?status('Arquivado')+btn('Restaurar','restore:gallery:'+it.id,'smallbtn')+btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+(type==='gallery'?btn('Excluir','photoDelete:'+it.id,'smallbtn danger'):''))+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
 function servicePhotoAdmin(){
  const categories=photoCategoryToolbar(),photos=photoScopeRows();
- const actions='<div class="actions"><button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+btn(photoPreview?'Voltar à gestão das fotos':'Prévia da cliente','photoPreview',photoPreview?'primary smallbtn':'smallbtn')+pageBtn('Álbum de inspirações','gallery','smallbtn','image')+'</div>';
+ const actions='<div class="actions"><button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+btn(photoPreview?'Voltar à gestão das fotos':'Prévia da cliente','photoPreview',photoPreview?'primary smallbtn':'smallbtn')+btn('Gerenciar categorias','albumCategories','smallbtn','settings')+pageBtn('Álbum de inspirações','gallery','smallbtn','image')+'</div>';
  return panel(photoPreview?'Prévia do catálogo da cliente':photoArchivedView?'Fotos dos serviços arquivadas':'Fotos dos serviços',photoPreview?'Somente categorias, procedimentos e fotos que aparecem em Serviços no portal da cliente.':'Filtre por categoria para organizar as fotos dos procedimentos. A prévia mostra somente o conteúdo publicado.',actions+categories+(!photoPreview?photoToolbar(photos):''))+photoServiceSections(photos);
 }
 function albumTabs(source=state){return AlbumTabs.tabs(source.settings.inspirationAlbumTabs);}
@@ -1312,20 +1315,24 @@ function gallery(){
 }
 function albumCategoryManager(){
  const rows=albumTabs().map(t=>'<div class="card" style="padding:14px;margin-top:12px"><strong>'+e(t.name)+'</strong><p class="small muted">'+activeRows('gallery').filter(p=>(!p.serviceId||p.galleryRole==='inspiration')&&albumMembership(p).some(c=>c.id===t.id)).length+' foto(s) · Ordem '+t.order+'</p><div class="actions">'+btn('Editar','albumCategoryEdit:'+e(t.id),'smallbtn','edit')+btn('Remover','albumCategoryRemove:'+e(t.id),'smallbtn danger')+'</div></div>').join('');
- dialog('Gerenciar categorias do álbum','<p>As modalidades do álbum são independentes dos serviços cadastrados. Remover uma categoria não exclui nenhuma foto nem altera os agendamentos.</p>'+btn('Nova categoria','albumCategoryEdit','primary','plus')+(rows||empty('Nenhuma categoria cadastrada.')),null);
+ dialog('Gerenciar categorias dos catálogos','<p>Gerencie as mesmas abas do álbum e do catálogo de fotos dos serviços. Remover uma categoria não exclui fotos, serviços, adicionais ou agendamentos.</p>'+btn('Nova categoria','albumCategoryEdit','primary','plus')+(rows||empty('Nenhuma categoria cadastrada.')),null);
 }
 function albumCategoryEdit(tabId=''){
  const tabs=albumTabs(),old=tabs.find(t=>t.id===tabId);if(tabId&&!old)return albumCategoryManager();
- form(old?'Editar categoria do álbum':'Nova categoria do álbum',field('name','Nome',old?.name||'','text','required minlength="2" maxlength="60"',true)+field('order','Ordem de exibição',old?.order||Math.min(999,Math.max(0,...tabs.map(t=>t.order))+1),'number','required min="1" max="999" step="1"'),async v=>{
-  const draft=structuredClone(state);draft.settings.inspirationAlbumTabs=AlbumTabs.change(state.settings.inspirationAlbumTabs,old?'edit':'create',old?.id||id(),v);
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
+ const sourceCats=[...new Set(state.services.map(photoServiceCategory))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const selected=old?.catalogMatch??old?.match??[];
+ const catalogFields='<div class="field full"><h3>Fotos dos serviços</h3><p class="small muted">Escolha quais categorias de serviços aparecem nesta aba do catálogo. Isso não altera os serviços nem a agenda.</p>'+sourceCats.map((name,i)=>check('catalogSource'+i,name,selected.includes(norm(name)))).join('')+'</div>';
+ form(old?'Editar categoria do álbum':'Nova categoria do álbum',field('name','Nome',old?.name||'','text','required minlength="2" maxlength="60"',true)+field('order','Ordem de exibição',old?.order||Math.min(999,Math.max(0,...tabs.map(t=>t.order))+1),'number','required min="1" max="999" step="1"')+catalogFields,async v=>{
+  const draft=structuredClone(state);draft.settings.inspirationAlbumTabs=AlbumTabs.change(state.settings.inspirationAlbumTabs,old?'edit':'create',old?.id||id(),{...v,catalogMatch:sourceCats.filter((_,i)=>!!v['catalogSource'+i])});
   await masterCommit(draft,'Categoria do álbum salva.',()=>{photoSelected.clear();photoEditMode=false;close();render();albumCategoryManager();});
  });
 }
 function albumCategoryRemove(tabId){
  const old=albumTabs().find(t=>t.id===tabId);if(!old)return albumCategoryManager();
- dialog('Remover categoria · '+old.name,'<p>A aba sairá do álbum da cliente e da gestão. As fotos continuarão cadastradas e, se deixarem de ter uma categoria, poderão ser encontradas em Sem classificação. Nenhum procedimento, adicional, vínculo ou histórico será removido.</p>',async()=>{
+ dialog('Remover categoria · '+old.name,'<p>A aba sairá do álbum, do catálogo de fotos e das respectivas prévias. As fotos continuarão cadastradas e, se deixarem de ter uma categoria, poderão ser encontradas em Sem classificação. Nenhum procedimento, adicional, vínculo ou histórico será removido.</p>',async()=>{
   const draft=structuredClone(state);draft.settings.inspirationAlbumTabs=AlbumTabs.change(state.settings.inspirationAlbumTabs,'remove',tabId);
-  await masterCommit(draft,'Categoria removida. Fotos preservadas.',()=>{if(albumTab===tabId)albumTab=null;photoSelected.clear();photoEditMode=false;close();render();albumCategoryManager();});
+  await masterCommit(draft,'Categoria removida. Fotos preservadas.',()=>{if(albumTab===tabId)albumTab=null;if(photoCategory===tabId)photoCategory=null;photoSelected.clear();photoEditMode=false;close();render();albumCategoryManager();});
  },'Remover categoria');
 }
 function albumAssignmentMarkup(photo){
