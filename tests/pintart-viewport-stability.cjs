@@ -330,6 +330,22 @@ async function main(){
   await page.locator('#f_amount').fill('25');
   await page.locator('#modalForm button[type="submit"]').click();
   await page.waitForFunction(()=>state.ledger.some(x=>x.cat==="Marketing"&&x.type==="Saída"&&x.amount===25));
+  await page.evaluate(()=>{state.suppliers.push({id:"supplier_test",name:"Fornecedor fictício",active:true});ledgerForm("","expense")});
+  await page.locator('#f_supplierId').selectOption('supplier_test');
+  await page.locator('#f_cat').selectOption('Marketing');
+  await page.locator('#f_amount').fill('32');
+  await page.locator('#f_method').selectOption('Dinheiro');
+  assert.equal(await page.locator('#ledgerEvidence').getAttribute('required'),null);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.supplierId==="supplier_test"&&x.amount===32&&x.method==="Dinheiro"));
+  await page.evaluate(()=>{window.evidenceUploads=[];StudioCloud.uploadFinanceEvidence=async (lid,file,category)=>{window.evidenceUploads.push({lid,name:file.name,category})};ledgerForm("","expense")});
+  await page.locator('#f_supplierId').selectOption('supplier_test');
+  await page.locator('#f_amount').fill('41');
+  await page.locator('#ledgerEvidence').setInputFiles({name:'teste.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10,0])});
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>window.evidenceUploads.length===1);
+  assert.equal(await page.evaluate(()=>state.ledger.find(x=>x.id===window.evidenceUploads[0].lid)?.amount),41);
+  console.log("Fornecedor cadastrado, dinheiro sem comprovante e anexo privado simulado vinculados ao lançamento.");
   console.log("Novo lançamento: categoria, direção predefinida e sem campos redundantes.");
 
 
@@ -372,7 +388,7 @@ async function main(){
     }
     await page.evaluate(()=>window.scrollTo(0,0));
     if(key==="finance"){await page.locator("#customer-finance .finance-customer-row").first().waitFor({state:"visible"});}
-    if(key==="inspirations"){await page.locator("#inspiration-category").selectOption({label:"Alongamento"});}
+    if(key==="inspirations"){await page.locator('[data-album-tab="alongamento"]').click();await page.locator('[data-album-tab="alongamento"][aria-pressed="true"]').waitFor({state:"visible"});await page.locator(".inspiration-grid [data-book-inspiration]").first().waitFor({state:"visible"});}
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
     if(key==="booking"){await page.locator("#booking-category").selectOption({label:"Alongamento"});await page.locator("#service").selectOption("s");await page.locator("#qty-r").selectOption("2");await page.locator("#date").fill("2027-01-08");await page.locator("#customer-request").waitFor({state:"visible"});assert.match(await page.locator("#customer-slots").innerText(),/180,00/);}
     await report("client-"+key,width,"normal");
