@@ -212,6 +212,8 @@ async function serviceInteractions(page){
  for(const width of widths){
   await page.setViewportSize({width,height:width<600?844:900});
   await page.locator(".svc-category").evaluateAll(nodes=>nodes.forEach(n=>n.open=true));
+  // An intentionally sticky header may cover scrolled content; verify the actual page layout at the top.
+  await page.evaluate(async()=>{window.scrollTo({top:0,left:0,behavior:"instant"});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
   const result=await measure(page,"normal");
   assert.equal(result.body<=result.viewport+2,true,JSON.stringify({width,result}));
   assert.deepEqual(result.overlap,[],JSON.stringify({width,result}));
