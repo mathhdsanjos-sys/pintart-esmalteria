@@ -556,3 +556,88 @@
 @container pintart-table (max-width:760px){
   .compact-table .tablewrap{overflow:visible}
 }
+
+
+/* Consistent financial controls, form rhythm and expandable purchases. */
+@media screen{
+ .formgrid,#customer-app .profile-grid{gap:16px}
+ .formgrid>.field,#customer-app .formgrid>.field,#customer-app .profile-grid>.field{margin:0;min-width:0}
+ .formgrid>.field:not(.full):not(.checkbox){align-self:end}
+ :is(.formgrid,.finance-period-fields,#customer-app .profile-grid) .field> :is(select,input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not([type="file"])),
+ .report-month-label input,.purchase-filter select{box-sizing:border-box;width:100%;height:46px;min-height:46px;max-width:100%;min-width:0}
+ input:is([type="date"],[type="month"])::-webkit-date-and-time-value{text-align:left;min-height:1.25em}
+ .finance-period-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:end;margin:0}
+ .finance-period-controls:has(>.finance-period-actions){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+ .finance-period-fields,.finance-period-actions{display:grid;gap:12px;min-width:0;align-items:end}
+ .finance-period-fields{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+ .finance-period-actions{grid-template-columns:repeat(auto-fit,minmax(min(94px,100%),1fr))}
+ .finance-period-fields>.field{margin:0;min-width:0;max-width:none;gap:7px}
+ .finance-period-actions>.btn{width:100%;height:46px;min-height:46px;padding:8px 10px;white-space:normal;min-width:0;margin:0}
+ .finance-period-caption{margin-top:16px;line-height:1.5}
+ .report-month-label{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:min(175px,100%);flex:0 1 220px}
+ .pagehead:has(>.actions>.btn:nth-child(4))>.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:12px;width:100%;align-items:stretch}
+ .pagehead:has(>.actions>.btn:nth-child(4))>.actions>.btn{width:100%;min-height:46px;white-space:normal;height:auto}
+ .purchase-filter{display:grid;grid-template-columns:minmax(0,340px);margin-bottom:18px}
+ .purchase-list{display:grid;gap:16px;min-width:0}
+ .installment-purchase{border:1px solid var(--pt-border);border-radius:var(--pt-r-card);background:white;min-width:0;overflow:hidden}
+ .installment-purchase-summary{display:grid;gap:16px;padding:18px;cursor:pointer;list-style:none;min-width:0}
+ .installment-purchase-summary::-webkit-details-marker{display:none}
+ .installment-purchase-summary:hover{background:#fcfaf7}
+ .purchase-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0}
+ .purchase-head>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .purchase-head h3{font-size:17px;line-height:1.35;color:var(--pt-navy);margin:0 0 5px}
+ .purchase-head p{color:var(--pt-muted);font-size:13px;line-height:1.5;margin:2px 0}
+ .purchase-head-status{display:flex;align-items:center;gap:10px;flex:none}
+ .installment-purchase[open] .purchase-head-status>.ico{transform:rotate(180deg)}
+ .purchase-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+ .purchase-metrics>div{padding:12px;background:var(--pt-cream);border-radius:var(--pt-r);display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+ .purchase-metrics span,.purchase-progress{font-size:12px;color:var(--pt-muted);line-height:1.4}
+ .purchase-metrics strong{font-size:14px;line-height:1.4;color:var(--pt-navy);font-variant-numeric:tabular-nums}
+ .purchase-progress{display:grid;gap:8px}
+ .purchase-progress progress{width:100%;height:8px;appearance:none;border:0;border-radius:7px;overflow:hidden;background:#ece6e0;color:var(--pt-navy);accent-color:var(--pt-navy)}
+ .purchase-progress progress::-webkit-progress-bar{background:#ece6e0}
+ .purchase-progress progress::-webkit-progress-value{background:var(--pt-navy)}
+ .purchase-progress progress::-moz-progress-bar{background:var(--pt-navy)}
+ .purchase-detail{border-top:1px solid var(--pt-border);padding:18px;min-width:0}
+ .purchase-detail>h3{margin:0 0 14px}
+ .purchase-detail .tablecard{margin:0}
+ .admin-profile-avatar{width:42px;height:42px;background:white;border:1px solid var(--pt-border);overflow:hidden;border-radius:50%;flex:none}
+ .admin-profile-avatar img{width:100%;height:100%;object-fit:contain;display:block;padding:2px}
+ .admin-profile-trigger{min-height:44px}
+ .admin-profile-identity{display:flex;align-items:center;gap:14px;padding:14px;background:var(--pt-cream);border-radius:var(--pt-r-card);margin-bottom:16px;min-width:0;overflow-wrap:anywhere}
+ .admin-profile-identity .admin-profile-avatar{width:64px;height:64px}
+ .admin-profile-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .admin-profile-actions>.btn{width:100%;min-height:46px;white-space:normal}
+ #adminAvatarCustom[hidden]{display:none!important}
+ #adminAvatarCustom>.small{margin-top:12px}
+}
+@media screen and (max-width:1100px){
+ .finance-period-controls:has(>.finance-period-actions){grid-template-columns:minmax(0,1fr)}
+ .purchase-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:580px){
+ .finance-period-fields{grid-template-columns:minmax(0,1fr)}
+ .finance-period-actions{grid-template-columns:repeat(auto-fit,minmax(min(76px,100%),1fr))}
+ .finance-period-actions>.btn{padding:8px 6px}
+ .finance-period-actions>.btn .ico{display:none}
+ .pagehead:has(>.actions>.btn:nth-child(4))>.actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .purchase-head{flex-wrap:wrap}
+ .purchase-head-status{justify-content:space-between;width:100%}
+ .installment-purchase-summary,.purchase-detail{padding:14px}
+ .purchase-metrics>div{padding:10px}
+ .admin-profile-actions{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:360px){
+ .pagehead:has(>.actions>.btn:nth-child(4))>.actions{grid-template-columns:minmax(0,1fr)}
+}
+@media screen{
+ .panel:has(>.finance-period-controls)+.grid.kpis{margin-top:18px}
+ .finance-detail-option{display:block;padding:12px 14px;border:1px solid var(--pt-border);border-radius:var(--pt-r);background:#fcfaf7}
+ .finance-detail-option>summary{cursor:pointer;line-height:1.4;font-weight:700;color:var(--pt-navy)}
+ .finance-detail-content{margin-top:12px}
+ #newFinanceCategory[hidden]{display:none!important}
+}
+@media screen and (max-width:580px){
+ #app .content>.tabs>.tab:last-child:nth-child(odd){grid-column:1/-1}
+ .panel:has(>.finance-period-controls)+.grid.kpis{margin-top:16px}
+}
