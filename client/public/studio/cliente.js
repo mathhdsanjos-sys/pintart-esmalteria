@@ -514,6 +514,23 @@
  function servicePhotos(service){
    return (Array.isArray(service?.photos)?service.photos:[]).filter(p=>p&&p.id&&safeHttps(p.image));
  }
+ // Prices are not properties of an inspiration. Always retrieve the
+ // current, authoritative service catalogue before rendering its combinations.
+ let liveCatalogRequest=null;
+ async function refreshLiveCatalog(){
+   if(!catalog||!api.hasSession())throw Error("Entre novamente para atualizar o catálogo.");
+   const previous=catalog;
+   if(liveCatalogRequest?.previous===previous)return liveCatalogRequest.promise;
+   const request={previous,promise:null};
+   request.promise=(async()=>{
+     const fresh=await api.rpc("catalog");
+     if(catalog!==previous||!api.hasSession()||!Array.isArray(fresh?.services))throw Error("Não foi possível obter o catálogo atualizado.");
+     for(const key of ["services","open","open_months","today","wait_open","priority_enabled","release_days","recurring"])if(Object.prototype.hasOwnProperty.call(fresh,key))catalog[key]=fresh[key];
+     return catalog;
+   })().finally(()=>{if(liveCatalogRequest===request)liveCatalogRequest=null;});
+   liveCatalogRequest=request;
+   return request.promise;
+ }
  const publicServices=()=> (catalog.services||[]).filter(s=>!s.addon_only);
  const categoryOf=s=>String(s.category||"").trim()||"Sem categoria";
  function serviceGroups(services){
@@ -573,7 +590,12 @@
    return publicServices().filter(s=>(s.id===photo.service_id||(s.photos||[]).some(p=>p.id===photo.id))&&!!inspirationPackage(photo,s));
  }
  function inspirationService(photo){return inspirationServices(photo)[0];}
- function inspirationPackage(photo,service){
+ function priceOnDate(item,wantedDate){
+   const revisions=Array.isArray(item?.price_revisions)?item.price_revisions:[];
+   const active=wantedDate?revisions.filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date<=wantedDate&&Number.isFinite(Number(r.price))).sort((a,b)=>b.date.localeCompare(a.date))[0]:null;
+   return Number(active?.price??item?.price);
+ }
+ function inspirationPackage(photo,service,wantedDate){
    const link=Array.isArray(photo.inspiration_links)?photo.inspiration_links.find(x=>x.serviceId===service?.id):null;if(Array.isArray(photo.inspiration_links)&&!link)return null;const rows=link?.addons??photo.inspiration_addons??[];
    if(!Array.isArray(rows)||rows.length>30)return null;
    if(!service)return rows.length?null:{selection:[],price:null,duration:null,items:[]};
@@ -582,20 +604,40 @@
      if(!row||typeof row!=="object")return null;
      const a=(service.addons||[]).find(x=>x.id===row.id),qty=row.qty;
      if(!a||seen.has(row.id)||!Number.isInteger(qty)||qty<1||qty>Math.min(20,Number(a.max_qty)||1))return null;
-     seen.add(row.id);items.push({id:a.id,name:a.name,qty,price:Number(a.price),duration:Number(a.duration)});
+     seen.add(row.id);items.push({id:a.id,name:a.name,qty,price:priceOnDate(a,wantedDate),duration:Number(a.duration)});
    }
-   const price=Number(service.price)+items.reduce((n,a)=>n+a.price*a.qty,0),duration=Number(service.duration)+items.reduce((n,a)=>n+a.duration*a.qty,0);
+   const price=Math.round((priceOnDate(service,wantedDate)+items.reduce((n,a)=>n+a.price*a.qty,0)+Number.EPSILON)*100)/100,duration=Number(service.duration)+items.reduce((n,a)=>n+a.duration*a.qty,0);
    if(!Number.isFinite(price)||!Number.isFinite(duration)||duration>1440)return null;
    return {selection:items.map(a=>({id:a.id,qty:a.qty})),price,duration,items};
  }
- function startInspirationBooking(photo,serviceId){
+ function inspirationUpcomingPrices(photo,service,today){
+   const initial=inspirationPackage(photo,service);if(!initial||!service)return [];
+   const relevant=[service,...initial.items.map(a=>(service.addons||[]).find(x=>x.id===a.id)).filter(Boolean)];
+   const days=[...new Set(relevant.flatMap(a=>(Array.isArray(a.price_revisions)?a.price_revisions:[]).map(r=>r.date)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>today))].sort();
+   let prior=initial.price;
+   return days.flatMap(d=>{const q=inspirationPackage(photo,service,d);if(!q||q.price===prior)return [];prior=q.price;return [{date:d,price:q.price,duration:q.duration}];});
+ }
+ function startInspirationBooking(photo,serviceId){return refreshInspirationBooking(photo,serviceId);}
+ async function refreshInspirationBooking(photo,serviceId){
    if(!photo||busy||!catalog.open)return;
-   const service=serviceId?inspirationServices(photo).find(x=>x.id===serviceId):inspirationService(photo);
-   if(photo.kind==="studio"&&(photo.service_id||photo.service_example||photo.service_linked||Array.isArray(photo.inspiration_links))&&!service)return msg("O serviço vinculado a esta referência não está mais disponível.");
+   const beforeService=serviceId?inspirationServices(photo).find(x=>x.id===serviceId):inspirationService(photo);
+   const before=inspirationPackage(photo,beforeService),target=root.querySelector("#customer-inspirations");
+   const selected=beforeService?.id||serviceId;
+   busy=true;
+   let service,combination,currentPhoto;
+   try{
+     const [,data]=await Promise.all([refreshLiveCatalog(),api.workspace("inspirations")]);
+     if(!target?.isConnected||target.hidden)return;
+     currentPhoto=[...(data.studio||[]),...(data.shared||[]),...(data.uploads||[])].find(x=>x.id===photo.id&&x.kind===photo.kind);
+     if(currentPhoto){service=selected?inspirationServices(currentPhoto).find(x=>x.id===selected):inspirationService(currentPhoto);combination=inspirationPackage(currentPhoto,service);}
+     if(!catalog.open||!currentPhoto||!combination||((selected||photo.kind==="studio")&&!service)||JSON.stringify(before)!==JSON.stringify(combination)){
+       await loadInspirations();msg("O catálogo foi atualizado. Confira o serviço, o valor e o tempo antes de agendar.");return;
+     }
+   }catch(err){msg(err.message||"Não foi possível conferir os valores e tempos atuais.");return;}
+   finally{busy=false;}
    if(!publicServices().length)return msg("Nenhum serviço ativo no momento.");
-   const combination=inspirationPackage(photo,service);if(!combination)return msg("Os adicionais desta inspiração precisam ser revisados pelo estúdio.");
-   const ref=photo.kind==="studio"?photo.id:"upload:"+photo.id;
-   openBooking(service?.id,{ref,title:photo.title,serviceId:service?.id||null,addons:combination.selection,locked:photo.kind==="studio"&&!!service,photo});
+   const ref=currentPhoto.kind==="studio"?currentPhoto.id:"upload:"+currentPhoto.id;
+   openBooking(service?.id,{ref,title:currentPhoto.title,serviceId:service?.id||null,addons:combination.selection,locked:currentPhoto.kind==="studio"&&!!service,photo:currentPhoto});
  }
  function renderServices(){
    const target=root.querySelector("#customer-services");if(!target)return;
@@ -616,12 +658,12 @@
  }
  async function loadServices(){
    const target=root.querySelector("#customer-services");if(!target)return;
-   serviceSaved=null;renderServices();
+   serviceSaved=null;target.innerHTML='<p class="muted">Atualizando os serviços…</p>';
    try{
-     const data=await api.workspace("inspirations");if(!target.isConnected)return;
+     const [,data]=await Promise.all([refreshLiveCatalog(),api.workspace("inspirations")]);if(!target.isConnected)return;
      serviceSaved=new Set((data.favorites||[]).filter(f=>f.kind==="studio").map(f=>f.id));
      if(!target.hidden)renderServices();
-   }catch(err){if(target.isConnected&&!target.hidden)msg("O catálogo está disponível, mas não foi possível carregar as referências salvas. Tente abrir Serviços novamente.")}
+   }catch(err){if(target.isConnected&&!target.hidden){target.innerHTML='<p>Não foi possível consultar os valores atuais.</p><button type="button" class="btn" data-catalog-retry>Tentar novamente</button>';target.querySelector("[data-catalog-retry]").onclick=()=>loadServices();msg(err.message);}}
  }
  const favoriteKey=x=>x.kind+":"+x.id;
  let inspirationCategory="";
@@ -636,6 +678,7 @@
      const combinations=linked.map(s=>({service:s,quote:inspirationPackage(x,s)})).filter(x=>x.quote);
      const linkChoices=combinations.length>1?'<label>Serviço / intervalo da manutenção<select data-inspiration-service-choice>'+combinations.map(({service:s,quote:q})=>'<option value="'+e(s.id)+'">'+e(s.name+' · '+money(q.price)+' · '+q.duration+' min')+'</option>').join('')+'</select></label>':'';
 
+     const upcoming=combinations.flatMap(({service:s})=>inspirationUpcomingPrices(x,s,catalog.today).map(r=>'<p class="small muted" data-inspiration-revision>'+ (combinations.length>1?e(s.name)+' · ':'')+'A partir de '+e(date(r.date))+': <strong>'+e(money(r.price))+'</strong> · '+e(r.duration)+' min</p>')).join('');
      const isSaved=saved.has(favoriteKey(x)),upload=x.kind==='upload';
      const combination=inspirationPackage(x,service);
      const canBook=catalog.open&&publicServices().length>0&&!!combination&&(x.kind!=='studio'||!!service);
@@ -643,7 +686,7 @@
      const book='<button type="button" class="btn primary" data-book-inspiration="'+e(x.id)+'" data-book-kind="'+e(x.kind)+'" data-inspiration-book-service="'+e(service?.id||"")+'"'+(canBook?'':' disabled')+'>Agendar com essa inspiração</button>';
      const manage=upload?'<button type="button" class="btn danger" data-delete-upload="'+e(x.id)+'">Excluir foto</button>':'<button type="button" class="btn" data-favorite-id="'+e(x.id)+'" data-kind="'+e(x.kind)+'" data-save="'+(!isSaved)+'">'+(isSaved?'Remover dos salvos':'Salvar no meu perfil')+'</button>';
      return '<article class="editorial-item">'+photo(x)+(x.category?'<small class="muted">'+e(x.category)+'</small>':'')+'<h3>'+e(x.title)+'</h3>'+(x.caption?'<p class="editorial-copy">'+e(x.caption)+'</p>':'')+
-       combinationMarkup+(linkChoices?'<p class="small muted">Decoração inclusa. Reposição e reparos não inclusos.</p>':'')+
+       combinationMarkup+upcoming+(linkChoices?'<p class="small muted">Decoração inclusa. Reposição e reparos não inclusos.</p>':'')+
        (upload?'<p class="small muted">'+(x.published?'Publicada pelo estúdio':x.allow_publish?'Privada · autorização para publicação concedida':'Privada · somente você e Raquel')+'</p>':'')+
        (!canBook?'<p class="small muted">'+(!catalog.open?'Agenda online fechada.':!combination?'Combinação indisponível. O estúdio precisa revisar os adicionais.':'Serviço indisponível no momento.')+'</p>':'')+'<div class="actions editorial-actions">'+book+manage+'</div></article>';
    };
@@ -674,7 +717,10 @@
  let imageObserver=null;
  async function loadInspirations(){
    const target=root.querySelector("#customer-inspirations");if(!target)return;
-   const data=await loadWorkspaceSection(target,"inspirations","suas inspirações",loadInspirations);if(!target.isConnected)return;imageObserver?.disconnect();
+   let data;
+   try{[,data]=await Promise.all([refreshLiveCatalog(),loadWorkspaceSection(target,"inspirations","suas inspirações",loadInspirations)]);}
+   catch(err){if(target.isConnected){target.innerHTML='<p>Não foi possível consultar os valores atuais das inspirações.</p><button type="button" class="btn" data-catalog-retry>Tentar novamente</button>';target.querySelector("[data-catalog-retry]").onclick=()=>loadInspirations().catch(error=>msg(error.message));}throw err;}
+   if(!target.isConnected)return;imageObserver?.disconnect();
    target.innerHTML=inspirationMarkup(data);
    const categoryPicker=target.querySelector("#inspiration-category");if(categoryPicker)categoryPicker.onchange=()=>{inspirationCategory=categoryPicker.value;loadInspirations().catch(err=>msg(err.message));};
    const pictures=new Map();
@@ -688,6 +734,13 @@
    target.querySelectorAll("[data-delete-upload]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Excluir esta foto do seu perfil e do álbum, se estiver publicada?"))return;await api.workspace("delete_upload",{id:b.dataset.deleteUpload});await loadInspirations();msg("Foto excluída.")}));
    const f=target.querySelector("#inspiration-upload");f.onsubmit=ev=>{ev.preventDefault();const v=new FormData(f);lock(f,async()=>{const photo=await compactReference(v.get("photo"));await api.workspace("upload",{title:v.get("title"),caption:v.get("caption"),allow_publish:v.get("allow_publish")==="on",photo});await loadInspirations();msg("Foto armazenada no seu perfil.")})};
  }
+ document.addEventListener("visibilitychange",()=>{
+   const target=root.querySelector("#customer-inspirations");
+   const form=target?.querySelector("#inspiration-upload");
+   if(document.hidden||busy||!target||target.hidden||!api.hasSession())return;
+   if(form&&[...new FormData(form).values()].some(v=>typeof v==="string"?v.trim():v?.size>0))return;
+   loadInspirations().catch(err=>msg(err.message));
+ });
  async function sharedReceiptPage(){
    const key=receiptKey;
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Seu recibo</h1><div id="customer-message" role="status">Conferindo o acesso ao documento…</div><div id="shared-receipt"></div><button class="btn" id="receipt-back" type="button">Ir para a área da cliente</button><button class="btn" id="receipt-logout" type="button">Sair</button></section></div>';
