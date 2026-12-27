@@ -517,7 +517,7 @@
  }
  // Prices are not properties of an inspiration. Always retrieve the
  // current, authoritative service catalogue before rendering its combinations.
- let liveCatalogRequest=null;
+ let liveCatalogRequest=null, displayOrder=null, catalogRevision=0;
  async function refreshLiveCatalog(){
    if(!catalog||!api.hasSession())throw Error("Entre novamente para atualizar o catálogo.");
    const previous=catalog;
@@ -526,6 +526,7 @@
    request.promise=(async()=>{
      const fresh=await api.rpc("catalog");
      if(catalog!==previous||!api.hasSession()||!Array.isArray(fresh?.services))throw Error("Não foi possível obter o catálogo atualizado.");
+     displayOrder=null;catalogRevision++;
      for(const key of ["services","open","open_months","today","wait_open","priority_enabled","release_days","recurring"])if(Object.prototype.hasOwnProperty.call(fresh,key))catalog[key]=fresh[key];
      return catalog;
    })().finally(()=>{if(liveCatalogRequest===request)liveCatalogRequest=null;});
@@ -534,6 +535,14 @@
  }
  const publicServices=()=> (catalog.services||[]).filter(s=>!s.addon_only);
  const categoryOf=s=>String(s.category||"").trim()||"Sem categoria";
+ // A display-only override never changes the shared catalogue or album choices.
+ function orderedPublicServices(){
+   const rows=publicServices();
+   if(displayOrder?.catalog!==catalog)return rows;
+   const rank=displayOrder.rank;
+   return rows.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+ }
+
  function serviceGroups(services){
    const groups=new Map();
    for(const service of services){const category=categoryOf(service);if(!groups.has(category))groups.set(category,[]);groups.get(category).push(service);}
@@ -541,11 +550,11 @@
  }
  function categoryOptions(groups,placeholder){return '<option value="">'+e(placeholder)+'</option>'+Array.from(groups.keys(),c=>'<option value="'+e(c)+'">'+e(c)+'</option>').join("");}
  function bookingCategoryFields(){
-   return '<div class="field"><label for="booking-category">Categoria</label><select id="booking-category" name="category" required>'+categoryOptions(serviceGroups(publicServices()),"Escolha a categoria")+'</select></div><div class="field" id="booking-service-field" hidden><label for="service">Serviço</label><select id="service" name="service" required disabled><option value="">Escolha o serviço</option></select></div>';
+   return '<div class="field"><label for="booking-category">Categoria</label><select id="booking-category" name="category" required>'+categoryOptions(serviceGroups(orderedPublicServices()),"Escolha a categoria")+'</select></div><div class="field" id="booking-service-field" hidden><label for="service">Serviço</label><select id="service" name="service" required disabled><option value="">Escolha o serviço</option></select></div>';
  }
  function syncBookingCategory(f,serviceId,reset=false){
    const category=f.elements.category,service=f.elements.service;if(!category||!service)return;
-   const chosen=publicServices().find(s=>s.id===serviceId),groups=serviceGroups(publicServices());
+   const chosen=publicServices().find(s=>s.id===serviceId),groups=serviceGroups(orderedPublicServices());
    if(reset)category.value="";else if(chosen)category.value=categoryOf(chosen);
    const options=groups.get(category.value)||[];
    service.innerHTML='<option value="">Escolha o serviço</option>'+options.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · '+e(money(s.price))+'</option>').join("");
@@ -560,7 +569,7 @@
      await refreshLiveCatalog();
      if(!f.isConnected||busy||root.querySelector(".customer-grid")?.hidden)return;
      const category=f.elements.category,service=f.elements.service;
-     const oldCategory=category.value,oldService=service.value,groups=serviceGroups(publicServices());
+     const oldCategory=category.value,oldService=service.value,groups=serviceGroups(orderedPublicServices());
      const selectedCategory=groups.has(oldCategory)?oldCategory:"";
      const options=categoryOptions(groups,"Escolha a categoria");
      category.innerHTML=options;category.value=selectedCategory;
@@ -572,15 +581,85 @@
      }
    }catch(err){msg(err.message||"Não foi possível atualizar a ordem dos serviços.");}
  }
+
+ // Reorder existing nodes, not the form or its fields: the selected service,
+ // decoration, repair quantities, date, available time and quote stay intact.
+ function moveDisplayNodes(parent,nodes,desired,key){
+   if(!parent||nodes.length<2)return;
+   const positions=new Map(desired.map((id,i)=>[id,i]));
+   const sorted=nodes.slice().sort((a,b)=>(positions.get(key(a))??Infinity)-(positions.get(key(b))??Infinity));
+   if(sorted.every((node,i)=>node===nodes[i]))return;
+   const focused=document.activeElement;
+   for(let i=0;i<sorted.length;i++){
+     const current=Array.from(parent.children)[i];
+     if(current!==sorted[i])parent.insertBefore(sorted[i],current||null);
+   }
+   if(focused&&focused.isConnected&&document.activeElement!==focused&&parent.contains(focused))focused.focus({preventScroll:true});
+ }
+ function reorderDisplaySelect(select,ids){
+   if(!select)return;
+   const value=select.value;
+   moveDisplayNodes(select,Array.from(select.options),["",...ids],node=>node.value);
+   select.value=value;
+ }
+ function applyLiveDisplayOrder(tab,section){
+   const groups=serviceGroups(orderedPublicServices());
+   if(tab==="booking"){
+     const f=section.querySelector("#customer-booking");
+     if(!f?.elements.category||!f.elements.service)return;
+     reorderDisplaySelect(f.elements.category,[...groups.keys()]);
+     reorderDisplaySelect(f.elements.service,(groups.get(f.elements.category.value)||[]).map(s=>s.id));
+   }else if(tab==="services"){
+     const list=section.querySelector(".service-category-list");
+     if(!list)return;
+     const cards=Array.from(list.querySelectorAll("[data-live-category]"));
+     moveDisplayNodes(list,cards,[...groups.keys()],node=>node.dataset.liveCategory);
+     for(const card of cards){
+       const grid=card.querySelector(".service-catalog");
+       if(grid)moveDisplayNodes(grid,Array.from(grid.querySelectorAll("[data-live-service]")),(groups.get(card.dataset.liveCategory)||[]).map(s=>s.id),node=>node.dataset.liveService);
+     }
+   }
+ }
+ function startLiveDisplayOrder(portal){
+   let pending=false,deferred=false;
+   const active=()=>{
+     if(!portal.isConnected||document.hidden||busy||!api.hasSession())return null;
+     for(const [tab,selector] of [["services","#customer-services"],["booking",".customer-grid"]]){
+       const section=portal.querySelector(selector);
+       if(section&&!section.hidden)return {tab,section};
+     }
+     return null;
+   };
+   const refresh=async()=>{
+     const current=active();
+     if(!current||pending||liveCatalogRequest)return;
+     // Don't disturb an open native dropdown, particularly on touch devices.
+     if(current.section.contains(document.activeElement)&&document.activeElement?.tagName==="SELECT"){deferred=true;return;}
+     pending=true;deferred=false;const before=catalog,revision=catalogRevision;
+     try{
+       const fresh=await api.rpc("catalog");
+       const now=active();
+       if(!now||now.section!==current.section||catalog!==before||catalogRevision!==revision||liveCatalogRequest||!Array.isArray(fresh?.services))return;
+       if(now.section.contains(document.activeElement)&&document.activeElement?.tagName==="SELECT"){deferred=true;return;}
+       displayOrder={catalog:before,rank:new Map(fresh.services.map((s,i)=>[s.id,i]))};
+       applyLiveDisplayOrder(now.tab,now.section);
+     }catch{/* Keep the existing form on a transient network failure. */}
+     finally{pending=false;}
+   };
+   const onVisibility=()=>{if(!document.hidden)void refresh();};
+   portal.addEventListener("focusout",()=>{if(deferred)setTimeout(()=>void refresh(),0);});
+   const timer=setInterval(()=>{if(!portal.isConnected){clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);return;}void refresh();},60000);
+   document.addEventListener("visibilitychange",onVisibility);
+ }
  function catalogServiceMarkup(){
    const hidden=serviceCatalogueVisibility(hiddenServiceCatalogueCategories);
-   const services=publicServices().filter(s=>!hidden.has(categoryOf(s)));
+   const services=orderedPublicServices().filter(s=>!hidden.has(categoryOf(s)));
    const saveButton=p=>{const saved=serviceSaved?.has(p.id);return '<button type="button" class="btn service-save-button" data-save-service-photo="'+e(p.id)+'" data-save="'+(!saved)+'"'+(!serviceSaved?' disabled':'')+'>'+(saved?'Remover dos salvos':'Salvar no meu perfil')+'</button>'};
    const bookingButton=s=>catalog.open?'<button type="button" class="btn primary service-book-button" data-book-service="'+e(s.id)+'">Agendar serviço</button>':'';
    return '<h2>Serviços</h2><p class="muted service-intro">Conheça os procedimentos, valores e exemplos de cada serviço. '+(catalog.open?'Escolha o tipo de unha para ver os procedimentos correspondentes.':'A agenda online está fechada no momento.')+'</p>'+
-    (services.length?'<div class="service-category-list">'+Array.from(serviceGroups(services),([category,items])=>'<details class="service-group"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+'<div class="service-catalog">'+items.map(s=>{
+    (services.length?'<div class="service-category-list">'+Array.from(serviceGroups(services),([category,items])=>'<details class="service-group" data-live-category="'+e(category)+'"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+'<div class="service-catalog">'+items.map(s=>{
       const photos=servicePhotos(s);
-      return '<article class="service-catalog-card"><div class="service-card-heading"><div>'+'<h3>'+e(s.name)+'</h3></div><div class="service-price"><strong>'+e(money(s.price))+'</strong></div></div>'+
+      return '<article class="service-catalog-card" data-live-service="'+e(s.id)+'"><div class="service-card-heading"><div>'+'<h3>'+e(s.name)+'</h3></div><div class="service-price"><strong>'+e(money(s.price))+'</strong></div></div>'+
         (s.description?'<p class="editorial-copy">'+e(s.description)+'</p>':'')+(s.maximum_days>0?'<p class="small muted">Manutenção até '+e(s.maximum_days)+' dias</p>':s.maintenance_days>0?'<p class="small muted">Prazo de manutenção: '+e(s.maintenance_days)+' dias</p>':'')+
         (photos.length?'<details class="service-photo-disclosure"><summary>Ver fotos ('+photos.length+')</summary><div class="service-photo-grid'+(photos.length===1?' single-photo':'')+'">'+photos.map(p=>'<figure class="service-photo-card">'+publicImage(p.image,p.title||s.name,'editorial-image service-photo')+'<figcaption>'+e(p.title||s.name)+'</figcaption>'+ '<div class="actions service-photo-actions">'+saveButton(p)+'</div></figure>').join('')+'</div></details>':'')+
         '<div class="service-card-footer"><small class="muted">Valor vigente. O preço é confirmado na data escolhida.</small>'+ (catalog.open?'<div class="actions service-actions">'+bookingButton(s)+'</div>':'')+'</div></article>';
@@ -902,6 +981,7 @@ const AlbumTabs=(()=>{
    quote=null;clearBookingReference();serviceSaved=null;hiddenServiceCatalogueCategories=null;const content=catalog.content||{};
    root.innerHTML='<div class="portal customer-portal"><header class="portalheader customer-brand-header"><span class="customer-header-label">Área da cliente</span><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo customer-custom-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'</div><button class="btn" id="customer-logout">Sair</button><div class="customer-install-row">'+customerInstallButton()+'</div></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-notifications" hidden></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-finance" hidden></section><section class="card panel" id="customer-services" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><nav class="booking-paths" aria-label="Escolha como agendar"><button type="button" class="booking-path booking-path-normal" data-booking-jump="customer-booking-panel"><strong>Agendar um horário</strong><span>Consultar horários disponíveis na agenda</span></button><button type="button" class="booking-path booking-path-special" data-booking-jump="customer-special"><strong>Precisa de um horário fora da agenda disponível?</strong><span>Solicitar horário especial à Raquel</span></button></nav><section class="card panel booking-destination" id="customer-booking-panel" aria-labelledby="customer-booking-title" tabindex="-1"><h2 id="customer-booking-title" class="booking-section-title">Agendar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.')+'</p>':'')+''+(catalog.open&&publicServices().length?'<form id="customer-booking">'+bookingCategoryFields()+'<div id="service-examples"></div><div id="booking-addons"></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn primary" type="submit">Ver horários disponíveis</button><p id="booking-status" class="booking-status" role="status" aria-live="polite"></p>'+(catalog.wait_open?'<fieldset id="wait-alternative" hidden disabled class="booking-wait-panel"><h3>Lista de espera</h3><p class="small muted">Sem vaga? Receba um aviso por ordem de chegada quando surgir um horário compatível.</p><div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horários específicos</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horários desejados nesta data</label><div id="wait-time-list"><input type="time" id="wait-time" name="desired_time" step="60" aria-label="Primeiro horário desejado"></div><button class="btn smallbtn" type="button" id="wait-add-time">+ Adicionar horário</button><p class="small muted">Informe até 12 horários dentro do expediente. As preferências valem para todas as datas selecionadas.</p></div><div class="field"><label>Outras datas disponíveis (opcional)</label><div id="wait-date-list"></div><button class="btn smallbtn" type="button" id="wait-add-date">+ Adicionar data</button><small class="muted">Até 5 datas adicionais. Você poderá receber uma oferta para outra data também.</small></div><div class="field"><label for="wait-note">Observações sobre sua disponibilidade</label><textarea id="wait-note" name="wait_note" maxlength="500" rows="3" placeholder="Ex.: também consigo na terça depois das 14h"></textarea></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Quando surgir uma vaga compatível, acompanhe o aviso e confirme em Minha lista de espera.</p></fieldset>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O horário é confirmado na hora, exceto quando houver regra especial de aprovação ou sinal obrigatório.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel booking-destination booking-special-panel" id="customer-special" aria-labelledby="customer-special-title" tabindex="-1"><h2 id="customer-special-title" class="booking-section-title">Precisa de um horário fora da agenda disponível?</h2><p class="booking-special-explanation">Solicite um horário especial à Raquel. Aguarde a confirmação: o pedido não é uma reserva automática.</p><form id="special-booking"><div class="field"><label>Data desejada<input type="date" name="date" min="'+e(catalog.today)+'" required></label></div><div class="field"><label>Horário desejado<input type="time" name="time" required></label></div><div class="field"><label>Serviço e motivo do pedido<textarea name="message" rows="3" minlength="3" maxlength="500" required placeholder="Ex.: manutenção, domingo às 10h"></textarea></label></div><button type="submit" class="btn primary">Enviar solicitação</button></form><div id="special-history"></div></section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(String(content.rules||"").trim()?'<p class="rules-ack-status">Você já confirmou a ciência da versão atual das regras.</p>':'')+rulesMarkup(content.rules)+'</section>'+studioContent(content)+productContent(content)+'</div>';
    bindEditorialTabs(()=>refreshSpecial());
+   startLiveDisplayOrder(root.querySelector(".customer-portal"));
    root.querySelectorAll("[data-booking-jump]").forEach(button=>button.onclick=()=>{const panel=root.querySelector("#"+button.dataset.bookingJump);if(!panel)return;panel.focus({preventScroll:true});panel.scrollIntoView({block:"start"});});
    const specialForm=root.querySelector("#special-booking"),specialHistory=root.querySelector("#special-history");
    async function refreshSpecial(){

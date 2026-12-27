@@ -14,12 +14,12 @@ const category={value:'Alongamento',innerHTML:'',dispatchEvent(){dispatched++}};
 const service={value:'z',innerHTML:'',disabled:false};
 const wrap={hidden:false};
 const f={isConnected:true,elements:{category,service},querySelector:()=>wrap};
-const ctx={catalog:{services:services.slice(),open:true},safeHttps:()=>true,e:String,money:String,root:{querySelector:s=>s==='#customer-booking'?f:{hidden:false}},busy:false,refreshLiveCatalog:async()=>{},Event:class{},msg:x=>{throw Error(x)}};
+const ctx={displayOrder:null,catalog:{services:services.slice(),open:true},safeHttps:()=>true,e:String,money:String,root:{querySelector:s=>s==='#customer-booking'?f:{hidden:false}},busy:false,refreshLiveCatalog:async()=>{},Event:class{},msg:x=>{throw Error(x)}};
 vm.createContext(ctx);
 const run=s=>vm.runInContext(s,ctx);
 run(src.slice(src.indexOf('let serviceSaved=null,'),src.indexOf(' // Prices are not properties')));
 run(src.slice(src.indexOf(' const publicServices='),src.indexOf(' function clearBookingReference')));
-const visible=html=>Array.from(html.matchAll(/<details class="service-group"><summary><span>([^<]+)<\/span>/g),x=>x[1]);
+const visible=html=>Array.from(html.matchAll(/<details class="service-group" data-live-category="[^"]*"><summary><span>([^<]+)<\/span>/g),x=>x[1]);
 const opts=html=>Array.from(html.matchAll(/<option value="([^"]+)">/g),x=>x[1]);
 const names=html=>Array.from(html.matchAll(/<h3>([^<]+)<\/h3>/g),x=>x[1]);
 (async()=>{

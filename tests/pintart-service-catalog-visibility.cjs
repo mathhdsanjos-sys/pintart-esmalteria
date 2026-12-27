@@ -24,7 +24,7 @@ const run=s=>vm.runInContext(s,ctx);
  run("photoListAction('photoPreview')");assert.equal(run('photoCategoryNames().includes("Reposição de Unha Quebrada")'),true);
  assert.doesNotMatch(run('photoCategoryToolbar()'),/photoCategoryHide/);
  // Customer presentation only: same service remains selectable in Agenda.
- const customer={catalog:{services:state.services.map(s=>({...s,category:s.cat,price:100,photos:[]})),open:true},safeHttps:()=>true,e:escape,money:String};
+ const customer={displayOrder:null,catalog:{services:state.services.map(s=>({...s,category:s.cat,price:100,photos:[]})),open:true},safeHttps:()=>true,e:escape,money:String};
  vm.createContext(customer);
  vm.runInContext(client.slice(client.indexOf('let serviceSaved=null,'),client.indexOf(' // Prices are not properties')),customer);
  vm.runInContext(client.slice(client.indexOf(' const publicServices='),client.indexOf(' function clearBookingReference')),customer);
