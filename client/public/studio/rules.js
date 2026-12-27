@@ -64,8 +64,35 @@
   function overdueClientEntries(state,cid,today){
     return (state.ledger||[]).filter(x=>x.clientId===cid&&x.type==="Entrada"&&x.status==="Pendente"&&isDate(x.date)&&x.date<today&&Number(x.amount)>0);
   }
+  function serviceOpenAppointments(state,id){
+    return (state.appointments||[]).filter(a=>!['Concluído','Cancelado','No show','Falta'].includes(a.status)&&(a.service===id||(a.addons||[]).some(x=>x.id===id)));
+  }
+  // Deletion from the catalogue is deliberately a tombstone. Existing
+  // appointments, financial records and foreign keys keep the service ID.
+  function deleteServiceDraft(state,id,at=new Date().toISOString()){
+    const original=(state.services||[]).find(x=>x.id===id);
+    if(!original||original.deletedAt)throw Error('Serviço indisponível ou já excluído.');
+    const open=serviceOpenAppointments(state,id);
+    if(open.length)throw Error('Existem '+open.length+' atendimento(s) em aberto com este serviço. Arquive e aguarde a conclusão ou cancelamento antes de excluir.');
+    const draft=clone(state),row=draft.services.find(x=>x.id===id);
+    if(!row.archivedAt){row.archivedAt=at;row.archivedWasActive=row.active!==false;}
+    row.active=false;row.deletedAt=at;
+    // An explicit deletion removes future compatibility, not historical
+    // appointment lines or the original composition of inspiration photos.
+    for(const other of draft.services){
+      if(other.id===id)continue;
+      if(Array.isArray(other.allowedAddons))other.allowedAddons=other.allowedAddons.filter(x=>x!==id);
+      if(other.addonRates)delete other.addonRates[id];
+      if(other.replace===id)other.replace='';
+    }
+    if(Array.isArray(draft.settings?.serviceDisplayOrder))draft.settings.serviceDisplayOrder=draft.settings.serviceDisplayOrder.filter(x=>x!==id);
+    return draft;
+  }
+  function preservedArchivedAddonLinks(state,primary){
+    return (primary.allowedAddons||[]).filter(id=>state.services.some(x=>x.id===id&&x.archivedAt&&!x.deletedAt&&x.addonOnly));
+  }
   function compatibleAddons(state,serviceId){
-    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.addonOnly);
+    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.archivedAt&&!x.addonOnly);
     if(!primary)return [];
     const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
     return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x});
@@ -120,7 +147,7 @@
   }
   function bookingQuote(state,clientId,serviceId,date,extras,selection=[]){
     if(!isDate(date))throw Error("Data inválida.");
-    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active&&!s.addonOnly);
+    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active&&!s.archivedAt&&!s.addonOnly);
     if(!client||!service)throw Error("Selecione uma cliente e um serviço ativo.");
     extras=number(extras,"Reparos",0,10,true);
     const addons=addonLines(state,serviceId,date,selection),additional=addonTotals(addons);
@@ -878,5 +905,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
