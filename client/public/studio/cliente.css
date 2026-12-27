@@ -480,3 +480,11 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .booking-rules-copy{padding-top:8px;overflow-wrap:anywhere}
 #customer-app .booking-rules-check span{display:grid;gap:4px;min-width:0}
 #customer-app .booking-rules-check small{font-weight:500;color:#5f514a;font-size:13px}
+
+/* Add-on quantity choices, shared nail budget and photo viewer. */
+.addon-instructions{margin:0 0 12px;color:var(--muted,#625d59);line-height:1.5}
+.addon-counter{padding:12px 14px;border:1px solid #d9d1c7;background:#fffdf9;border-radius:14px;font-weight:600;margin:0 0 12px;color:#14283d}
+.addon-counter strong{font-size:1.15em}.addon-conflict{padding:14px;margin-bottom:14px;background:#fff5ee;border:1px solid #c38d74;border-radius:14px;color:#66392c}.addon-conflict[hidden]{display:none}.addon-conflict .actions{display:flex;flex-wrap:wrap;gap:8px}.addon-conflict button{white-space:normal;max-width:100%}
+.addon-example-button{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #8d8b94;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:.9rem;min-height:40px;max-width:100%;margin:6px 0;cursor:pointer}.addon-example-button span{font-size:1.25em}
+.addon-block-toggle{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-weight:600;white-space:nowrap}.addon-block-toggle input{width:25px;height:25px;accent-color:#203b4f}
+.addon-photo-dialog{box-sizing:border-box;width:min(640px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 28px);border:0;border-radius:22px;padding:0;overflow:hidden;background:#fffdf9;color:#14283d}.addon-photo-dialog::backdrop{background:#14283dbb}.addon-photo-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border-bottom:1px solid #ddd7ce}.addon-photo-header h2{margin:0;font-size:1.18rem;overflow-wrap:anywhere}.addon-photo-header button{flex:none;min-width:44px;min-height:44px;font-size:1.5rem}.addon-photo-list{overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 115px);padding:14px}.addon-photo-list figure{margin:0 0 16px}.addon-photo-list img{width:100%;max-height:60dvh;object-fit:contain;border-radius:14px;background:#f4f0eb}.addon-photo-list figcaption{text-align:center;padding:8px;font-size:.95rem;overflow-wrap:anywhere}
