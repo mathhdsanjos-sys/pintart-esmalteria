@@ -91,6 +91,47 @@
   function preservedArchivedAddonLinks(state,primary){
     return (primary.allowedAddons||[]).filter(id=>state.services.some(x=>x.id===id&&x.archivedAt&&!x.deletedAt&&x.addonOnly));
   }
+  // The secondary catalogue defines the defaults. Existing per-procedure
+  // overrides are kept unless the professional elects to propagate changes.
+  const catalogRateFields=["name","price","duration","addonMax"];
+  function applySecondaryLinkChanges(draft,previous,current,selectedPrimaryIds,propagate=true){
+    const selected=new Set(selectedPrimaryIds);
+    const changed=catalogRateFields.filter(k=>String(previous?.[k]??"")!==String(current[k]??""));
+    for(const primary of draft.services){
+      if(primary.id===current.id||primary.addonOnly||primary.archivedAt||primary.deletedAt)continue;
+      const links=primary.allowedAddons||[],was=links.includes(current.id),wanted=selected.has(primary.id);
+      if(wanted!==was)primary.allowedAddons=wanted?[...links,current.id]:links.filter(id=>id!==current.id);
+      if(!wanted||!was){if(wanted!==was&&primary.addonRates)delete primary.addonRates[current.id];continue;}
+      const rate=primary.addonRates?.[current.id];
+      if(propagate&&rate)for(const key of changed)rate[key]=current[key];
+    }
+    return draft;
+  }
+  // Legacy duplicated rates are presented for explicit reconciliation. Only
+  // active, currently compatible pairs are offered; never alter appointments.
+  function catalogRateDifferences(state){
+    const rows=[];
+    for(const primary of state.services||[]){
+      if(!primary.active||primary.addonOnly||primary.archivedAt||primary.deletedAt)continue;
+      for(const id of primary.allowedAddons||[]){
+        const addon=state.services.find(a=>a.id===id&&a.active&&a.addonOnly&&!a.archivedAt&&!a.deletedAt),rate=primary.addonRates?.[id];
+        if(!addon||!rate||rate.active===false)continue;
+        const fields=["name","price","duration"].filter(k=>String(rate[k]??"").trim()!==String(addon[k]??"").trim());
+        if(fields.length)rows.push({primaryId:primary.id,addonId:id,primaryName:primary.name,addonName:addon.name,fields,old:{name:rate.name,price:rate.price,duration:rate.duration},next:{name:addon.name,price:addon.price,duration:addon.duration}});
+      }
+    }
+    return rows;
+  }
+  function reconcileCatalogRates(state,selection){
+    const draft=clone(state),available=catalogRateDifferences(draft);
+    for(const wanted of selection){
+      const row=available.find(r=>r.primaryId===wanted.primaryId&&r.addonId===wanted.addonId);
+      if(!row||JSON.stringify(row)!==JSON.stringify(wanted))throw Error("O cadastro foi alterado. Reabra a revisão dos vínculos.");
+      const rate=draft.services.find(p=>p.id===row.primaryId).addonRates[row.addonId];
+      for(const key of row.fields)rate[key]=row.next[key];
+    }
+    return draft;
+  }
   function compatibleAddons(state,serviceId){
     const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.archivedAt&&!x.addonOnly);
     if(!primary)return [];
@@ -905,5 +946,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
