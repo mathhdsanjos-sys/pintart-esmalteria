@@ -2132,7 +2132,29 @@ function adminAddonFields(sid,selected=[]){
 function addonSummary(lines){
  return (lines||[]).length?'<div class="card field full" style="padding:14px"><h3>Adicionais</h3>'+lines.map(x=>'<div class="listrow"><span>'+e(x.name)+' × '+e(x.qty)+'</span><strong>'+money(x.unitPrice*x.qty)+' · '+e(x.unitDuration*x.qty)+' min</strong></div>').join('')+'</div>':'';
 }
-function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!state.services.some(s=>s.active&&!s.addonOnly)){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]))+select('service','Procedimento',state.services.filter(s=>s.active&&!s.addonOnly).map(s=>[s.id,s.name+' — '+money(s.price)]),serviceId)+field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">'+select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);let pendingAddons=[],previousService='';form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>',async v=>{StudioRules.assertAdminAddonDraft(pendingAddons);let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}const warnings=StudioRules.adminSlotWarnings(state,slot);if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');try{StudioRules.assertAdminAddonDraft(pendingAddons);let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),target=document.getElementById('admin-booking-addons');
+function adminBookingRows(source=state){
+ return orderedServiceRows(activeRows('services',source).filter(s=>s.active&&!s.addonOnly),source);
+}
+function adminBookingCategories(source=state){
+ const rows=adminBookingRows(source),names=serviceCategoryNames(source).filter(name=>rows.some(s=>serviceCategoryName(s)===name));
+ if(rows.some(s=>!serviceCategoryName(s)))names.push('');
+ return names;
+}
+function adminBookingProcedures(category,source=state){
+ return adminBookingRows(source).filter(s=>serviceCategoryName(s)===category);
+}
+function adminBookingCategoryOrderDraft(source,from,to){
+ // Keep hidden/empty/archived categories and all visibility settings intact.
+ const names=serviceCategoryNames(source,true),group=adminBookingCategories(source).filter(Boolean);
+ const i=group.indexOf(from),j=group.indexOf(to);
+ if(i<0||j<0||i===j)return null;
+ group.splice(i,1);group.splice(j,0,from);
+ let k=0;const reordered=names.map(n=>group.includes(n)?group[k++]:n);
+ const draft=structuredClone(source),config=serviceCategoryConfig(source);
+ draft.settings.portalCategoryConfig=reordered.map((name,index)=>({visible:true,...config.find(c=>c.name===name),name,order:index+1}));
+ return draft;
+}
+function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!adminBookingRows().length){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);const categories=adminBookingCategories(),initial=adminBookingRows().find(s=>s.id===serviceId)||adminBookingProcedures(categories[0])[0];let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]),'',true)+select('category','Categoria',categories.map(n=>[n,n||'Sem categoria']),serviceCategoryName(initial))+select('service','Procedimento',adminBookingProcedures(serviceCategoryName(initial)).map(s=>[s.id,s.name+' — '+money(s.price)]),initial.id)+(!publicMode?'<details class="field full card" style="padding:12px" id="admin-booking-order"><summary>Organizar ordem das categorias e procedimentos</summary><div data-booking-order-content></div></details>':'')+field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">'+select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);let pendingAddons=[],previousService='';form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>',async v=>{StudioRules.assertAdminAddonDraft(pendingAddons);let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}const warnings=StudioRules.adminSlotWarnings(state,slot);if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');try{StudioRules.assertAdminAddonDraft(pendingAddons);let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),target=document.getElementById('admin-booking-addons');
  const pendingMarkup=()=>pendingAddons.length?'<div class="callout" style="margin-top:12px"><strong>Adicionais mantidos, mas sem vínculo neste procedimento</strong><p class="small">As quantidades foram preservadas. Escolha um procedimento compatível ou retire individualmente o adicional que não será realizado.</p>'+pendingAddons.map((r,i)=>'<div class="listrow"><div><strong>'+e(r.name)+' × '+e(r.qty)+'</strong><small>'+e(r.reason)+'</small></div><button type="button" class="btn smallbtn" data-discard-admin-addon="'+i+'">Retirar da seleção</button></div>').join('')+'</div>':'';
  const renderPending=()=>{const node=target.querySelector('[data-admin-addon-pending]');if(node)node.innerHTML=pendingMarkup();};
  const refreshAddons=()=>{
@@ -2146,6 +2168,40 @@ function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients'
    renderPending();update();
  };
  target.addEventListener('click',ev=>{const b=ev.target.closest('[data-discard-admin-addon]');if(!b)return;const i=Number(b.dataset.discardAdminAddon);if(!Number.isInteger(i)||!pendingAddons[i])return;pendingAddons.splice(i,1);renderPending();update();});
+  const categoryField=frm.elements.category,procedureField=frm.elements.service,orderPanel=document.getElementById('admin-booking-order');
+ const optionMarkup=(items,value)=>items.map(([id,label])=>'<option value="'+e(id)+'"'+(id===value?' selected':'')+'>'+e(label)+'</option>').join('');
+ const refreshProcedures=(keep='')=>{
+   const rows=adminBookingProcedures(categoryField.value);
+   const next=rows.some(s=>s.id===keep)?keep:rows[0]?.id||'';
+   procedureField.innerHTML=optionMarkup(rows.map(s=>[s.id,s.name+' — '+money(s.price)]),next);
+   procedureField.value=next;
+ };
+ const orderRow=(id,label)=>'<div class="listrow" data-service-order-id="'+e(id)+'"><div style="display:flex;align-items:center;gap:10px"><button type="button" class="svc-reorder-handle" style="touch-action:none" data-service-reorder="'+e(id)+'" aria-label="Reordenar '+e(label)+' (arraste ou use as setas)" title="Arraste para reordenar"><span aria-hidden="true">⠿</span></button><h3 style="font-size:inherit;margin:0">'+e(label)+'</h3></div></div>';
+ const refreshOrder=()=>{
+   if(!orderPanel)return;
+   const cats=adminBookingCategories().filter(Boolean),procedures=adminBookingProcedures(categoryField.value);
+   orderPanel.querySelector('[data-booking-order-content]').innerHTML='<p class="small muted">Segure os seis pontos e arraste, ou use as setas do teclado. A ordem é salva automaticamente e também aparece no cadastro de serviços.</p>'+
+     (cats.length>1?'<strong>Categorias</strong><div data-service-order-grid data-booking-order="category">'+cats.map(n=>orderRow(n,n)).join('')+'</div>':'')+
+     '<strong>Procedimentos · '+e(categoryField.value||'Sem categoria')+'</strong>'+
+     (procedures.length>1?'<div data-service-order-grid data-booking-order="service">'+procedures.map(s=>orderRow(s.id,s.name)).join('')+'</div>':'<p class="small muted">Apenas um procedimento nesta categoria.</p>');
+ };
+ categoryField.addEventListener('change',()=>{refreshProcedures();refreshAddons();refreshOrder()});
+ if(orderPanel){
+   orderPanel.addEventListener('booking-reorder',async ev=>{
+     if(!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return notify('Aguarde a sincronização antes de ordenar.');
+     const {kind,from,to}=ev.detail;
+     const draft=kind==='category'?adminBookingCategoryOrderDraft(state,from,to):serviceOrderDraft(state,from,to);
+     if(!draft)return;
+     try{await masterCommit(draft,'Ordem salva.',()=>{
+       if(!frm.isConnected)return;
+       const selected=procedureField.value,category=categoryField.value;
+       categoryField.innerHTML=optionMarkup(adminBookingCategories().map(n=>[n,n||'Sem categoria']),category);
+       categoryField.value=category;refreshProcedures(selected);refreshOrder();
+       [...orderPanel.querySelectorAll('[data-booking-order="'+kind+'"] [data-service-reorder]')].find(el=>el.dataset.serviceReorder===from)?.focus({preventScroll:true});
+     });}catch(err){notify(err.message||'Não foi possível salvar a ordem.');}
+   });
+   refreshOrder();
+ }
  frm.elements.service.addEventListener('change',refreshAddons);frm.addEventListener('input',update);refreshAddons()}
 
 function pixAppointmentPanel(a){
@@ -3043,6 +3099,11 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
 function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
 // Pointer events cover mouse, pen and touch; the handle reserves the touch gesture.
+function dispatchServiceReorder(grid,from,to){
+ const kind=grid.dataset.bookingOrder;
+ if(kind)grid.dispatchEvent(new CustomEvent('booking-reorder',{bubbles:true,detail:{kind,from,to}}));
+ else void commitServiceOrder(from,to);
+}
 let serviceDrag=null;
 function clearServiceDrag(){
  const d=serviceDrag;if(!d)return;serviceDrag=null;
@@ -3069,13 +3130,14 @@ function updateServiceDrag(d){
 }
 function serviceDragScroll(d){
  if(serviceDrag!==d||!d.active)return;
- const edge=80,delta=d.y<edge?-Math.ceil((edge-d.y)/5):d.y>window.innerHeight-edge?Math.ceil((d.y-window.innerHeight+edge)/5):0;
- if(delta){window.scrollBy(0,delta);updateServiceDrag(d)}
+ const scrollBounds=d.grid.closest('.dialog-body')?.getBoundingClientRect(),edge=60,top=(scrollBounds?.top??0)+edge,bottom=(scrollBounds?.bottom??window.innerHeight)-edge,delta=d.y<top?-Math.ceil((top-d.y)/5):d.y>bottom?Math.ceil((d.y-bottom)/5):0;
+ if(delta){const scroll=d.grid.closest('.dialog-body');if(scroll)scroll.scrollBy(0,delta);else window.scrollBy(0,delta);updateServiceDrag(d)}
  d.frame=requestAnimationFrame(()=>serviceDragScroll(d));
 }
 document.addEventListener('pointerdown',ev=>{
- if(page!=='services'||tab!==''||filter||!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
+ if(!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
  const handle=ev.target.closest?.('[data-service-reorder]'),card=ev.target.closest?.('[data-service-order-id]'),grid=card?.parentElement;
+ if(!grid?.dataset.bookingOrder&&(page!=='services'||tab!==''||filter||!modalEl.classList.contains('hidden')))return;
  if(!card||!grid?.hasAttribute('data-service-order-grid')||(!handle&&(ev.pointerType!=='mouse'||ev.target.closest('button,a,input,select,textarea'))))return;
  const capture=handle||card;
  serviceDrag={pointer:ev.pointerId,capture,card,grid,x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,active:false,target:null};
@@ -3092,7 +3154,7 @@ document.addEventListener('pointerup',ev=>{
  const d=serviceDrag;if(!d||ev.pointerId!==d.pointer)return;
  if(d.active){d.x=ev.clientX;d.y=ev.clientY;updateServiceDrag(d)}
  const from=d.card.dataset.serviceOrderId,to=d.target?.dataset.serviceOrderId,active=d.active&&d.grid.isConnected;
- clearServiceDrag();if(active&&to){ev.preventDefault();void commitServiceOrder(from,to)}
+ clearServiceDrag();if(active&&to){ev.preventDefault();dispatchServiceReorder(d.grid,from,to)}
 });
 document.addEventListener('pointercancel',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
 document.addEventListener('lostpointercapture',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
@@ -3101,7 +3163,7 @@ document.addEventListener('keydown',ev=>{
  const h=ev.target.closest?.('[data-service-reorder]');if(!h||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
  const card=h.closest('[data-service-order-id]'),cards=[...card.parentElement.querySelectorAll('[data-service-order-id]')],i=cards.indexOf(card);
  const next=ev.key==='Home'?0:ev.key==='End'?cards.length-1:i+(['ArrowUp','ArrowLeft'].includes(ev.key)?-1:1);
- ev.preventDefault();if(cards[next]&&next!==i)void commitServiceOrder(card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
+ ev.preventDefault();if(cards[next]&&next!==i)dispatchServiceReorder(card.parentElement,card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
 });
 document.addEventListener('toggle',ev=>{const detail=ev.target;if(page!=='services'||filter||!detail.matches?.('details[data-service-category]')||!detail.isConnected)return;if(detail.open)serviceOpenCategories.add(detail.dataset.serviceCategory);else serviceOpenCategories.delete(detail.dataset.serviceCategory)},true);
 document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
