@@ -1197,16 +1197,18 @@ function inspirationCardSummary(item){
 let photoEditMode=false,photoArchivedView=false,photoSelected=new Set(),photoCategory=null,photoPreview=false,albumTab=null,albumPreview=false;
 function resetPhotoSelection(){photoEditMode=false;photoArchivedView=false;photoCategory=null;photoPreview=false;albumTab=null;albumPreview=false;photoSelected.clear();}
 const photoServiceCategory=(service)=>String(service?.cat||'').trim()||'Sem categoria';
+// Broken-nail replacement is a billable repair, not a catalogue offering.
+const photoIsBrokenNailReplacement=s=>[s?.cat,s?.name].some(v=>/\breposi(?:cao|coes)\s+(?:de\s+)?unhas?\s+quebradas?\b/.test(serviceSearchText(v).replace(/\s+/g,' ')));
 function photoPublicServices(source=state){
  const config=source.settings?.portalCategoryConfig||[],order=s=>Math.min(1000,...config.filter(c=>c.name===String(s.cat||'').trim()&&/^\d{1,3}$/.test(String(c.order))).map(c=>Number(c.order)));
  const compare=(a,b)=>String(a||'').localeCompare(String(b||''),'en-US');
  // Match portal_dispatch: visible, active primary services ordered by category order, category and name.
- return archiveRows('services',source).filter(s=>s.active===true&&!s.archivedAt&&!s.addonOnly&&!config.some(c=>c.name===String(s.cat||'').trim()&&c.visible===false)).sort((a,b)=>order(a)-order(b)||compare(a.cat,b.cat)||compare(a.name,b.name));
+ return archiveRows('services',source).filter(s=>s.active===true&&!s.archivedAt&&!s.addonOnly&&!photoIsBrokenNailReplacement(s)&&!config.some(c=>c.name===String(s.cat||'').trim()&&c.visible===false)).sort((a,b)=>order(a)-order(b)||compare(a.cat,b.cat)||compare(a.name,b.name));
 }
 function photoBaseRows(source=state){
  const servicePhotos=page==='services'&&tab==='servicePhotos';
  if(!servicePhotos&&page!=='gallery')return [];
- return archiveRows('gallery',source).filter(x=>isArchived(x)===photoArchivedView&&(servicePhotos?!!x.serviceId&&x.galleryRole!=='inspiration':!x.serviceId||x.galleryRole==='inspiration'));
+ return archiveRows('gallery',source).filter(x=>isArchived(x)===photoArchivedView&&(servicePhotos?!!x.serviceId&&x.galleryRole!=='inspiration'&&!photoIsBrokenNailReplacement(source.services.find(s=>s.id===x.serviceId)):!x.serviceId||x.galleryRole==='inspiration'));
 }
 function photoPublicRows(service,source=state){return archiveRows('gallery',source).filter(x=>x.serviceId===service.id&&x.galleryRole!=='inspiration'&&x.active===true&&!x.archivedAt&&/^https:\/\/[^\s]+$/.test(String(x.image||''))).slice(0,12);}
 function photoCategoryNames(source=state){
