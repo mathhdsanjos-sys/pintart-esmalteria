@@ -669,3 +669,16 @@
  details.card.panel:not([open])>:not(summary){display:none!important}
  details.card.panel[open]>.grid.split{min-width:0}
 }
+
+@media screen{
+ .client-history-results{display:grid;gap:14px;margin-top:16px;min-width:0}
+ .client-history-event{padding:14px;display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+ .client-history-event-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px}
+ .client-history-event-head>div{flex:1 1 190px;min-width:0}
+ .client-history-event-head .badge{white-space:normal;flex:0 1 auto;max-width:100%}
+ .client-history-details{border:1px solid var(--pt-border);border-radius:var(--pt-r);padding:10px 12px}
+ .client-history-details>summary{cursor:pointer;font-weight:600;line-height:1.5}
+ .client-history-details:not([open])>.client-history-fields{display:none!important}
+ .client-history-fields{display:grid;gap:10px;margin-top:12px}
+ .client-history-field{background:var(--pt-cream);border-radius:var(--pt-r);padding:12px;display:grid;gap:5px;overflow-wrap:anywhere;white-space:pre-wrap}
+}
