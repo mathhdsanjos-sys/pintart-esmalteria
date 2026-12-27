@@ -92,8 +92,35 @@ function adminFixtures(){
  out.push({name:"modal-despesa-fixa",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
  run('page="finance";tab="";render();ledgerForm()');
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="costCenter"/);
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="type"/);
+ assert.equal((nodes.get("app").innerHTML.match(/data-act="newLedgerMenu"/g)||[]).length,1);
+ assert.doesNotMatch(nodes.get("app").innerHTML,/data-act="newExpense"/);
+ run('newLedgerMenu()');
+ assert.match(nodes.get("modal").innerHTML,/Registrar entrada/);
+ assert.match(nodes.get("modal").innerHTML,/Registrar despesa/);
+ out.push({name:"modal-novo-lancamento",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
+ run('ledgerForm("","expense")');
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="type"/);
+ assert.match(nodes.get("modal").innerHTML,/Registrar despesa/);
+ run('ledgerForm()');
+
  assert.match(nodes.get("modal").innerHTML,/Criar nova categoria/);
  out.push({name:"modal-lancamento-financeiro",html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
+ 
+ run('page="finance";tab="fixed";reportMonth=currentMonth;render();fixedPost("f1",currentMonth)');
+ let fixedPostModal=nodes.get("modal").innerHTML;
+ assert.match(fixedPostModal,/<option value="A pagar" selected>Pendente de pagamento/);
+ assert.match(fixedPostModal,/Pagamento híbrido/);
+ out.push({name:"modal-despesa-pendente",html:nodes.get("app").innerHTML,modal:fixedPostModal});
+ run('fixedPost("f1",currentMonth,true)');
+ fixedPostModal=nodes.get("modal").innerHTML;
+ assert.match(fixedPostModal,/<option value="Pago" selected>Pago/);
+ out.push({name:"modal-despesa-paga",html:nodes.get("app").innerHTML,modal:fixedPostModal});
+ const hybrid=JSON.parse(run('JSON.stringify(getPayment({method:"Misto",amount:100,pay0:60,pay2:40}))'));
+ assert.deepEqual(hybrid.payments,[{method:"Pix",amount:60},{method:"Dinheiro",amount:40}]);
+ assert.throws(()=>run('getPayment({method:"Misto",amount:100,pay0:60,pay2:30})'),/soma/);
+ const received=JSON.parse(run('JSON.stringify(StudioRules.addClientEntry(state,"c",{mode:"receive",date:today,desc:"Recebimento teste",amount:100,method:"Misto",parts:{Pix:60,Dinheiro:40},confirmed:true},{today,id:()=>"synthetic-receipt"}).ledger.at(-1))'));
+ assert.equal(received.status,"Pago");assert.equal(received.amount,100);assert.deepEqual(received.payments,hybrid.payments);
   run("authPage()");out.push({name:"login",html:nodes.get("app").innerHTML});
  return out;
 }
@@ -267,6 +294,37 @@ async function main(){
   await page.waitForFunction(()=>state.settings.adminAvatarMode==='custom');
   assert.equal(await page.locator('.admin-profile-trigger img').getAttribute('src'),'https://example.invalid/brand.png');
   console.log("Compra agrupada, categoria nova e imagem do perfil: fluxo sintético aprovado.");
+  await page.evaluate(()=>{state.settings.fixedExpenses=[{id:"fixed-test",cat:"Internet",name:"Internet",amount:100,dueDay:1,startMonth:currentMonth,method:"Pix",reminderDays:3,active:true}];page="finance";tab="fixed";reportMonth=currentMonth;render()});
+  await page.locator('[data-act^="fixedPost:fixed-test:"]').first().click();
+  assert.equal(await page.locator('#f_status').inputValue(),'A pagar');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.fixedExpenseId==="fixed-test"&&x.status==="A pagar"));
+  await page.locator('[data-act^="fixedSettle:fixed-test:"]').first().click();
+  assert.equal(await page.locator('#f_status').inputValue(),'Pago');
+  await page.locator('#f_method').selectOption('Misto');
+  await page.locator('#f_pay0').fill('60');
+  await page.locator('#f_pay2').fill('40');
+  assert.match(await page.locator('#splitPaymentBalance').innerText(),/Total distribuído/);
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.fixedExpenseId==="fixed-test"&&x.status==="Pago"));
+  const fixedRows=await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test"));
+  assert.equal(fixedRows.length,1);assert.deepEqual(fixedRows[0].payments,[{method:"Pix",amount:60},{method:"Dinheiro",amount:40}]);
+  await page.locator('[data-act="ledger:'+fixedRows[0].id+'"]').first().click();
+  await page.locator('#f_status').selectOption('A pagar');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.fixedExpenseId==="fixed-test"&&x.status==="A pagar"));
+  assert.equal(await page.evaluate(()=>state.ledger.filter(x=>x.fixedExpenseId==="fixed-test").length),1);
+  console.log("Despesa fixa: pendente, híbrido, pago e reversão sem duplicar a competência.");
+  await page.evaluate(()=>{page="finance";tab="";render()});
+  await page.locator('[data-act="newLedgerMenu"]').click();
+  await page.locator('[data-act="newExpense"]').click();
+  assert.equal(await page.locator('#modalForm [name="type"]').count(),0);
+  await page.locator('#f_cat').selectOption('Marketing');
+  await page.locator('#f_amount').fill('25');
+  await page.locator('#modalForm button[type="submit"]').click();
+  await page.waitForFunction(()=>state.ledger.some(x=>x.cat==="Marketing"&&x.type==="Saída"&&x.amount===25));
+  console.log("Novo lançamento: categoria, direção predefinida e sem campos redundantes.");
+
 
   await page.goto("https://pintart.invalid/studio/admin-fixture");
   await page.addScriptTag({content:read("fiscal.js")+"\nwindow.FiscalFixture=StudioFiscal;"});

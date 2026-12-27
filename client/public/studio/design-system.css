@@ -641,3 +641,13 @@
  #app .content>.tabs>.tab:last-child:nth-child(odd){grid-column:1/-1}
  .panel:has(>.finance-period-controls)+.grid.kpis{margin-top:16px}
 }
+@media screen{
+ .ledger-entry-options{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+ .ledger-entry-options>.btn{min-height:48px;width:100%;justify-content:flex-start;white-space:normal}
+ .split-payment[hidden]{display:none!important}
+ #splitPaymentBalance{padding:10px 12px;border-radius:var(--pt-r);background:var(--pt-cream);line-height:1.4;font-weight:600}
+}
+@media screen{
+ .finance-detail-option:not([open])>.finance-detail-content,
+ .installment-purchase:not([open])>.purchase-detail{display:none!important}
+}
