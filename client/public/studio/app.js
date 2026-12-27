@@ -586,8 +586,29 @@ function installmentsView(){
 }
 function installmentCategoryOptions(){return expenseCategoryOptions()}
 function installmentInput(v){return financeCategoryInput(v)}
+
+function registeredSpendCards(){
+ const defaults=['Itaú — Pintart','InfinitePay — Pintart'];
+ return Array.isArray(state.settings.spendCards)?state.settings.spendCards:defaults.map((name,i)=>({id:'card-default-'+i,name,active:true}));
+}
+function spendCardsPanel(){
+ const rows=registeredSpendCards();
+ return panel('Cartões cadastrados','Identifique os cartões usados nas compras do estúdio; não informe números ou dados de segurança.',rows.length?rows.map(x=>'<div class="listrow"><div><strong>'+e(x.name)+'</strong><p class="small muted">'+(x.active===false?'Inativo para novas compras':'Disponível para novas compras')+'</p></div><div class="actions">'+btn(x.active===false?'Reativar':'Inativar','spendCardToggle:'+x.id,'smallbtn')+'</div></div>').join(''):empty('Nenhum cartão cadastrado.'),btn('Cadastrar cartão','spendCardNew','smallbtn','plus'));
+}
+function spendCardNew(){
+ form('Cadastrar cartão',field('name','Identificação do cartão','','text','required maxlength="100"',true),async v=>{
+ const name=String(v.name||'').trim();if(!name||name.length>100)throw Error('Informe a identificação do cartão.');
+ const cards=registeredSpendCards();if(cards.some(x=>x.name.toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR')))throw Error('Este cartão já está cadastrado.');
+ const draft=structuredClone(state);draft.settings.spendCards=[...cards,{id:id(),name,active:true}];await masterCommit(draft,'Cartão cadastrado.');
+ });
+}
+async function spendCardToggle(cid){
+ const cards=registeredSpendCards(),row=cards.find(x=>x.id===cid);if(!row)return;
+ const draft=structuredClone(state);draft.settings.spendCards=cards.map(x=>x.id===cid?{...x,active:x.active===false}:x);await masterCommit(draft,'Cartão atualizado. Compras anteriores preservadas.');
+}
+
 function installmentForm(){
- const known=[...new Set(['Itaú — Pintart','InfinitePay — Pintart',...state.ledger.filter(x=>x.installmentGroupId).map(x=>x.cardName).filter(Boolean)])];
+ const cards=registeredSpendCards(),known=[...new Set([...cards.filter(x=>x.active!==false).map(x=>x.name),...state.ledger.filter(x=>x.installmentGroupId).map(x=>x.cardName).filter(name=>name&&!cards.some(c=>c.name===name&&c.active===false))])];
  form('Compra parcelada',field('desc','Descrição da compra','','text','required maxlength="350"',true)+select('cat','Categoria',[...installmentCategoryOptions(),['__new__','+ Criar nova categoria…']],'Materiais',true)+
  '<div id="newInstallmentCategory" hidden style="grid-column:1/-1"><div class="field"><label for="f_newCategory">Nome da nova categoria</label><input id="f_newCategory" name="newCategory" type="text" maxlength="150" disabled></div></div>'+
  select('card','Cartão utilizado',[['','Selecione o cartão'],...known],'',true).replace('name="card"','name="card" required')+
@@ -617,7 +638,7 @@ function installmentPayForm(lid){
 function finance(){
  const tabs=tabbar([['','Fluxo de caixa'],['projection','Projeções'],['installments','Cartão e parcelas'],['monthly','Relatório mensal'],['daily','Resumo diário'],['margin','Margem por cliente'],['close','Fechamento mensal'],['billing','Cobrança'],['courseSales','Vendas de cursos'],['fixed','Despesas fixas'],['documents','Documentos e auditoria']]);
  if(tab==='projection')return head('Financeiro','Projeção de entradas, saídas e resultado.',btn('Novo lançamento','newLedgerMenu','primary','plus')+btn('Compra parcelada','installmentNew','','wallet'))+tabs+cashProjectionView();
- if(tab==='installments')return head('Financeiro','Controle de cartões, compras e vencimentos.',btn('Compra parcelada','installmentNew','primary','plus'))+tabs+installmentsView();
+ if(tab==='installments')return head('Financeiro','Controle de cartões, compras e vencimentos.',btn('Compra parcelada','installmentNew','primary','plus'))+tabs+spendCardsPanel()+installmentsView();
  if(tab==='daily')return head('Financeiro','Resumo de caixa e atendimentos por dia.',btn('Gerar resumo agora','dailyGenerate','primary','calendar'))+tabs+dailyReportPanel();
  if(tab==='documents')return head('Financeiro','Resumo de atendimentos, comprovantes e auditoria.',btn('Consultar resumo','attendanceReport','primary','download'))+tabs+financeDocumentsPage();
  if(tab==='courseSales')return head('Financeiro','Vendas, parcelas e recebimentos de cursos.',btn('Nova venda','courseSaleNew','primary','plus')+btn('Atualizar','courseSalesRefresh'))+tabs+courseSalesPage();
@@ -3693,7 +3714,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
 
  if(a==='ledgerToday'){period='day';ledgerAnchor=today;render();return}if(a==='ledgerShift'){try{const next=StudioFinancePeriod.shift(period,ledgerAnchor,Number(b));StudioFinancePeriod.bounds(period,next);ledgerAnchor=next;render()}catch{notify('Período inválido.')}return}if(a==='ledgerDrill'){ledgerAnchor=b.length===7?b+'-01':b;period=b.length===7?'month':'day';render();return}if(a==='ledgerPeriod')return ledgerPeriodForm();if(a==='courseSalesFor')return courseSalesNavigate(b);if(a==='courseSaleFromLedger')return courseSalesNavigate('',b);if(a==='courseSalesRefresh')return courseSalesLoad(salesCurrent?.id||'');if(a==='courseSalesAll'){salesFilter='';return courseSalesLoad()}if(a==='courseSalesBack'){salesCurrent=null;render();return courseSalesLoad()}if(a==='courseSaleOpen')return courseSalesLoad(b);if(a==='courseSaleNew')return courseSaleForm();if(a==='courseSalePay')return courseSalePaymentForm(b);if(a==='courseSaleCancel')return courseSaleCancel();if(a==='courseSaleReceipt')return courseSaleReceipt(b);if(a==='courseSaleAdjust')return courseSaleAdjustForm(b,c);
  if(a==='academyRefresh')return academyLoad(academyCurrent?.id||'');if(a==='academyOpen')return academyLoad(b);if(a==='academyBack'){academyCurrent=null;academyLesson=null;render();return academyLoad()}if(a==='academyCourse')return academyCourseForm(!!b);if(a==='academyModule')return academyModuleForm(b);if(a==='academyLessonNew'||a==='academyLessonEdit')return academyLessonForm(b,c);if(a==='academyEnroll')return academyEnrollForm();if(a==='academyEnrollToggle')return academyEnrollToggle(b);if(a==='academyCertificate')return academyCertificate(b);if(a==='academyCertificateEmail')return academyCertificate(b,'queue');if(a==='academyCertificateDownload')return academyCertificate(b,'download');if(a==='academyCopyCertificateCode')return academyCopyText(document.getElementById('academy-certificate-code')?.textContent,'Código de validação copiado.');if(a==='academyCopyCertificateMessage')return academyCopyText(document.getElementById('academy-certificate-message')?.textContent,'Mensagem copiada.');if(a==='academyCopyCode')return academyCopyCode(b);if(a==='academyCopyInvitation')return academyCopyInvitation();if(a==='academyInviteTest')return academyInviteTest();if(a==='academyInvite')return academyInvite(b);if(a==='academyInviteEmail')return academyInvite(b,true);if(a==='academyLessonOpen')return academyOpenLesson(b);if(a==='academyMaterialNew')return academyMaterialForm();if(a==='academyMaterialToggle')return academyMaterialToggle(b);if(a==='academyMaterialDownload')return academyMaterialDownload(b);if(a==='academyComment')return academyCommentForm(b);
- if(a==='predefinedEdit')return predefinedForm(b||'');if(a==='predefinedDelete')return predefinedDelete(b);if(a==='exam')return careExam(b);if(a==='nailPhoto')return showNailPhoto(b,c);if(a==='careTimeline')return careTimeline(b);if(a==='careClient')return refreshCare(b);if(a==='careRefresh')return refreshCare();if(a==='careWindow')return careWindow();if(a==='carePreview')return carePreview(b);if(a==='careWhats')return careWhats(b);if(a==='careOutcome')return careOutcome(b);if(a==='careDismiss')return careDismiss(b);if(a==='careFilter'){careFilter=b;render();return}if(a==='rule'&&['r3','r4','r5'].includes(b))return careRule(state.rules.find(x=>x.id===b));
+ if(a==='spendCardNew')return spendCardNew();if(a==='spendCardToggle')return spendCardToggle(b);if(a==='predefinedEdit')return predefinedForm(b||'');if(a==='predefinedDelete')return predefinedDelete(b);if(a==='exam')return careExam(b);if(a==='nailPhoto')return showNailPhoto(b,c);if(a==='careTimeline')return careTimeline(b);if(a==='careClient')return refreshCare(b);if(a==='careRefresh')return refreshCare();if(a==='careWindow')return careWindow();if(a==='carePreview')return carePreview(b);if(a==='careWhats')return careWhats(b);if(a==='careOutcome')return careOutcome(b);if(a==='careDismiss')return careDismiss(b);if(a==='careFilter'){careFilter=b;render();return}if(a==='rule'&&['r3','r4','r5'].includes(b))return careRule(state.rules.find(x=>x.id===b));
  if(a==='adminProfileMenu')return adminProfileMenu();if(a==='adminAvatar')return adminAvatarForm();if(a==='adminCompanyProfile')return go('profile');
  if(a==='businessHours')return settingsForm('businessHours');
  if(a==='agendaForecast')return agendaForecast();if(a==='agendaForecastShift'){const d=new Date(b+'-01T12:00:00');d.setMonth(d.getMonth()+Number(c));return agendaForecast(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));}if(a==='agendaPick'){if(StudioRules.isDate(b)){date=b;close();render();}return;}if(a==='clientAccount')return clientAccount(b);if(a==='clientMoney')return clientMoneyForm(b,c);if(a==='clientSettle')return clientMoneyForm(b,'receive',c);if(a==='agendaException')return agendaExceptionForm(b);if(a==='agendaExceptionRemove')return agendaExceptionRemove(b);
