@@ -247,7 +247,7 @@ function agendaOccupancy(week){
 }
 
 const archiveLabels={services:'Serviços',clients:'Clientes',stock:'Insumos',kits:'Kits descartáveis',suppliers:'Fornecedores',supplierQuotes:'Cotações',gallery:'Inspirações',products:'Produtos da vitrine',courses:'Publicações de cursos',notices:'Comunicados',fixedExpenses:'Despesas fixas'};
-const archiveRows=(type,source=state)=>type==='fixedExpenses'?(source.settings.fixedExpenses||[]):(source[type]||[]);
+const archiveRows=(type,source=state)=>type==='fixedExpenses'?(source.settings.fixedExpenses||[]):type==='services'?(source.services||[]).filter(x=>!x.deletedAt):(source[type]||[]);
 const isArchived=x=>!!x?.archivedAt;
 const activeRows=(type,source=state)=>archiveRows(type,source).filter(x=>!isArchived(x));
 const archiveButton=(type,key)=>btn('Arquivar','archive:'+type+':'+key,'smallbtn danger');
@@ -257,7 +257,7 @@ function archiveBlock(type,r,draft=state){
  const liveAppointment=a=>!['Concluído','Cancelado','No show','Falta'].includes(a.status);
  const serviceUsed=id=>draft.appointments.some(a=>(a.service===id||(a.addons||[]).some(x=>x.id===id))&&liveAppointment(a));
  const relevantService=x=>!isArchived(x)||serviceUsed(x.id);
- if(type==='services'&&draft.services.some(x=>x.id!==r.id&&relevantService(x)&&(x.replace===r.id||(x.allowedAddons||[]).includes(r.id))))return 'Retire este procedimento dos vínculos de adicionais ou substituições antes de arquivar.';
+ // Services retain their compatibility links on archive. Only final catalogue deletion removes them.
  if(type==='stock'){
   if(Number(r.open||0)>0||Number(r.sealed||0)>0||(draft.stockPackages||[]).some(x=>x.product===r.id&&['sealed','open'].includes(x.status)))return 'O insumo ainda tem saldo físico. Registre o consumo ou descarte corretamente antes de arquivar.';
   if(draft.services.some(x=>relevantService(x)&&(x.repairStock===r.id||String(x.recipe||'').split(',').some(v=>v.trim().split(':')[0]===r.id))))return 'Remova o insumo das fichas técnicas e dos reparos dos serviços antes de arquivar.';
@@ -273,13 +273,13 @@ function archiveBlock(type,r,draft=state){
 }
 function archiveDraft(type,key,restore,source=state,at=new Date().toISOString()){
  const draft=structuredClone(source),row=archiveRows(type,draft).find(r=>r.id===key);
- if(!Object.hasOwn(archiveLabels,type)||!row||isArchived(row)===!restore)throw Error('Registro indisponível ou já atualizado.');
+ if(!Object.hasOwn(archiveLabels,type)||!row||row.deletedAt||isArchived(row)===!restore)throw Error('Registro indisponível ou já atualizado.');
  if(!restore){const why=archiveBlock(type,row,draft);if(why)throw Error(why);
   row.archivedAt=at;
   if(type==='clients'){row.emailNotifications=false;row.maintenanceEmailConsent=false;row.slotAlerts=false;row.consent=false;}
   if(['services','suppliers','gallery','products','courses','notices','fixedExpenses'].includes(type)){row.archivedWasActive=row.active!==false;row.active=false;}
  }else{
-  if(type==='services'&&(draft.kits.some(x=>x.id===row.kit&&isArchived(x))||draft.stock.some(x=>isArchived(x)&&(x.id===row.repairStock||String(row.recipe||'').split(',').some(v=>v.trim().split(':')[0]===x.id)))||draft.services.some(x=>x.id===row.replace&&isArchived(x))))throw Error('Restaure primeiro os insumos, kit ou serviço substituto vinculados.');
+  if(type==='services'&&(draft.kits.some(x=>x.id===row.kit&&isArchived(x))||draft.stock.some(x=>isArchived(x)&&(x.id===row.repairStock||String(row.recipe||'').split(',').some(v=>v.trim().split(':')[0]===x.id)))))throw Error('Restaure primeiro os insumos ou kit vinculados.');
   if(type==='stock'&&draft.suppliers.some(x=>x.id===row.supplier&&isArchived(x)))throw Error('Restaure primeiro o fornecedor vinculado.');
   if(['services','suppliers','gallery','products','courses','notices','fixedExpenses'].includes(type))row.active=row.archivedWasActive!==false;
   delete row.archivedAt;delete row.archivedWasActive;
@@ -288,8 +288,29 @@ function archiveDraft(type,key,restore,source=state,at=new Date().toISOString())
 }
 function archivedRecords(type=''){
  const types=Object.hasOwn(archiveLabels,type)?[type]:Object.keys(archiveLabels);
- const body=types.map(t=>{const rows=archiveRows(t).filter(isArchived);return '<h3 class="report-section-title">'+e(archiveLabels[t])+'</h3>'+(rows.length?rows.map(r=>'<div class="listrow"><span><strong>'+e(archiveName(t,r))+'</strong><small>Arquivado em '+fmt(String(r.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:'+t+':'+r.id,'smallbtn')+'</div>').join(''):empty('Nenhum registro arquivado.'));}).join('');
+ const body=types.map(t=>{const rows=archiveRows(t).filter(isArchived);return '<h3 class="report-section-title">'+e(archiveLabels[t])+'</h3>'+(rows.length?rows.map(r=>'<div class="listrow"><span><strong>'+e(archiveName(t,r))+'</strong><small>Arquivado em '+fmt(String(r.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:'+t+':'+r.id,'smallbtn')+(t==='services'?btn('Excluir','serviceDelete:'+r.id,'smallbtn danger'):'')+'</div>').join(''):empty('Nenhum registro arquivado.'));}).join('');
  dialog('Cadastros arquivados','<div class="callout info">Os registros permanecem vinculados ao histórico. Restaurar devolve o cadastro à lista de uso.</div>'+body,null);
+}
+async function servicePendingPortal(row){
+ const waits=await StudioCloud.portalWaitlist(false),requests=await StudioCloud.portalAdminList();
+ if(!Array.isArray(requests)||!Array.isArray(waits?.waitlist))throw Error('Não foi possível conferir as reservas pendentes. Tente novamente.');
+ const match=x=>(x.service_id?x.service_id===row.id:x.service===row.name)||(x.addons||[]).some(a=>a.id===row.id);
+ const now=Date.now();
+ return requests.some(x=>x.status==='Solicitado'&&(!x.kind||x.kind==='booking')&&(!x.payment_expires_at||Date.parse(x.payment_expires_at)>now)&&match(x))||
+   waits.waitlist.some(x=>x.status==='Ofertada'&&(!x.expires_at||Date.parse(x.expires_at)>now)&&match(x));
+}
+function deleteServiceRecord(key){
+ const row=archiveRows('services').find(x=>x.id===key);if(!row)return;
+ const open=StudioRules.serviceOpenAppointments(state,key);
+ if(open.length){
+   const next=open.filter(a=>a.date>=today).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+   return dialog('Exclusão bloqueada · '+row.name,'<div class="callout"><strong>'+open.length+' atendimento(s) em aberto utilizam este serviço.</strong><p>'+e(next.length?'Próximo atendimento: '+fmt(next[0].date)+' · '+next[0].time+'.':'Ainda há atendimentos que precisam ser concluídos ou cancelados.')+'</p><p>'+(isArchived(row)?'O cadastro já está arquivado.':'Arquive para impedir novas reservas sem alterar os agendamentos existentes.')+' A exclusão será liberada ao encerrar todos os atendimentos.</p></div>'+(!isArchived(row)?'<div class="actions">'+btn('Arquivar agora','archive:services:'+key,'primary')+'</div>':''),null);
+ }
+ dialog('Excluir do catálogo · '+row.name,'<div class="callout"><strong>Esta ação não pode ser desfeita pelo painel.</strong><p>O serviço será removido das listas ativas e arquivadas, assim como dos vínculos de serviços futuros. O histórico, preços registrados, atendimentos, recibos e fotografias serão preservados.</p></div>',async()=>{
+   if(await servicePendingPortal(row))throw Error('Há solicitações de reserva ou horários oferecidos relacionados a este serviço. Trate-os antes de excluir.');
+   const draft=StudioRules.deleteServiceDraft(state,key);
+   await masterCommit(draft,'Serviço excluído do catálogo. Histórico preservado.');
+ },'Excluir do catálogo');
 }
 function archiveRecord(type,key,restore=false){
  if(!Object.hasOwn(archiveLabels,type))return;
@@ -298,11 +319,7 @@ function archiveRecord(type,key,restore=false){
  if(why)return dialog('Não foi possível arquivar','<div class="callout">'+e(why)+'</div>',null);
  const text=restore?'O registro voltará à lista de cadastros. O acesso de cliente, se bloqueado, deve ser liberado manualmente.':'O registro sairá das listas ativas, mas os vínculos e o histórico serão preservados. Você poderá restaurá-lo posteriormente.';
  dialog((restore?'Restaurar':'Arquivar')+' · '+archiveName(type,row),'<p>'+e(text)+'</p>'+(type==='clients'&&!restore?'<div class="callout info">Bloqueie o acesso ao portal e revogue vínculos antigos antes de arquivar. O sistema não encerrará atendimentos, nem apagará saldos.</div>':'')+(type==='services'&&!restore?'<div class="callout info">O serviço ficará indisponível para novas reservas no portal. Atendimentos já confirmados e registros anteriores serão mantidos.</div>':''),async()=>{
-  if(!restore&&type==='services'){
-   const waits=await StudioCloud.portalWaitlist(false),requests=await StudioCloud.portalAdminList();
-   const matches=x=>x.service_id===key||x.service===row.name;
-   if((waits?.waitlist||[]).some(x=>matches(x)&&['Aguardando','Ofertada'].includes(x.status))||(Array.isArray(requests)?requests:requests?.requests||[]).some(matches))throw Error('Resolva as solicitações pendentes para este serviço antes de arquivar.');
-  }
+  if(!restore&&type==='services'&&await servicePendingPortal(row))throw Error('Há solicitações de reserva ou horários oferecidos relacionados a este serviço. Confirme ou recuse antes de arquivar; os atendimentos já agendados serão preservados.');
   if(!restore&&type==='clients'){
    const access=await StudioCloud.phoneAdmin('status',key),launch=await StudioCloud.launch('status'),profile=launch.clients?.find(x=>x.id===key);
    if(!launch.integrity||!profile||access.enabled||profile.can_revoke)throw Error('Bloqueie o acesso na ficha da cliente e revogue eventual vínculo antigo em Preparar operação.');
@@ -367,7 +384,7 @@ function servicesCard(s,showCategory=false,reorder=false){
  (showCategory&&category?'<p class="small muted">'+e(category)+'</p>':'')+
  '<div class="svc-meta"><span>'+icon('clock')+' '+e(s.duration)+' min</span>'+(s.addonOnly?'':'<span>Manutenção: '+(s.maintenance?e(s.maintenance)+' dias':'—')+'</span>')+status(s.active?'Ativo':'Rascunho')+'</div>'+
  '<p class="small muted">'+e(s.addonOnly?'Serviço secundário · por unidade':'Serviço principal')+' · '+e(portalApprovalLabel(serviceReviewMode(s)))+' · '+photoCount+' foto(s)</p>'+
- '<div class="svc-card-actions">'+btn('Editar','service:'+s.id,'smallbtn','edit')+archiveButton('services',s.id)+'</div></article>';
+ '<div class="svc-card-actions">'+btn('Editar','service:'+s.id,'smallbtn','edit')+archiveButton('services',s.id)+btn('Excluir','serviceDelete:'+s.id,'smallbtn danger')+'</div></article>';
 }
 const serviceCards=(rows,showCategory=false,reorder=false)=>'<div class="svc-card-grid"'+(reorder?' data-service-order-grid':'')+'>'+rows.map(s=>servicesCard(s,showCategory,reorder)).join('')+'</div>';
 function serviceCategoryGroups(rows,query){
@@ -398,7 +415,7 @@ function services(){
  else if(tab==='prices')content=panel('Nova tabela de preços','Cadastre uma data de vigência e o novo valor por procedimento.',btn('Programar reajuste','revision','primary','plus')+'<div style="margin-top:12px">'+state.revisions.map(r=>'<div class="listrow"><span><strong>'+e(service(r.service).name)+'</strong><br><small>Vigência '+fmt(r.date)+'</small></span><b>'+money(r.price)+'</b>'+(r.date>today?btn('Cancelar','delete:revisions:'+r.id,'smallbtn danger'):status('Vigente / histórico'))+'</div>').join('')+(!state.revisions.length?empty('Nenhum reajuste programado.'):'')+'</div>');
  else if(tab==='archived'){
   const found=archived.filter(s=>serviceMatches(s,q));
-  content=panel('Serviços arquivados','Os registros permanecem vinculados ao histórico e podem ser restaurados.',found.length?'<div class="svc-archive-list">'+found.map(s=>'<div class="listrow"><span><strong>'+e(s.name)+'</strong><small>Arquivado em '+fmt(String(s.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:services:'+s.id,'smallbtn')+'</div>').join('')+'</div>':empty(q?'Nenhum serviço encontrado.':'Nenhum serviço arquivado.'));
+  content=panel('Serviços arquivados','Os registros permanecem vinculados ao histórico e podem ser restaurados.',found.length?'<div class="svc-archive-list">'+found.map(s=>'<div class="listrow"><span><strong>'+e(s.name)+'</strong><small>Arquivado em '+fmt(String(s.archivedAt).slice(0,10))+'</small></span>'+btn('Restaurar','restore:services:'+s.id,'smallbtn')+btn('Excluir','serviceDelete:'+s.id,'smallbtn danger')+'</div>').join('')+'</div>':empty(q?'Nenhum serviço encontrado.':'Nenhum serviço arquivado.'));
  }else if(tab==='all'){
   const found=rows.filter(s=>serviceMatches(s,q));
   content='<div class="svc-section-head"><h2>Todos os serviços</h2><small>'+found.length+' serviço'+(found.length===1?'':'s')+'</small></div>'+(found.length?serviceCards(found,true):empty('Nenhum serviço encontrado.'));
@@ -2132,7 +2149,154 @@ function adminAddonFields(sid,selected=[]){
 function addonSummary(lines){
  return (lines||[]).length?'<div class="card field full" style="padding:14px"><h3>Adicionais</h3>'+lines.map(x=>'<div class="listrow"><span>'+e(x.name)+' × '+e(x.qty)+'</span><strong>'+money(x.unitPrice*x.qty)+' · '+e(x.unitDuration*x.qty)+' min</strong></div>').join('')+'</div>':'';
 }
-function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!state.services.some(s=>s.active&&!s.addonOnly)){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]))+select('service','Procedimento',state.services.filter(s=>s.active&&!s.addonOnly).map(s=>[s.id,s.name+' — '+money(s.price)]),serviceId)+field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">'+select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>',async v=>{let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}const warnings=StudioRules.adminSlotWarnings(state,slot);if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');try{let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),refreshAddons=()=>{document.getElementById('admin-booking-addons').innerHTML=adminAddonFields(frm.elements.service.value);update()};frm.elements.service.addEventListener('change',refreshAddons);frm.addEventListener('input',update);refreshAddons()}
+function adminBookingRows(source=state){
+ return orderedServiceRows(activeRows('services',source).filter(s=>s.active&&!s.addonOnly),source);
+}
+function adminBookingCategories(source=state){
+ const rows=adminBookingRows(source),names=serviceCategoryNames(source).filter(name=>rows.some(s=>serviceCategoryName(s)===name));
+ if(rows.some(s=>!serviceCategoryName(s)))names.push('');
+ return names;
+}
+function adminBookingProcedures(category,source=state){
+ return adminBookingRows(source).filter(s=>serviceCategoryName(s)===category);
+}
+function adminBookingCategoryOrderDraft(source,from,to){
+ // Keep hidden/empty/archived categories and all visibility settings intact.
+ const names=serviceCategoryNames(source,true),group=adminBookingCategories(source).filter(Boolean);
+ const i=group.indexOf(from),j=group.indexOf(to);
+ if(i<0||j<0||i===j)return null;
+ group.splice(i,1);group.splice(j,0,from);
+ let k=0;const reordered=names.map(n=>group.includes(n)?group[k++]:n);
+ const draft=structuredClone(source),config=serviceCategoryConfig(source);
+ draft.settings.portalCategoryConfig=reordered.map((name,index)=>({visible:true,...config.find(c=>c.name===name),name,order:index+1}));
+ return draft;
+}
+function booking(serviceId='',publicMode=false,time=''){if(!activeRows('clients').length||!adminBookingRows().length){notify('Cadastre uma cliente e um serviço ativo primeiro.');return}if(publicMode&&!state.settings.publicOpen)return waitForm('',true);const categories=adminBookingCategories(),initial=adminBookingRows().find(s=>s.id===serviceId)||adminBookingProcedures(categories[0])[0];let f=select('client','Cliente',activeRows('clients').map(c=>[c.id,c.name]),'',true)+select('category','Categoria',categories.map(n=>[n,n||'Sem categoria']),serviceCategoryName(initial))+select('service','Procedimento',adminBookingProcedures(serviceCategoryName(initial)).map(s=>[s.id,s.name+' — '+money(s.price)]),initial.id)+(!publicMode?'<details class="field full card" style="padding:12px" id="admin-booking-order"><summary>Organizar ordem das categorias e procedimentos</summary><div data-booking-order-content></div></details>':'')+'<div class="field full" id="admin-booking-addons"></div><input type="hidden" name="extras" value="0">';const bookingDetails=select('status','Status',['Pendente','Confirmado'],publicMode?'Pendente':'Confirmado')+area('notes','Observações',portalPhoto?'Inspiração: '+(state.gallery.find(g=>g.id===portalPhoto)?.name||''):'');if(publicMode)f='<div class="callout info field full">Simulação com cliente de exemplo; não é um agendamento real.</div>'+f+check('accept','Li as condições de cancelamento, atraso, sinal e cuidados.',false);let pendingAddons=[],previousService='',availabilityKey='',selectionMode='',agendaRows=[],availability=null;
+ const timing=publicMode?field('date','Data',date,'date','required')+field('time','Horário',time||StudioRules.workHours(state.settings,date,true)?.start||state.settings.start,'time','required'):
+ '<section class="field full card" style="padding:14px" id="admin-booking-agenda"><h3>Escolha a data e o horário</h3><p class="small muted">Consulte a agenda após definir o serviço e os adicionais.</p>'+field('date','Data desejada',date,'date','required min="'+today+'"',true)+'<div class="actions" style="margin:10px 0;gap:8px"><button type="button" class="btn smallbtn" data-booking-day="-1" aria-label="Dia anterior">←</button><button type="button" class="btn smallbtn" data-booking-day="1" aria-label="Próximo dia">→</button><button type="button" class="btn primary" data-booking-check>Ver horários disponíveis</button></div><div data-booking-slots aria-live="polite"></div><input type="hidden" name="time" value=""></section>';
+ form('Novo agendamento',f+'<div class="summary field full" id="quote"></div>'+timing+bookingDetails,async v=>{StudioRules.assertAdminAddonDraft(pendingAddons);
+ const selection=addonSelection(document.getElementById('modalForm'));
+ if(!publicMode){
+   if(!v.time||!selectionMode||availabilityKey!==bookingKey(v))throw Error('Consulte a agenda e selecione um horário antes de confirmar.');
+   const before=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);
+   await freshAgenda();
+   const after=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);
+   if(before.price!==after.price||before.duration!==after.duration){invalidateAvailability();update();throw Error('O valor ou a duração mudou. Consulte os horários novamente.');}
+   if(availabilityKey!==bookingKey(values(frm))||values(frm).time!==v.time)throw Error('O formulário mudou. Consulte os horários novamente.');
+ }
+ let c=client(v.client),s=service(v.service),{duration,price,addons=[]}=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,selection);let last=c.last;if(publicMode&&!v.accept)throw Error('Confirme as condições para prosseguir.');if(v.date<today)throw Error('Escolha uma data atual ou futura.');if(publicMode){if(!StudioRules.workHours(state.settings,v.date))throw Error('Este dia não está liberado para agendamento online.');let limit=new Date(today+'T12:00:00');limit.setMonth(limit.getMonth()+state.settings.months);if(v.date>limit.toISOString().slice(0,10))throw Error('Data fora da janela de agendamento.');}if(s.max&&last&&v.date>day(s.max,last))throw Error('Prazo máximo excedido. Selecione '+service(s.replace).name+' para atualizar duração e valor.');if(publicMode&&c.noshow>=state.settings.maxNoShow&&state.settings.noShowAction==='Bloquear')throw Error('Agendamento online bloqueado. Procure atendimento manual.');const slot={date:v.date,time:v.time,duration};if(publicMode){StudioRules.checkSlot(state,slot);return notify('Simulação: horário disponível. Nenhum agendamento foi criado.');}StudioRules.assertAdminBookingHold(agendaRows,v.date,v.time,duration);
+ const warnings=StudioRules.adminSlotWarnings(state,slot);
+ if(selectionMode==='free'&&(warnings.length||(v.date===today&&mins(v.time)<mins(attendanceNow())))){invalidateAvailability();update();throw Error('Este horário não está mais disponível. Consulte a agenda novamente.');}
+ if(warnings.length&&!window.confirm('Encaixe administrativo — '+warnings.join(' ')+' Confirma mesmo assim? Este horário não será liberado no portal.'))return;const draft=structuredClone(state);draft.appointments.push({id:id(),client:v.client,service:v.service,date:v.date,time:v.time,duration,price,status:v.status,extras:Number(v.extras),notes:v.notes,inspiration:portalPhoto,...(addons.length?{addons}:{})});await masterCommit(draft,warnings.length?'Encaixe administrativo confirmado.':'Agendamento confirmado.',()=>{portalPhoto='';date=v.date;close();render()});},'Confirmar agendamento');const update=()=>{let v=values(document.getElementById('modalForm')),s=service(v.service),c=client(v.client),q=document.getElementById('quote');if(availabilityKey&&availabilityKey!==bookingKey(v)){invalidateAvailability();v=values(document.getElementById('modalForm'));}try{StudioRules.assertAdminAddonDraft(pendingAddons);let quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(document.getElementById('modalForm')));q.innerHTML='<strong>'+money(quote.price)+'</strong> · '+quote.duration+' min'+(s.max&&c.last&&v.date>day(s.max,c.last)?'<p class="negative">Prazo excedido: recomendado '+e(service(s.replace).name)+'.</p>':'');if(!publicMode&&v.time){const warnings=StudioRules.adminSlotWarnings(state,{date:v.date,time:v.time,duration:quote.duration});if(warnings.length)q.innerHTML+='<div class="callout field full"><strong>Encaixe administrativo</strong>'+warnings.map(w=>'<p>'+e(w)+'</p>').join('')+'<small>Somente você poderá confirmar este encaixe.</small></div>'}}catch(err){q.textContent=err.message}};const frm=modalEl.querySelector('form'),target=document.getElementById('admin-booking-addons'),agendaPanel=document.getElementById('admin-booking-agenda');
+ const bookingKey=v=>JSON.stringify([v.client,v.service,v.date,v.extras,addonSelection(frm)]);
+ const slotTarget=agendaPanel?.querySelector('[data-booking-slots]');
+ const invalidateAvailability=()=>{
+   if(publicMode||!agendaPanel)return;
+   availabilityKey='';selectionMode='';availability=null;frm.elements.time.value='';
+   slotTarget.innerHTML='<p class="small muted">Consulte os horários para esta configuração.</p>';
+ };
+ const freshAgenda=async()=>{
+   if(masterBusy||portalLoading||!StudioCloud.hasSession()||StudioCloud.hasPending()||StudioCloud.isBlocked())throw Error('Aguarde a sincronização da agenda e tente novamente.');
+   const epoch=workspaceEpoch;masterBusy=true;
+   try{
+     const rows=await StudioCloud.portalAdminList();if(!Array.isArray(rows))throw Error('Não foi possível conferir as pré-reservas.');const payload=await StudioCloud.load();
+     if(epoch!==workspaceEpoch||!StudioCloud.hasSession())throw Error('Sessão encerrada. Acesse novamente.');
+     state=hydrate(payload);lastSaved=JSON.stringify(state);portalRows=rows;portalRowsError='';agendaRows=rows;render();
+     if(!frm.isConnected)throw Error('O formulário foi fechado.');
+   }finally{masterBusy=false;}
+ };
+ const paintSlots=()=>{
+   const a=availability;if(!a||!slotTarget)return;
+   const timeValue=frm.elements.time.value;
+   slotTarget.innerHTML='<div class="summary"><strong>'+e(a.slots.length)+' horário(s) disponível(is)</strong><p class="small">'+(a.periods.length?a.periods.map(r=>e(r.start)+'–'+e(r.end)).join(' / '):'Dia sem expediente')+'</p></div>'+
+    (a.slots.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:12px 0">'+a.slots.map(r=>'<button type="button" class="btn '+(selectionMode==='free'&&timeValue===r.time?'primary':'')+'" data-booking-time="'+e(r.time)+'" aria-pressed="'+(selectionMode==='free'&&timeValue===r.time)+'">'+e(r.time)+'–'+e(r.end)+'</button>').join('')+'</div>':'<p class="small">Nenhuma vaga comporta toda a duração. Escolha outra data ou use um encaixe administrativo.</p>')+
+    (a.busy.length?'<details style="margin:10px 0"><summary>Ver horários ocupados e bloqueios ('+a.busy.length+')</summary>'+a.busy.map(b=>'<div class="listrow"><span>'+e(b.kind)+'</span><strong>'+e(b.time)+'–'+e(b.end)+'</strong></div>').join('')+'</details>':'')+
+    '<details style="margin:12px 0"'+(selectionMode==='override'?' open':'')+'><summary>Encaixe administrativo (horário manual)</summary><p class="small muted">Somente a profissional pode encaixar fora do expediente ou sobrepor atendimentos. Bloqueios pessoais e reservas pendentes continuam protegidos.</p><div class="actions" style="gap:8px"><input type="time" aria-label="Horário de encaixe" data-booking-override value="'+e(selectionMode==='override'?timeValue:'')+'"><button type="button" class="btn" data-booking-override-apply>Usar encaixe</button></div></details>'+
+    (timeValue?'<p class="summary"><strong>'+e(selectionMode==='override'?'Encaixe selecionado: ':'Horário selecionado: ')+e(timeValue)+'</strong></p>':'<p class="small muted">Selecione um horário para continuar.</p>');
+ };
+ if(agendaPanel)agendaPanel.addEventListener('click',async ev=>{
+   const b=ev.target.closest('button');if(!b)return;
+   if(b.hasAttribute('data-booking-day')){const next=day(Number(b.dataset.bookingDay),frm.elements.date.value||today);if(next<today)return;frm.elements.date.value=next;invalidateAvailability();update();return;}
+   if(b.hasAttribute('data-booking-check')){
+     if(masterBusy)return;
+     invalidateAvailability();const current=values(frm),key=bookingKey(current);
+     try{
+       StudioRules.assertAdminAddonDraft(pendingAddons);if(!StudioRules.isDate(current.date)||current.date<today)throw Error('Escolha uma data atual ou futura.');
+       b.disabled=true;slotTarget.textContent='Consultando a agenda atualizada…';
+       await freshAgenda();
+       if(key!==bookingKey(values(frm))){invalidateAvailability();return;}
+       const quote=StudioRules.bookingQuote(state,current.client,current.service,current.date,current.extras,addonSelection(frm));
+       availability=StudioRules.adminBookingAvailability(state,current.date,quote.duration,agendaRows,current.date===today?mins(attendanceNow()):0);
+       availabilityKey=key;paintSlots();update();
+     }catch(err){invalidateAvailability();slotTarget.textContent=err.message||'Não foi possível consultar a agenda.';}
+     finally{b.disabled=false;}
+     return;
+   }
+   if(!availability||availabilityKey!==bookingKey(values(frm)))return;
+   if(b.hasAttribute('data-booking-time')){
+     const t=b.dataset.bookingTime;if(!availability.slots.some(r=>r.time===t))return;
+     frm.elements.time.value=t;selectionMode='free';paintSlots();update();
+     [...slotTarget.querySelectorAll('[data-booking-time]')].find(el=>el.dataset.bookingTime===t)?.focus({preventScroll:true});return;
+   }
+   if(b.hasAttribute('data-booking-override-apply')){
+     const t=slotTarget.querySelector('[data-booking-override]').value,v=values(frm);
+     try{
+       const quote=StudioRules.bookingQuote(state,v.client,v.service,v.date,v.extras,addonSelection(frm));
+       StudioRules.assertAdminBookingHold(agendaRows,v.date,t,quote.duration);StudioRules.adminSlotWarnings(state,{date:v.date,time:t,duration:quote.duration});
+       frm.elements.time.value=t;selectionMode='override';paintSlots();update();
+     }catch(err){notify(err.message);}
+   }
+ });
+
+ const pendingMarkup=()=>pendingAddons.length?'<div class="callout" style="margin-top:12px"><strong>Adicionais mantidos, mas sem vínculo neste procedimento</strong><p class="small">As quantidades foram preservadas. Escolha um procedimento compatível ou retire individualmente o adicional que não será realizado.</p>'+pendingAddons.map((r,i)=>'<div class="listrow"><div><strong>'+e(r.name)+' × '+e(r.qty)+'</strong><small>'+e(r.reason)+'</small></div><button type="button" class="btn smallbtn" data-discard-admin-addon="'+i+'">Retirar da seleção</button></div>').join('')+'</div>':'';
+ const renderPending=()=>{const node=target.querySelector('[data-admin-addon-pending]');if(node)node.innerHTML=pendingMarkup();};
+ const refreshAddons=()=>{
+   const next=frm.elements.service.value;
+   // Read the outgoing fields *before* replacing them, even if one of the
+   // additional quantities now exceeds the destination service's limit.
+   const outgoing=addonSelection(frm).map(r=>({...r,name:StudioRules.compatibleAddons(state,previousService).find(a=>a.id===r.id)?.name||state.services.find(a=>a.id===r.id)?.name}));
+   const carried=StudioRules.carryAdminAddons(state,next,[...outgoing,...pendingAddons]);
+   pendingAddons=carried.pending;previousService=next;
+   target.innerHTML=adminAddonFields(next,carried.selected)+'<div data-admin-addon-pending></div>';
+   renderPending();update();
+ };
+ target.addEventListener('click',ev=>{const b=ev.target.closest('[data-discard-admin-addon]');if(!b)return;const i=Number(b.dataset.discardAdminAddon);if(!Number.isInteger(i)||!pendingAddons[i])return;pendingAddons.splice(i,1);renderPending();update();});
+  const categoryField=frm.elements.category,procedureField=frm.elements.service,orderPanel=document.getElementById('admin-booking-order');
+ const optionMarkup=(items,value)=>items.map(([id,label])=>'<option value="'+e(id)+'"'+(id===value?' selected':'')+'>'+e(label)+'</option>').join('');
+ const refreshProcedures=(keep='')=>{
+   const rows=adminBookingProcedures(categoryField.value);
+   const next=rows.some(s=>s.id===keep)?keep:rows[0]?.id||'';
+   procedureField.innerHTML=optionMarkup(rows.map(s=>[s.id,s.name+' — '+money(s.price)]),next);
+   procedureField.value=next;
+ };
+ const orderRow=(id,label)=>'<div class="listrow" data-service-order-id="'+e(id)+'"><div style="display:flex;align-items:center;gap:10px"><button type="button" class="svc-reorder-handle" style="touch-action:none" data-service-reorder="'+e(id)+'" aria-label="Reordenar '+e(label)+' (arraste ou use as setas)" title="Arraste para reordenar"><span aria-hidden="true">⠿</span></button><h3 style="font-size:inherit;margin:0">'+e(label)+'</h3></div></div>';
+ const refreshOrder=()=>{
+   if(!orderPanel)return;
+   const cats=adminBookingCategories().filter(Boolean),procedures=adminBookingProcedures(categoryField.value);
+   orderPanel.querySelector('[data-booking-order-content]').innerHTML='<p class="small muted">Segure os seis pontos e arraste, ou use as setas do teclado. A ordem é salva automaticamente e também aparece no cadastro de serviços.</p>'+
+     (cats.length>1?'<strong>Categorias</strong><div data-service-order-grid data-booking-order="category">'+cats.map(n=>orderRow(n,n)).join('')+'</div>':'')+
+     '<strong>Procedimentos · '+e(categoryField.value||'Sem categoria')+'</strong>'+
+     (procedures.length>1?'<div data-service-order-grid data-booking-order="service">'+procedures.map(s=>orderRow(s.id,s.name)).join('')+'</div>':'<p class="small muted">Apenas um procedimento nesta categoria.</p>');
+ };
+ categoryField.addEventListener('change',()=>{refreshProcedures();refreshAddons();refreshOrder()});
+ if(orderPanel){
+   orderPanel.addEventListener('booking-reorder',async ev=>{
+     if(!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return notify('Aguarde a sincronização antes de ordenar.');
+     const {kind,from,to}=ev.detail;
+     const draft=kind==='category'?adminBookingCategoryOrderDraft(state,from,to):serviceOrderDraft(state,from,to);
+     if(!draft)return;
+     try{await masterCommit(draft,'Ordem salva.',()=>{
+       if(!frm.isConnected)return;
+       const selected=procedureField.value,category=categoryField.value;
+       categoryField.innerHTML=optionMarkup(adminBookingCategories().map(n=>[n,n||'Sem categoria']),category);
+       categoryField.value=category;refreshProcedures(selected);refreshOrder();
+       [...orderPanel.querySelectorAll('[data-booking-order="'+kind+'"] [data-service-reorder]')].find(el=>el.dataset.serviceReorder===from)?.focus({preventScroll:true});
+     });}catch(err){notify(err.message||'Não foi possível salvar a ordem.');}
+   });
+   refreshOrder();
+ }
+ frm.elements.service.addEventListener('change',refreshAddons);frm.addEventListener('input',update);invalidateAvailability();refreshAddons();}
+
 function pixAppointmentPanel(a){
  const adv=StudioRules.pixAdvance(state,a.id),remaining=StudioRules.roundMoney(StudioRules.netPrice(a)-adv.received),active=['Pendente','Confirmado'].includes(a.status);
  return '<div class="card" style="padding:14px;margin:12px 0"><h3>Pix e recebimentos</h3>'+(StudioRules.discount(a)>0?'<div class="listrow"><span>Desconto de cashback</span><b>'+money(StudioRules.discount(a))+'</b></div>':'')+((active&&a.portalSignalRequired)?'<div class="listrow"><span>Sinal obrigatório</span><b>'+money(a.portalSignalRequired)+'</b></div>'+(adv.received<a.portalSignalRequired?'<p class="negative small">Aguardando sinal conferido; não confirme ou conclua.</p>':''):'')+'<div class="listrow"><span>Sinal recebido</span><b>'+money(adv.received)+'</b></div>'+(adv.refund?'<p class="muted small">Sinal integralmente estornado.</p>':'')+
@@ -2544,7 +2708,7 @@ function categoryCreateForm(){
  });
 }
 function categoryConfigForm(){
- const existing=[...new Set(state.services.map(s=>String(s.cat||'').trim()).filter(Boolean))];
+ const existing=[...new Set(state.services.filter(s=>!s.deletedAt).map(s=>String(s.cat||'').trim()).filter(Boolean))];
  const config=Array.isArray(state.settings.portalCategoryConfig)?state.settings.portalCategoryConfig:[];
  const names=[...new Set([...config.map(x=>x.name).filter(Boolean),...existing])];
  if(!names.length)return categoryCreateForm();
@@ -2588,20 +2752,21 @@ async function compressPublicExample(file){
   }throw Error('Não foi possível compactar a foto.');
  }finally{bmp.close()}
 }
-function serviceForm(sid='',presetCategory=''){if(sid&&archiveRows('services').some(x=>x.id===sid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');
+function serviceForm(sid='',presetCategory=''){if(sid&&state.services.some(x=>x.id===sid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');
  const s=state.services.find(x=>x.id===sid)||{id:id(),name:'',cat:presetCategory,price:0,duration:60,maintenance:21,max:0,replace:'',active:true,recipe:'',kit:'',secondary:false},gallery=activeRows('gallery');
  const primaryOnly=html=>html.replace(/^(<div class="field [^"]*)"/, '$1 svc-type-fields" data-service-type="primary" data-deadline-field="true"'+(s.addonOnly?' hidden':''));
  const addonOptions=activeRows('services').filter(x=>x.id!==s.id&&x.addonOnly===true);
+ const archivedAddonIds=StudioRules.preservedArchivedAddonLinks(state,s),archivedReplace=state.services.find(x=>x.id===s.replace&&x.archivedAt&&!x.deletedAt);
  const primaryOptions=activeRows('services').filter(x=>x.id!==s.id&&!x.addonOnly);
  const type=select('serviceType','Tipo de serviço',[['primary','Serviço principal'],['secondary','Serviço secundário (reposição ou reparo)']],s.addonOnly?'secondary':'primary',true);
- const addonConfig='<section class="field full svc-type-fields" data-service-type="primary"'+(s.addonOnly?' hidden':'')+'><h3>Serviços secundários permitidos</h3><p class="small muted">A cliente poderá selecionar a quantidade dos serviços vinculados junto com este atendimento.</p>'+(addonOptions.length?addonOptions.map((x,i)=>{const r=s.addonRates?.[x.id]||x;return '<div class="field full linked-addon-config">'+check('allowedAddon'+i,x.name,(s.allowedAddons||[]).includes(x.id))+field('addonName'+i,'Nome neste serviço',r.name,'text','maxlength="150"')+field('addonPrice'+i,'Valor neste serviço (R$)',r.price,'number','min="0" step=".01"')+field('addonDuration'+i,'Minutos neste serviço',r.duration,'number','min="1" max="1440" step="1"')+field('addonLimit'+i,'Quantidade máxima',r.addonMax||1,'number','min="1" max="20" step="1"')+select('addonApplication'+i,'Aplicação',[['decoration','Decoração / estética'],['repair','Reposição ou reparo']],r.applicationKind||(/repar|reposi|quebrad/i.test(x.name)?'repair':'decoration'))+area('addonRule'+i,'Observação de aplicação',r.rule||'')+'</div>'}).join(''):'<p class="small muted">Cadastre primeiro um serviço secundário.</p>')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'</section><section class="field full svc-type-fields" data-service-type="secondary"'+(!s.addonOnly?' hidden':'')+'><h3>Vincular aos serviços principais</h3><p class="small muted">O preço e a duração são por unidade. Informe qualquer número inteiro de minutos, a partir de 1. Não tem prazo próprio de manutenção e só pode ser agendado com os serviços principais vinculados.</p>'+field('addonMax','Quantidade máxima por atendimento',s.addonMax||(s.addonOnly?1:10),'number','min="1" max="20" step="1"')+(primaryOptions.length?primaryOptions.map((x,i)=>check('allowedPrimary'+i,x.name+' · '+x.cat,(x.allowedAddons||[]).includes(s.id))).join(''):'<p class="small muted">Nenhum serviço principal cadastrado.</p>')+'</section>';
+ const addonConfig='<section class="field full svc-type-fields" data-service-type="primary"'+(s.addonOnly?' hidden':'')+'><h3>Serviços secundários permitidos</h3><p class="small muted">A cliente poderá selecionar a quantidade dos serviços vinculados junto com este atendimento.</p>'+(addonOptions.length?addonOptions.map((x,i)=>{const r=s.addonRates?.[x.id]||x;return '<div class="field full linked-addon-config">'+check('allowedAddon'+i,x.name,(s.allowedAddons||[]).includes(x.id))+field('addonName'+i,'Nome neste serviço',r.name,'text','maxlength="150"')+field('addonPrice'+i,'Valor neste serviço (R$)',r.price,'number','min="0" step=".01"')+field('addonDuration'+i,'Minutos neste serviço',r.duration,'number','min="1" max="1440" step="1"')+field('addonLimit'+i,'Quantidade máxima',r.addonMax||1,'number','min="1" max="20" step="1"')+select('addonApplication'+i,'Aplicação',[['decoration','Decoração / estética'],['repair','Reposição ou reparo']],r.applicationKind||(/repar|reposi|quebrad/i.test(x.name)?'repair':'decoration'))+area('addonRule'+i,'Observação de aplicação',r.rule||'')+'</div>'}).join(''):'<p class="small muted">Cadastre primeiro um serviço secundário.</p>')+(archivedAddonIds.length?'<div class="callout small"><strong>Adicionais arquivados (vínculos preservados)</strong><p>'+archivedAddonIds.map(a=>e(service(a).name)).join(' · ')+'</p><small>Restaurar um adicional reativa o vínculo original.</small></div>':'')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'</section><section class="field full svc-type-fields" data-service-type="secondary"'+(!s.addonOnly?' hidden':'')+'><h3>Vincular aos serviços principais</h3><p class="small muted">O preço e a duração são por unidade. Informe qualquer número inteiro de minutos, a partir de 1. Não tem prazo próprio de manutenção e só pode ser agendado com os serviços principais vinculados.</p>'+field('addonMax','Quantidade máxima por atendimento',s.addonMax||(s.addonOnly?1:10),'number','min="1" max="20" step="1"')+(primaryOptions.length?primaryOptions.map((x,i)=>check('allowedPrimary'+i,x.name+' · '+x.cat,(x.allowedAddons||[]).includes(s.id))).join(''):'<p class="small muted">Nenhum serviço principal cadastrado.</p>')+'</section>';
 
  const linked=gallery.filter(g=>g.serviceId===s.id&&g.galleryRole!=='inspiration'),available=gallery.filter(g=>g.galleryRole!=='inspiration'&&(!g.serviceId||g.serviceId===s.id)&&publicHttps(g.image));
  const examples='<div class="field full"><h3>Fotos de exemplo</h3><p class="small muted">Vincule fotos de exemplo ou anexe novas. As imagens vinculadas aparecem em Serviços e Agenda, com o valor vigente do procedimento; ficam fora do álbum geral de inspirações. Só use fotos autorizadas para publicação.</p><div class="formgrid">'+available.map((g,i)=>'<label class="checkbox field full" style="display:flex;align-items:center;gap:10px;flex-direction:row"><input type="checkbox" name="example'+i+'" '+(g.serviceId===s.id?'checked':'')+'><img src="'+e(publicHttps(g.image))+'" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain;background:var(--bg);border-radius:8px">'+e(g.name)+(g.active?'':' (rascunho)')+'</label>').join('')+'</div><label for="service-photos">Anexar novas fotos (até 6 por vez)</label><input id="service-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"><small>As novas fotos ficam vinculadas a este procedimento e são publicadas no catálogo quando ativas.</small></div>';
  form(sid?'Editar serviço':'Novo serviço',
  field('name','Nome',s.name,'text','required',true)+field('cat','Categoria',s.cat,'text','required maxlength="100" list="pintart-service-categories"')+'<datalist id="pintart-service-categories">'+serviceCategoryNames().map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'+type+field('price','Valor (R$) — por unidade se secundário',s.price,'number','min="0" step=".01" required')+field('duration','Duração (min) — por unidade se secundário',s.duration,'number','min="'+(s.addonOnly?1:5)+'" max="1440" step="1" required')+
  area('description','Descrição para as clientes (o que está incluso)',s.description||'')+select('approvalMode','Confirmação de agendamento',portalApprovalOptions,serviceReviewMode(s),true)+addonConfig+examples+
- primaryOnly(field('maintenance','Prazo de manutenção (dias)',s.maintenance,'number','min="0"'))+primaryOnly(field('max','Limite desde manutenção (dias)',s.max,'number','min="0"'))+primaryOnly(select('replace','Substituto após prazo',[['','Nenhum'],...activeRows('services').filter(x=>x.id!==s.id&&!x.addonOnly).map(x=>[x.id,x.name])],s.replace))+select('kit','Kit descartável',[['','Nenhum'],...activeRows('kits').map(k=>[k.id,k.name])],s.kit,true)+area('recipe','Ficha técnica de estoque (somente ID:quantidade, separados por vírgula)',s.recipe)+select('repairStock','Insumo adicional por reparo',[['','Não configurado'],...activeRows('stock').map(p=>[p.id,p.name])],s.repairStock||'',true)+field('repairConsumption','Consumo por unha reparada',s.repairConsumption||0,'number','min="0" step=".000001"')+'<p class="muted field full small">IDs dos insumos: '+activeRows('stock').map(p=>e(p.id+': '+p.name)).join(' · ')+'</p>'+check('application','Aplicação inicial (ativa pós-venda quando a regra estiver ligada)',s.application===true)+'<div class="field full svc-type-fields" data-service-type="primary" data-deadline-field="true"'+(s.addonOnly?' hidden':'')+'>'+check('secondary','Não reiniciar prazo de manutenção',s.secondary)+'</div>'+check('active','Ativo no portal',s.active),async v=>{
+ primaryOnly(field('maintenance','Prazo de manutenção (dias)',s.maintenance,'number','min="0"'))+primaryOnly(field('max','Limite desde manutenção (dias)',s.max,'number','min="0"'))+primaryOnly(select('replace','Substituto após prazo',[['','Nenhum'],...activeRows('services').filter(x=>x.id!==s.id&&!x.addonOnly).map(x=>[x.id,x.name]),...(archivedReplace?[[archivedReplace.id,archivedReplace.name+' · Arquivado']]:[])],s.replace))+select('kit','Kit descartável',[['','Nenhum'],...activeRows('kits').map(k=>[k.id,k.name])],s.kit,true)+area('recipe','Ficha técnica de estoque (somente ID:quantidade, separados por vírgula)',s.recipe)+select('repairStock','Insumo adicional por reparo',[['','Não configurado'],...activeRows('stock').map(p=>[p.id,p.name])],s.repairStock||'',true)+field('repairConsumption','Consumo por unha reparada',s.repairConsumption||0,'number','min="0" step=".000001"')+'<p class="muted field full small">IDs dos insumos: '+activeRows('stock').map(p=>e(p.id+': '+p.name)).join(' · ')+'</p>'+check('application','Aplicação inicial (ativa pós-venda quando a regra estiver ligada)',s.application===true)+'<div class="field full svc-type-fields" data-service-type="primary" data-deadline-field="true"'+(s.addonOnly?' hidden':'')+'>'+check('secondary','Não reiniciar prazo de manutenção',s.secondary)+'</div>'+check('active','Ativo no portal',s.active),async v=>{
   if(!portalApprovalOptions.some(o=>o[0]===v.approvalMode)||String(v.description||'').length>1200)throw Error('Informe uma descrição de até 1.200 caracteres e uma regra de aprovação válida.');
   const recipe=StudioRules.parseRecipe(v.recipe,activeRows('stock')).map(x=>x.pid+':'+x.q).join(','),repairConsumption=StudioRules.number(v.repairConsumption,'Consumo adicional',0);
   if(v.repairStock&&repairConsumption<=0)throw Error('Informe o consumo por reparo.');if(!v.repairStock&&repairConsumption>0)throw Error('Selecione o insumo para reparos.');
@@ -2610,8 +2775,9 @@ function serviceForm(sid='',presetCategory=''){if(sid&&archiveRows('services').s
   const {description,approvalMode,name,cat,price,duration,maintenance,max,replace,kit,repairStock}=v;
   const isAddon=v.serviceType==='secondary';
   if(!['primary','secondary'].includes(v.serviceType))throw Error('Selecione o tipo de serviço.');
-  const item={...s,name,cat:cat.trim(),addonOnly:isAddon,addonMax:isAddon?StudioRules.number(v.addonMax||1,'Quantidade máxima',1,20,true):(s.addonMax||1),allowedAddons:isAddon?[]:addonOptions.filter((x,i)=>v['allowedAddon'+i]).map(x=>x.id),addonReminder:isAddon?'':String(v.addonReminder||'').trim(),description:description.trim(),approvalMode,reviewMode:approvalMode,price:StudioRules.roundMoney(StudioRules.number(price,'Preço')),duration:StudioRules.serviceDuration(duration,isAddon),maintenance:isAddon?0:StudioRules.number(maintenance||0,'Prazo de manutenção',0,3650,true),max:isAddon?0:StudioRules.number(max||0,'Limite de manutenção',0,3650,true),replace:isAddon?'':replace,kit,repairStock,recipe,repairConsumption,application:isAddon?false:!!v.application,secondary:isAddon||!!v.secondary,active:!!v.active};
+  const item={...s,name,cat:cat.trim(),addonOnly:isAddon,addonMax:isAddon?StudioRules.number(v.addonMax||1,'Quantidade máxima',1,20,true):(s.addonMax||1),allowedAddons:isAddon?[]:[...addonOptions.filter((x,i)=>v['allowedAddon'+i]).map(x=>x.id),...archivedAddonIds],addonReminder:isAddon?'':String(v.addonReminder||'').trim(),description:description.trim(),approvalMode,reviewMode:approvalMode,price:StudioRules.roundMoney(StudioRules.number(price,'Preço')),duration:StudioRules.serviceDuration(duration,isAddon),maintenance:isAddon?0:StudioRules.number(maintenance||0,'Prazo de manutenção',0,3650,true),max:isAddon?0:StudioRules.number(max||0,'Limite de manutenção',0,3650,true),replace:isAddon?'':replace,kit,repairStock,recipe,repairConsumption,application:isAddon?false:!!v.application,secondary:isAddon||!!v.secondary,active:!!v.active};
   if(!isAddon)item.addonRates=Object.fromEntries(addonOptions.flatMap((x,i)=>v['allowedAddon'+i]?[[x.id,{name:String(v['addonName'+i]||x.name).trim(),price:StudioRules.roundMoney(StudioRules.number(v['addonPrice'+i],'Valor do adicional',0)),duration:StudioRules.serviceDuration(v['addonDuration'+i],true),addonMax:StudioRules.number(v['addonLimit'+i],'Quantidade máxima',1,20,true),applicationKind:v['addonApplication'+i]==='repair'?'repair':'decoration',rule:String(v['addonRule'+i]||'').slice(0,500),active:true}]]:[]));
+  if(!isAddon)for(const aid of archivedAddonIds)if(s.addonRates?.[aid])item.addonRates[aid]=structuredClone(s.addonRates[aid]);
   if(item.addonReminder.length>500)throw Error('O lembrete deve ter até 500 caracteres.');
   if(!item.addonOnly&&state.services.some(x=>x.id!==item.id&&(x.allowedAddons||[]).includes(item.id)))throw Error('Remova os vínculos de adicional antes de transformar este serviço em principal.');
   if(isAddon&&!s.addonOnly&&((state.appointments||[]).some(a=>a.service===s.id&&['Pendente','Confirmado'].includes(a.status))||state.services.some(x=>x.replace===s.id)||(s.allowedAddons||[]).length))throw Error('Este serviço principal possui agendamentos ou vínculos. Remova-os antes de alterar seu tipo.');
@@ -2837,9 +3003,12 @@ function bindInspirationAddons(item){
  picker.addEventListener('change',()=>render());role.addEventListener('change',()=>render());rows.addEventListener('change',update);
  render(item.inspirationAddons||[]);
 }
+function preservedInspirationLinks(item,source=state){
+ return inspirationLinks(item).filter(link=>[link.serviceId,...(link.addons||[]).map(a=>a.id)].some(id=>source.services.some(s=>s.id===id&&s.archivedAt)));
+}
 function multiInspirationMarkup(item){
- const links=inspirationLinks(item),services=activeRows('services').filter(x=>x.active&&!x.addonOnly);
- return '<div class="field full" id="multi-inspiration-links"><h3>Serviços e composição de cada inspiração</h3><p class="small muted">Marque os procedimentos compatíveis. Defina apenas a decoração de cada opção. Os reparos vinculados ao serviço ficam disponíveis para a cliente no agendamento, sem inclusão automática.</p>'+services.map((x,i)=>{const l=links.find(z=>z.serviceId===x.id);return '<details class="linked-addon-config" '+(l?'open':'')+'><summary>'+e(x.cat+' · '+x.name)+'</summary><label><input type="checkbox" data-inspiration-service="'+e(x.id)+'" '+(l?'checked':'')+'> Disponível neste catálogo</label><div data-inspiration-config="'+e(x.id)+'">'+inspirationAddonMarkup(x.id,l?.addons||[]).replaceAll('id="inspiration-addon-','id="inspiration-'+e(x.id)+'-addon-').replaceAll('for="inspiration-addon-','for="inspiration-'+e(x.id)+'-addon-').replace('id="inspiration-combination-total"','data-multi-total')+'</div></details>'}).join('')+'</div>';
+ const links=inspirationLinks(item),preserved=preservedInspirationLinks(item),services=activeRows('services').filter(x=>x.active&&!x.addonOnly&&!preserved.some(l=>l.serviceId===x.id));
+ return '<div class="field full" id="multi-inspiration-links"><h3>Serviços e composição de cada inspiração</h3><p class="small muted">Marque os procedimentos compatíveis. Defina apenas a decoração de cada opção. Os reparos vinculados ao serviço ficam disponíveis para a cliente no agendamento, sem inclusão automática.</p>'+services.map((x,i)=>{const l=links.find(z=>z.serviceId===x.id);return '<details class="linked-addon-config" '+(l?'open':'')+'><summary>'+e(x.cat+' · '+x.name)+'</summary><label><input type="checkbox" data-inspiration-service="'+e(x.id)+'" '+(l?'checked':'')+'> Disponível neste catálogo</label><div data-inspiration-config="'+e(x.id)+'">'+inspirationAddonMarkup(x.id,l?.addons||[]).replaceAll('id="inspiration-addon-','id="inspiration-'+e(x.id)+'-addon-').replaceAll('for="inspiration-addon-','for="inspiration-'+e(x.id)+'-addon-').replace('id="inspiration-combination-total"','data-multi-total')+'</div></details>'}).join('')+(preserved.length?'<div class="callout small"><strong>Composições indisponíveis (vínculo preservado)</strong><p>Alguns serviços ou adicionais foram arquivados ou excluídos. As fotos continuam guardadas. Desmarque somente se desejar retirar este vínculo da inspiração.</p>'+preserved.map((l,i)=>'<label class="checkbox field full"><input type="checkbox" data-preserved-inspiration="'+i+'" checked>'+e(service(l.serviceId).name)+' · '+e((l.addons||[]).map(a=>a.qty+' × '+service(a.id).name).join(' · '))+'</label>').join('')+'</div>':'')+'</div>';
 }
 function readMultiInspiration(form){
  return [...form.querySelectorAll('[data-inspiration-service]:checked')].map(el=>({serviceId:el.dataset.inspirationService,addons:inspirationAddonSelection(el.closest('details').querySelector('[data-inspiration-config]'))}));
@@ -2864,7 +3033,7 @@ function contentForm(type,cid=''){
    if(type==='gallery'&&v.serviceId&&!draft.services.some(s=>s.id===v.serviceId&&!s.addonOnly))throw Error('Serviço indisponível.');if(type==='gallery'&&v.galleryRole==='service_example'&&!v.serviceId)throw Error('Vincule um serviço à foto de exemplo.');
    const {newCategory,...saved}=v,item={...c,...saved,cat:category,active:!!v.active},i=draft[type].findIndex(x=>x.id===c.id);
    if(type==='gallery'){
-    if(v.galleryRole==='inspiration'){item.inspirationLinks=readMultiInspiration(document.getElementById('modalForm'));for(const link of item.inspirationLinks)StudioRules.inspirationQuote(draft,link.serviceId,today,link.addons);item.serviceId='';item.inspirationAddons=[];}
+    if(v.galleryRole==='inspiration'){const form=document.getElementById('modalForm'),editable=readMultiInspiration(form),preserved=preservedInspirationLinks(c);for(const link of editable)StudioRules.inspirationQuote(draft,link.serviceId,today,link.addons);item.inspirationLinks=[...editable,...[...form.querySelectorAll('[data-preserved-inspiration]:checked')].map(el=>preserved[Number(el.dataset.preservedInspiration)]).filter(Boolean)];item.serviceId='';item.inspirationAddons=[];}
     else{delete item.inspirationLinks;item.inspirationAddons=[];}
    }
    if(i===-1)draft[type].push(item);else draft[type][i]=item;
@@ -3025,9 +3194,14 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
    catch(err){notify(err.message+' Confira o Perfil e os parâmetros de sinal.');return}
    if(!window.confirm('Ao ativar, clientes autenticadas com atendimento ativo poderão receber a chave Pix, nome e cidade do recebedor para pagar o sinal. Confira a conta cadastrada. Ativar?'))return;
  }
- state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
+ state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='serviceDelete')return deleteServiceRecord(b);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
 function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
 // Pointer events cover mouse, pen and touch; the handle reserves the touch gesture.
+function dispatchServiceReorder(grid,from,to){
+ const kind=grid.dataset.bookingOrder;
+ if(kind)grid.dispatchEvent(new CustomEvent('booking-reorder',{bubbles:true,detail:{kind,from,to}}));
+ else void commitServiceOrder(from,to);
+}
 let serviceDrag=null;
 function clearServiceDrag(){
  const d=serviceDrag;if(!d)return;serviceDrag=null;
@@ -3054,13 +3228,14 @@ function updateServiceDrag(d){
 }
 function serviceDragScroll(d){
  if(serviceDrag!==d||!d.active)return;
- const edge=80,delta=d.y<edge?-Math.ceil((edge-d.y)/5):d.y>window.innerHeight-edge?Math.ceil((d.y-window.innerHeight+edge)/5):0;
- if(delta){window.scrollBy(0,delta);updateServiceDrag(d)}
+ const scrollBounds=d.grid.closest('.dialog-body')?.getBoundingClientRect(),edge=60,top=(scrollBounds?.top??0)+edge,bottom=(scrollBounds?.bottom??window.innerHeight)-edge,delta=d.y<top?-Math.ceil((top-d.y)/5):d.y>bottom?Math.ceil((d.y-bottom)/5):0;
+ if(delta){const scroll=d.grid.closest('.dialog-body');if(scroll)scroll.scrollBy(0,delta);else window.scrollBy(0,delta);updateServiceDrag(d)}
  d.frame=requestAnimationFrame(()=>serviceDragScroll(d));
 }
 document.addEventListener('pointerdown',ev=>{
- if(page!=='services'||tab!==''||filter||!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
+ if(!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
  const handle=ev.target.closest?.('[data-service-reorder]'),card=ev.target.closest?.('[data-service-order-id]'),grid=card?.parentElement;
+ if(!grid?.dataset.bookingOrder&&(page!=='services'||tab!==''||filter||!modalEl.classList.contains('hidden')))return;
  if(!card||!grid?.hasAttribute('data-service-order-grid')||(!handle&&(ev.pointerType!=='mouse'||ev.target.closest('button,a,input,select,textarea'))))return;
  const capture=handle||card;
  serviceDrag={pointer:ev.pointerId,capture,card,grid,x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,active:false,target:null};
@@ -3077,7 +3252,7 @@ document.addEventListener('pointerup',ev=>{
  const d=serviceDrag;if(!d||ev.pointerId!==d.pointer)return;
  if(d.active){d.x=ev.clientX;d.y=ev.clientY;updateServiceDrag(d)}
  const from=d.card.dataset.serviceOrderId,to=d.target?.dataset.serviceOrderId,active=d.active&&d.grid.isConnected;
- clearServiceDrag();if(active&&to){ev.preventDefault();void commitServiceOrder(from,to)}
+ clearServiceDrag();if(active&&to){ev.preventDefault();dispatchServiceReorder(d.grid,from,to)}
 });
 document.addEventListener('pointercancel',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
 document.addEventListener('lostpointercapture',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
@@ -3086,7 +3261,7 @@ document.addEventListener('keydown',ev=>{
  const h=ev.target.closest?.('[data-service-reorder]');if(!h||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
  const card=h.closest('[data-service-order-id]'),cards=[...card.parentElement.querySelectorAll('[data-service-order-id]')],i=cards.indexOf(card);
  const next=ev.key==='Home'?0:ev.key==='End'?cards.length-1:i+(['ArrowUp','ArrowLeft'].includes(ev.key)?-1:1);
- ev.preventDefault();if(cards[next]&&next!==i)void commitServiceOrder(card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
+ ev.preventDefault();if(cards[next]&&next!==i)dispatchServiceReorder(card.parentElement,card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
 });
 document.addEventListener('toggle',ev=>{const detail=ev.target;if(page!=='services'||filter||!detail.matches?.('details[data-service-category]')||!detail.isConnected)return;if(detail.open)serviceOpenCategories.add(detail.dataset.serviceCategory);else serviceOpenCategories.delete(detail.dataset.serviceCategory)},true);
 document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
