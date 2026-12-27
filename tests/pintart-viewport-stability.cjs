@@ -406,11 +406,53 @@ async function appointmentsInteractions(page){
  assert.deepEqual(await page.evaluate(()=>window.appliedRepair.addons),[]);
  await history.locator("#appointment-month").selectOption("");
  await page.evaluate(()=>window.testPortalOrder({tab_order:["appointments","booking","overview"]}));
- assert.deepEqual(await page.locator(".customer-tabs [data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(x=>x.dataset.customerTab)),["appointments","booking","overview"]);
+ assert.deepEqual(await page.locator(".customer-menu-grid [data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(x=>x.dataset.customerTab)),["appointments","booking","services"]);
  assert.equal(await page.locator('[data-customer-tab="appointments"]').getAttribute("aria-current"),"page");
  assert.ok(await history.isVisible());
- console.log("Meus agendamentos: todos os meses em ordem, filtro, histórico, reparos, bloqueio de conflito e reordenação sem perder a aba.");
+ assert.ok(await page.locator(".customer-main-menu").isHidden());
+ await page.locator('[data-customer-tab="overview"]').click();
+ assert.ok(await page.locator(".customer-main-menu").isVisible());
+ assert.ok(await history.isHidden());
+ assert.equal(await page.locator(".customer-menu-grid [data-customer-tab]").first().getAttribute("data-customer-tab"),"appointments");
+ console.log("Meus agendamentos: todos os meses em ordem, filtro, histórico, reparos, bloqueio de conflito e reordenação sem perder a tela.");
  await page.evaluate(()=>window.testPortalOrder(window.fixture.content));
+}
+async function customerMenuInteractions(page){
+ const menu=page.locator(".customer-main-menu"),grid=menu.locator(".customer-menu-grid"),back=page.locator(".customer-menu-back");
+ assert.equal(await page.locator(".customer-tabs").count(),0);
+ assert.equal(await grid.count(),1);
+ assert.equal(await page.locator(".overview-shortcut-grid").count(),1);
+ await grid.locator('[data-customer-tab="academy"]').waitFor({state:"visible"});
+ assert.equal(await grid.locator("[data-customer-tab]:visible").count(),11);
+ assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),11);
+ assert.ok(await back.isHidden());
+ await grid.locator('[data-customer-tab="notifications"] [data-menu-badge]').waitFor({state:"visible"});
+ assert.match(await grid.locator('[data-customer-tab="notifications"]').innerText(),/Notificações.*1 novo/s);
+ for(const width of [320,390,768,1280,1920]){
+  await page.setViewportSize({width,height:width<600?667:900});
+  const layout=await grid.evaluate(el=>({columns:getComputedStyle(el).gridTemplateColumns.split(" ").length,icon:el.querySelector("svg").getBoundingClientRect().width,body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
+  assert.equal(layout.columns,width<=900?2:4);
+  assert.ok(layout.icon>=27&&layout.body<=layout.viewport+2,JSON.stringify(layout));
+ }
+ await page.setViewportSize({width:390,height:844});
+ await grid.locator('[data-customer-tab="booking"]').click();
+ assert.ok(await menu.isHidden()&&await back.isVisible());
+ await page.locator("#booking-category").selectOption({label:"Alongamento"});
+ await page.locator("#service").selectOption("s");
+ await page.locator("#qty-r").selectOption("2");
+ await page.locator("#date").fill("2027-01-08");
+ await page.locator("#date").blur();
+ await page.evaluate(()=>{window.fixture.content.tab_order=["finance","appointments","booking","overview"];document.dispatchEvent(new Event("visibilitychange"))});
+ await page.waitForFunction(()=>document.querySelector(".customer-menu-grid [data-customer-tab]").dataset.customerTab==="finance");
+ assert.equal(await page.locator("#service").inputValue(),"s");
+ assert.equal(await page.locator("#qty-r").inputValue(),"2");
+ assert.equal(await page.locator("#date").inputValue(),"2027-01-08");
+ assert.ok(await page.locator(".customer-grid").isVisible()&&await menu.isHidden());
+ await back.locator("button").click();
+ assert.ok(await menu.isVisible()&&await back.isHidden());
+ assert.deepEqual(await grid.locator("[data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.dataset.customerTab)),["finance","appointments","booking"]);
+ await page.evaluate(()=>{delete window.fixture.content.tab_order;window.testPortalOrder(window.fixture.content)});
+ console.log("Menu único: 11 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
@@ -424,11 +466,13 @@ async function main(){
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
   await profileInteractions(page);
-  await page.evaluate(()=>{close();StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="portalShare";tab="tabs";render()});
+  await page.evaluate(()=>{close();StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart",portalTabOrder:["overview","notifications","services","booking","appointments"]},ledger:[]});page="portalShare";tab="tabs";render()});
   await page.locator('[data-act="portalTabMove:appointments:up"]').click();
-  await page.waitForFunction(()=>state.settings.portalTabOrder[3]==="appointments");
-  assert.equal(await page.locator("[data-portal-tab-order]").nth(3).getAttribute("data-portal-tab-order"),"appointments");
-  console.log("Ordem das abas: persistência administrativa e renderização imediata.");
+  await page.waitForFunction(()=>state.settings.portalTabOrder[2]==="appointments");
+  assert.equal(await page.locator("[data-portal-tab-order]").nth(2).getAttribute("data-portal-tab-order"),"appointments");
+  assert.equal(await page.locator('[data-portal-tab-order="overview"]').count(),0);
+  assert.deepEqual(await page.evaluate(()=>state.settings.portalTabOrder.slice(0,4)),["notifications","services","appointments","booking"]);
+  console.log("Ordem dos cartões: preservação da configuração anterior, remoção da entrada Visão geral e persistência administrativa.");
 
   await page.evaluate(()=>{StudioCloud.save=async()=>{};window.confirm=()=>true;state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},ledger:[]});page="finance";tab="installments";render();installmentForm()});
   await page.locator('#f_desc').fill('Compra fictícia');
@@ -584,16 +628,23 @@ async function main(){
   if(!onlyServices){await customerSetup(page);
   await studioRulesInteractions(page);
   await appointmentsInteractions(page);
+  await customerMenuInteractions(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","appointments","finance","inspirations","academy","products","profile","rules","about"]){
-    if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
-    await page.locator('[data-customer-tab="'+key+'"]').click();
+    const menu=page.locator(".customer-main-menu"),back=page.locator(".customer-menu-back");
+    if(await back.isVisible())await back.locator("button").click();
+    assert.ok(await menu.isVisible()&&await back.isHidden());
+    if(key!=="overview"){
+     if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
+     await menu.locator('[data-customer-tab="'+key+'"]').click();
+     assert.ok(await menu.isHidden()&&await back.isVisible(),"Cada função abre separadamente com retorno");
+    }
     if(key==="booking"){
       const paths=page.locator(".booking-paths");
       await paths.waitFor({state:"visible"});
-      const layout=await paths.evaluate(el=>{const rect=el.getBoundingClientRect(),last=el.lastElementChild.getBoundingClientRect();return {top:rect.top,bottom:last.bottom,viewport:innerHeight,scrollY:window.scrollY}});
-      if(width<=720){assert.ok(layout.scrollY>0,"Agenda deve rolar no celular");assert.ok(layout.top>=-1&&layout.top<=24,"Os atalhos devem começar no topo");assert.ok(layout.bottom<=layout.viewport,"Os dois atalhos devem estar visíveis");}
+      const layout=await paths.evaluate(el=>{const rect=el.getBoundingClientRect(),last=el.lastElementChild.getBoundingClientRect(),back=document.querySelector(".customer-menu-back").getBoundingClientRect();return {top:rect.top,bottom:last.bottom,backTop:back.top,backBottom:back.bottom,viewport:innerHeight,scrollY:window.scrollY}});
+      if(width<=900){assert.ok(layout.scrollY>0,"Agenda deve rolar no celular");assert.ok(layout.backTop>=-1&&layout.backTop<=24,"O botão voltar deve começar no topo");assert.ok(layout.top>=layout.backBottom-1&&layout.top<=layout.backBottom+32,"Os atalhos devem aparecer abaixo de Voltar");assert.ok(layout.bottom<=layout.viewport,"Os dois atalhos devem estar visíveis");}
       else assert.equal(layout.scrollY,0,"A Agenda não deve rolar automaticamente no computador");
       console.log("Agenda: rolagem automática apenas no celular",width,JSON.stringify(layout));
       await page.screenshot({path:path.join(captures,"agenda-rolagem-"+width+".png"),fullPage:false});
