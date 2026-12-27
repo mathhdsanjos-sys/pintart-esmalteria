@@ -552,7 +552,8 @@
    service.value=options.some(s=>s.id===serviceId)?serviceId:"";
  }
  function catalogServiceMarkup(){
-   const services=publicServices();
+   // Keep repair pricing and scheduling unchanged; only hide the catalogue entry.
+   const services=publicServices().filter(s=>![s.category,s.name].some(v=>/\breposi(?:cao|coes)\s+(?:de\s+)?unhas?\s+quebradas?\b/.test(normalizedServiceText(v).replace(/\s+/g,' '))));
    const saveButton=p=>{const saved=serviceSaved?.has(p.id);return '<button type="button" class="btn service-save-button" data-save-service-photo="'+e(p.id)+'" data-save="'+(!saved)+'"'+(!serviceSaved?' disabled':'')+'>'+(saved?'Remover dos salvos':'Salvar no meu perfil')+'</button>'};
    const bookingButton=s=>catalog.open?'<button type="button" class="btn primary service-book-button" data-book-service="'+e(s.id)+'">Agendar serviço</button>':'';
    return '<h2>Serviços</h2><p class="muted service-intro">Conheça os procedimentos, valores e exemplos de cada serviço. '+(catalog.open?'Escolha o tipo de unha para ver os procedimentos correspondentes.':'A agenda online está fechada no momento.')+'</p>'+
