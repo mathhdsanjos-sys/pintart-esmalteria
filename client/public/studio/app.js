@@ -1219,7 +1219,17 @@ const AlbumTabs=(()=>{
   if(!Array.isArray(config))return defaults.map(x=>({...x,match:x.match.slice()}));
   const seen=new Set();return config.filter(x=>x&&typeof x.id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x.id)&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=60&&!seen.has(x.id)&&seen.add(x.id)).slice(0,50).map(x=>({id:x.id,name:x.name.trim(),order:Number.isFinite(Number(x.order))?Number(x.order):999,match:Array.isArray(x.match)?x.match.filter(v=>typeof v==='string').map(key):[]})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'pt-BR'));
  }
- function matches(tab,service){return !tab.match.length||tab.match.includes(key(service.category??service.cat));}
+ function matches(tab,service){
+  const category=key(service.category??service.cat);
+  if(!tab.match.length||tab.match.includes(category))return true;
+  // The studio may group both techniques in Services without merging their albums.
+  if(category==='alongamento e banho de gel'){
+   const name=key(service.name);
+   const modality=/\bbanho de gel\b/.test(name)?'banho de gel':/^(alongamento|manutencao)(?:\s|$)/.test(name)?'alongamento':'';
+   return !!modality&&tab.match.includes(modality);
+  }
+  return false;
+ }
  function membership(photo,services,config){const available=tabs(config),assigned=photo.albumTabIds??photo.album_tab_ids;return Array.isArray(assigned)?available.filter(t=>assigned.includes(t.id)):available.filter(t=>t.match.length&&services.some(s=>matches(t,s)));}
  function change(config,action,id,values={}){
   const current=tabs(config),old=current.find(t=>t.id===id);
@@ -3534,6 +3544,9 @@ document.addEventListener('pointerdown',ev=>{
  if(!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
  const handle=ev.target.closest?.('[data-service-reorder]'),card=ev.target.closest?.('[data-service-order-id]'),grid=card?.parentElement;
  if(!grid?.dataset.bookingOrder&&grid?.dataset.categoryReorder!=='manager'&&(page!=='services'||tab!==''||filter||!modalEl.classList.contains('hidden')))return;
+ // Category summaries must retain native click/keyboard disclosure. Only
+ // the six-dot handle can begin a category drag; never capture its arrow.
+ if(grid?.dataset.categoryReorder&&!handle)return;
  if(!card||!grid?.hasAttribute('data-service-order-grid')||(!handle&&(ev.pointerType!=='mouse'||ev.target.closest('button,a,input,select,textarea'))))return;
  const capture=handle||card;
  serviceDrag={pointer:ev.pointerId,capture,card,grid,x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,active:false,target:null};
