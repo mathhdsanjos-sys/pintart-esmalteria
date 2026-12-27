@@ -70,6 +70,31 @@
     const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
     return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x});
   }
+  // Preserve the intent of a draft when the administrator changes a procedure.
+  // Exact linked IDs win. Only an unambiguous equal name may map to a different
+  // linked ID; both pricing and duration are then resolved by addonLines.
+  function carryAdminAddons(state,serviceId,selection=[]){
+    const choices=compatibleAddons(state,serviceId),byId=new Map(choices.map(x=>[x.id,x]));
+    const nameKey=v=>String(v||"").trim().normalize("NFC").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
+    const items=selection.filter(r=>Number(r.qty)>0).map(r=>({id:r.id,qty:Number(r.qty),name:r.name||state.services.find(x=>x.id===r.id)?.name||"Adicional"}));
+    const exact=items.filter(r=>byId.has(r.id)),unmatched=items.filter(r=>!byId.has(r.id));
+    const selected=exact.map(r=>({id:r.id,qty:r.qty,name:byId.get(r.id).name}));
+    const occupied=new Set(selected.map(r=>r.id)),pending=[];
+    const mapped=unmatched.map(r=>{const matches=choices.filter(c=>nameKey(c.name)===nameKey(r.name));return {r,target:matches.length===1?matches[0]:null,ambiguous:matches.length>1};});
+    for(const x of mapped){
+      const {r,target,ambiguous}=x;
+      if(!target||occupied.has(target.id)||mapped.filter(y=>y.target?.id===target.id).length>1){
+        pending.push({...r,reason:ambiguous||target?"Vínculo ambíguo neste procedimento.":"Sem vínculo com este procedimento."});
+      }else{
+        selected.push({id:target.id,qty:r.qty,name:target.name});
+        occupied.add(target.id);
+      }
+    }
+    return {selected,pending};
+  }
+  function assertAdminAddonDraft(pending){
+    if(pending.length)throw Error("Há adicionais selecionados sem vínculo definido. Troque o procedimento ou retire-os explicitamente antes de confirmar.");
+  }
   function addonLines(state,serviceId,date,selection=[]){
     if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
     const eligible=compatibleAddons(state,serviceId),seen=new Set();
@@ -826,5 +851,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
