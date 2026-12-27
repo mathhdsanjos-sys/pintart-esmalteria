@@ -2,8 +2,24 @@
 (function(root,factory){
   const rules=factory();
   if(typeof module==="object"&&module.exports) module.exports=rules;
-  else root.StudioRules=Object.freeze(rules);
+  else {root.StudioRules=Object.freeze(rules);root.PintartAddons=Object.freeze(rules.addonRules);}
 })(typeof window!=="undefined"?window:globalThis,function(){
+  const Addons=(()=>{
+ const LIMIT=10, conflictMessage="Você já escolheu serviço para as 10 unhas. Qual quer substituir?";
+ const mode=a=>a?.billingMode??a?.billing_mode??"unit";
+ const shared=a=>mode(a)!=="block"&&(a?.sharedNails===true||a?.shared_nails===true);
+ const maxNails=a=>Math.min(20,Math.max(1,Number(a?.addonMax??a?.max_qty)||1));
+ const maxBills=a=>mode(a)==="block"?1:Math.floor(Math.min(maxNails(a),mode(a)==="pair"||shared(a)?10:20)/(mode(a)==="pair"?2:1));
+ const displayed=(a,q)=>mode(a)==="pair"?Number(q)*2:mode(a)==="block"?(q?10:0):Number(q);
+ const billLabel=a=>mode(a)==="block"?"":mode(a)==="pair"?" por par":" por unidade";
+ const choices=a=>Array.from({length:maxBills(a)+1},(_,qty)=>({qty,label:mode(a)==="block"?(qty?"Incluído":"Não incluir"):String(displayed(a,qty))}));
+ const selected=(row,a)=>({id:row.id,qty:Number(row.qty),...(mode(a)!=="unit"||a?.billingMode||a?.billing_mode?{billingMode:mode(a)}:{})});
+ function validRow(a,row){return !!a&&Number.isInteger(row?.qty)&&row.qty>=1&&row.qty<=maxBills(a)&&mode(row)===mode(a)}
+ function count(options,rows){return rows.reduce((n,r)=>{const a=options.find(x=>x.id===r.id);return n+(a&&shared(a)?displayed(a,r.qty):0)},0)}
+ function validate(options,rows){const ids=new Set();for(const r of rows){const a=options.find(x=>x.id===r.id);if(!validRow(a,r)||ids.has(r.id))throw Error("Adicional incompatível, quantidade excedida ou tipo de cobrança alterado. Revise a seleção.");ids.add(r.id)}if(count(options,rows)>LIMIT)throw Error(conflictMessage);return true}
+ function assertConfig(a){const m=mode(a),n=Number(a.addonMax??a.max_qty??1);if(!["unit","pair","block"].includes(m)||!Number.isInteger(n)||n<1||n>20||m==="pair"&&(n<2||n>10||n%2!==0)||shared(a)&&n>10||m==="block"&&(n!==1||a.sharedNails===true||a.shared_nails===true))throw Error("Informe um limite válido: pares de 2 a 10 unhas, unidades de 1 a 20 (até 10 no grupo) e bloco fechado sem quantidade.");return true}
+ return {LIMIT,conflictMessage,mode,shared,maxNails,maxBills,displayed,billLabel,choices,selected,validRow,count,validate,assertConfig};
+  })();
   const activeStatuses=new Set(["Pendente","Confirmado","Concluído"]);
   const terminalStatuses=new Set(["Concluído","Cancelado","No show"]);
   const methods=["Pix","Cartão","Dinheiro","Transferência"];
@@ -116,7 +132,7 @@
       if(wanted!==was)primary.allowedAddons=wanted?[...links,current.id]:links.filter(id=>id!==current.id);
       if(!wanted||!was){if(wanted!==was&&primary.addonRates)delete primary.addonRates[current.id];continue;}
       const rate=primary.addonRates?.[current.id];
-      if(rate)for(const key of changed)rate[key]=current[key];
+      if(rate){for(const key of changed)rate[key]=current[key];if(Addons.mode(previous)!==Addons.mode(current)||Addons.shared(previous)!==Addons.shared(current))rate.addonMax=current.addonMax;}
     }
     return draft;
   }
@@ -149,7 +165,7 @@
     const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.archivedAt&&!x.addonOnly);
     if(!primary)return [];
     const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
-    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x});
+    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true,billingMode:x.billingMode,sharedNails:x.sharedNails}:x});
   }
   // Preserve the intent of a draft when the administrator changes a procedure.
   // Exact linked IDs win. Only an unambiguous equal name may map to a different
@@ -157,9 +173,9 @@
   function carryAdminAddons(state,serviceId,selection=[]){
     const choices=compatibleAddons(state,serviceId),byId=new Map(choices.map(x=>[x.id,x]));
     const nameKey=v=>String(v||"").trim().normalize("NFC").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
-    const items=selection.filter(r=>Number(r.qty)>0).map(r=>({id:r.id,qty:Number(r.qty),name:r.name||state.services.find(x=>x.id===r.id)?.name||"Adicional"}));
+    const items=selection.filter(r=>Number(r.qty)>0).map(r=>({id:r.id,qty:Number(r.qty),...(r.billingMode?{billingMode:r.billingMode}:{}),name:r.name||state.services.find(x=>x.id===r.id)?.name||"Adicional"}));
     const exact=items.filter(r=>byId.has(r.id)),unmatched=items.filter(r=>!byId.has(r.id));
-    const selected=exact.map(r=>({id:r.id,qty:r.qty,name:byId.get(r.id).name}));
+    const selected=exact.map(r=>({...r,id:r.id,qty:r.qty,name:byId.get(r.id).name}));
     const occupied=new Set(selected.map(r=>r.id)),pending=[];
     const mapped=unmatched.map(r=>{const matches=choices.filter(c=>nameKey(c.name)===nameKey(r.name));return {r,target:matches.length===1?matches[0]:null,ambiguous:matches.length>1};});
     for(const x of mapped){
@@ -167,10 +183,11 @@
       if(!target||occupied.has(target.id)||mapped.filter(y=>y.target?.id===target.id).length>1){
         pending.push({...r,reason:ambiguous||target?"Vínculo ambíguo neste procedimento.":"Sem vínculo com este procedimento."});
       }else{
-        selected.push({id:target.id,qty:r.qty,name:target.name});
+        selected.push({...r,id:target.id,qty:r.qty,name:target.name});
         occupied.add(target.id);
       }
     }
+    for(let i=selected.length-1;i>=0;i--){const r=selected[i],a=byId.get(r.id);if(a&&Addons.mode(r)!==Addons.mode(a)){pending.push({...r,reason:"O tipo de cobrança mudou. Revise este adicional."});selected.splice(i,1);}}
     return {selected,pending};
   }
   function assertAdminAddonDraft(pending){
@@ -179,12 +196,13 @@
   function addonLines(state,serviceId,date,selection=[]){
     if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
     const eligible=compatibleAddons(state,serviceId),seen=new Set();
+    Addons.validate(eligible,selection);
     return selection.map(row=>{
       const a=eligible.find(x=>x.id===row.id);
       if(!a||seen.has(a.id))throw Error("Adicional não compatível com o procedimento.");
       seen.add(a.id);
-      const qty=number(row.qty,"Quantidade do adicional",1,number(a.addonMax||1,"Limite de quantidade",1,20,true),true);
-      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:serviceDuration(a.duration,true),recipe:a.recipe||"",kit:a.kit||""};
+      const qty=number(row.qty,"Quantidade do adicional",1,Addons.maxBills(a),true);
+      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:serviceDuration(a.duration,true),recipe:a.recipe||"",kit:a.kit||"",...((Addons.mode(a)!=='unit'||Addons.shared(a))?{billingMode:Addons.mode(a),sharedNails:Addons.shared(a),nailsQty:Addons.displayed(a,qty)}:{})};
     }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   }
   function addonTotals(lines){
@@ -974,5 +992,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {photoOpenAppointments,deletePhotoDraft,applyManualPriceChange,inspirationPriceChanges,applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {addonRules:Addons,photoOpenAppointments,deletePhotoDraft,applyManualPriceChange,inspirationPriceChanges,applySecondaryLinkChanges,catalogRateDifferences,reconcileCatalogRates,serviceOpenAppointments,deleteServiceDraft,preservedArchivedAddonLinks,carryAdminAddons,assertAdminAddonDraft,clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,adminBookingAvailability,assertAdminBookingHold,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

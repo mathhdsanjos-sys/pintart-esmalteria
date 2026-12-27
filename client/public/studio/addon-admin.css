@@ -1,0 +1,5 @@
+.addon-photo-admin-list{display:grid;gap:12px;margin:10px 0 16px;min-width:0}
+.addon-photo-admin-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;border:1px solid var(--line,#dcd5cb);border-radius:14px;min-width:0}
+.addon-photo-admin-row[hidden]{display:none}.addon-photo-admin-row>img{width:100%;max-height:170px;object-fit:contain;border-radius:10px;background:var(--bg,#f7f4f0)}
+.addon-photo-admin-row input[type=text]{width:100%;box-sizing:border-box}.addon-photo-admin-row .actions{display:flex;gap:8px;flex-wrap:wrap}.addon-photo-admin-row .actions button{min-height:42px}.addon-photo-admin-row strong{overflow-wrap:anywhere}.addon-admin-toggle{display:flex;align-items:center;gap:8px;min-height:44px}.addon-admin-toggle input{width:24px;height:24px}
+@media(min-width:750px){.addon-photo-admin-row{grid-template-columns:100px minmax(0,1fr)}.addon-photo-admin-row>.checkbox,.addon-photo-admin-row>.actions{grid-column:1/-1}.addon-photo-admin-row>img{width:100px;height:100px}.addon-photo-admin-row>strong{grid-column:1/-1}}

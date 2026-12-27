@@ -461,3 +461,35 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .customer-booking-tracking p{margin:0;overflow-wrap:anywhere}
 #customer-app .customer-appointment-timeline ul{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px}
 #customer-app .customer-appointment-timeline li{display:grid;gap:3px;padding-bottom:10px;border-bottom:1px solid #eee2da;min-width:0;overflow-wrap:anywhere}
+
+/* Explicit, visible booking acknowledgement and compact addon examples. */
+#customer-app .booking-addon-info{display:grid;gap:7px;min-width:0;overflow-wrap:anywhere}
+#customer-app .addon-example-disclosure{min-width:0;width:100%;margin:0}
+#customer-app .addon-example-disclosure>summary{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:7px 12px;border:1px solid #b8afa9;border-radius:999px;color:var(--navy);font-size:14px;font-weight:600;cursor:pointer;background:#fffdfa;list-style:none}
+#customer-app .addon-example-disclosure>summary::-webkit-details-marker{display:none}
+#customer-app .addon-example-disclosure>summary svg{flex:none}
+#customer-app .addon-example-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:7px;margin-top:9px}
+#customer-app .addon-example-photos figure{margin:0;min-width:0}
+#customer-app .addon-example-photo{width:100%;max-height:220px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px}
+#customer-app .addon-example-photos figcaption{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+#customer-app .rules-ack-confirm{display:flex!important;gap:13px;align-items:center!important;border:2px solid #997565!important;padding:16px!important;background:#fbf1e8!important;border-radius:14px!important;color:#14283d!important;cursor:pointer;font-weight:650;line-height:1.4}
+#customer-app .rules-ack-confirm input[type=checkbox]{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;flex:0 0 28px;margin:0;accent-color:#21465d}
+#customer-app .rules-ack-confirm:has(input:checked){border-color:#527565!important;background:#edf4ee!important}
+#customer-app .booking-rules-confirmation{display:grid;gap:10px;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fffdfa}
+#customer-app .booking-rules-confirmation>details{display:block;min-width:0;margin:0}
+#customer-app .booking-rules-confirmation>details>summary{display:list-item;cursor:pointer;font-weight:700;color:var(--navy);min-height:44px;line-height:1.4;padding:10px 0;overflow-wrap:anywhere}
+/* Explicitly hide nested rule summaries when the outer disclosure is closed.
+   Chromium may otherwise retain layout rectangles for descendants. */
+#customer-app .booking-rules-confirmation>details:not([open])>.booking-rules-copy{display:none!important}
+#customer-app .booking-rules-confirmation .booking-rules-check{margin:0;min-width:0;overflow-wrap:anywhere}
+#customer-app .booking-rules-copy{padding-top:8px;overflow-wrap:anywhere}
+#customer-app .booking-rules-check span{display:grid;gap:4px;min-width:0}
+#customer-app .booking-rules-check small{font-weight:500;color:#5f514a;font-size:13px}
+
+/* Add-on quantity choices, shared nail budget and photo viewer. */
+.addon-instructions{margin:0 0 12px;color:var(--muted,#625d59);line-height:1.5}
+.addon-counter{padding:12px 14px;border:1px solid #d9d1c7;background:#fffdf9;border-radius:14px;font-weight:600;margin:0 0 12px;color:#14283d}
+.addon-counter strong{font-size:1.15em}.addon-conflict{padding:14px;margin-bottom:14px;background:#fff5ee;border:1px solid #c38d74;border-radius:14px;color:#66392c}.addon-conflict[hidden]{display:none}.addon-conflict .actions{display:flex;flex-wrap:wrap;gap:8px}.addon-conflict button{white-space:normal;max-width:100%}
+.addon-example-button{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #8d8b94;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:.9rem;min-height:40px;max-width:100%;margin:6px 0;cursor:pointer}.addon-example-button span{font-size:1.25em}
+.addon-block-toggle{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-weight:600;white-space:nowrap}.addon-block-toggle input{width:25px;height:25px;accent-color:#203b4f}
+.addon-photo-dialog{box-sizing:border-box;width:min(640px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 28px);border:0;border-radius:22px;padding:0;overflow:hidden;background:#fffdf9;color:#14283d}.addon-photo-dialog::backdrop{background:#14283dbb}.addon-photo-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border-bottom:1px solid #ddd7ce}.addon-photo-header h2{margin:0;font-size:1.18rem;overflow-wrap:anywhere}.addon-photo-header button{flex:none;min-width:44px;min-height:44px;font-size:1.5rem}.addon-photo-list{overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 115px);padding:14px}.addon-photo-list figure{margin:0 0 16px}.addon-photo-list img{width:100%;max-height:60dvh;object-fit:contain;border-radius:14px;background:#f4f0eb}.addon-photo-list figcaption{text-align:center;padding:8px;font-size:.95rem;overflow-wrap:anywhere}

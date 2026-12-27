@@ -2,6 +2,10 @@
 const fs = require('node:fs');
 const files = [
   "academy.js",
+  "addon-admin.css",
+  "push-settings.css",
+  "push-settings.js",
+  "push-sw.js",
   "app-icon-180.png",
   "app-icon-192.png",
   "app-icon-512.png",
@@ -87,7 +91,11 @@ const mimeRoutes = {
   '/studio/cliente.html': 'text/html; charset=utf-8',
   '/studio/app.js': 'application/javascript; charset=utf-8',
   '/studio/cliente.js': 'application/javascript; charset=utf-8',
-  '/studio/cliente.css': 'text/css; charset=utf-8'
+  '/studio/cliente.css': 'text/css; charset=utf-8',
+  '/studio/push-settings.css': 'text/css; charset=utf-8',
+  '/studio/addon-admin.css': 'text/css; charset=utf-8',
+  '/studio/push-settings.js': 'application/javascript; charset=utf-8',
+  '/studio/push-sw.js': 'application/javascript; charset=utf-8'
 };
 fs.appendFileSync(out+'/_headers',Object.entries(mimeRoutes).map(([route,type])=>route+'\n  Content-Type: '+type+'\n').join(''));
 

@@ -4,3 +4,7 @@ project_id = "pintart"
 # Cron uses a short-lived single-use scheduling challenge; the function checks
 # it through a service-role-only RPC before accessing any queued message.
 verify_jwt = false
+
+[functions.pintart-push-dispatch]
+# The worker validates a short-lived single-use challenge via a service-only RPC.
+verify_jwt = false
