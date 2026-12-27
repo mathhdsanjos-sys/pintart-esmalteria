@@ -493,3 +493,15 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .addon-example-button{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid #8d8b94;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:.9rem;min-height:40px;max-width:100%;margin:6px 0;cursor:pointer}.addon-example-button span{font-size:1.25em}
 .addon-block-toggle{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-weight:600;white-space:nowrap}.addon-block-toggle input{width:25px;height:25px;accent-color:#203b4f}
 .addon-photo-dialog{box-sizing:border-box;width:min(640px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 28px);border:0;border-radius:22px;padding:0;overflow:hidden;background:#fffdf9;color:#14283d}.addon-photo-dialog::backdrop{background:#14283dbb}.addon-photo-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border-bottom:1px solid #ddd7ce}.addon-photo-header h2{margin:0;font-size:1.18rem;overflow-wrap:anywhere}.addon-photo-header button{flex:none;min-width:44px;min-height:44px;font-size:1.5rem}.addon-photo-list{overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 115px);padding:14px}.addon-photo-list figure{margin:0 0 16px}.addon-photo-list img{width:100%;max-height:60dvh;object-fit:contain;border-radius:14px;background:#f4f0eb}.addon-photo-list figcaption{text-align:center;padding:8px;font-size:.95rem;overflow-wrap:anywhere}
+
+/* Bell shortcut mirrors the central notification card without adding another menu. */
+#customer-app .customer-portal .customer-header-actions{display:flex;align-items:center;justify-self:end;gap:8px;min-width:0}
+#customer-app .customer-portal .customer-notification-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:48px;height:48px;min-height:48px;padding:0;background:#fffaf5;border-color:#dfcbbd;color:var(--navy)}
+#customer-app .customer-portal .customer-notification-bell svg{width:23px;height:23px;flex:none}
+#customer-app .customer-portal .customer-notification-bell[aria-current="page"]{background:var(--navy);border-color:var(--navy);color:#fff}
+#customer-app .customer-bell-badge{position:absolute;top:1px;right:1px;border:2px solid #fffaf5;min-width:20px;height:20px;padding:0 3px;border-radius:12px;background:#a73b44;color:white;font-size:10px;font-weight:800;line-height:16px;text-align:center;pointer-events:none}
+#customer-app .customer-bell-badge[hidden]{display:none!important}
+@media(max-width:580px){
+ #customer-app .customer-portal .customer-header-actions{grid-column:2;grid-row:2;gap:7px}
+ #customer-app .customer-portal .customer-header-actions #customer-logout{min-width:60px;padding:10px 12px}
+}

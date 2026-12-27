@@ -62,9 +62,86 @@
     const token=readToken();if(!token||!session())return;
     try{const state=await api("status",{device_token:token});if(state?.available&&state.registered===false)await deactivate()}catch{}
   }
+  // Customer consent is all-or-nothing. No category preferences are exposed.
+  // A refusal is remembered on this device; the bell remains an opt-in route.
+  function mountClient(target){
+    const declineKey=key+".declined";
+    let dismissed=false,busy=false,config,reg,sub,token;
+    try{dismissed=localStorage.getItem(declineKey)==="1"}catch{}
+    const remember=value=>{dismissed=value;try{if(value)localStorage.setItem(declineKey,"1");else localStorage.removeItem(declineKey)}catch{}};
+    const allCategories=Object.keys(labels);
+    target.hidden=false;
+    target.innerHTML='<div class="pintart-push-consent"><div class="pintart-push-consent-copy"><strong class="pintart-push-question"></strong><p class="pintart-push-status" role="status"></p></div><div class="pintart-push-actions"></div></div>';
+    const question=target.querySelector(".pintart-push-question"),status=target.querySelector(".pintart-push-status"),actions=target.querySelector(".pintart-push-actions");
+    const show=(state,title,copy)=>{target.dataset.pushState=state;question.textContent=title;status.textContent=copy;actions.replaceChildren()};
+    const button=(title,fn,primary=false)=>{const b=document.createElement("button");b.type="button";b.className="btn"+(primary?" primary":"");b.textContent=title;b.onclick=fn;actions.append(b);return b};
+    const setBusy=value=>{busy=value;actions.querySelectorAll("button").forEach(b=>b.disabled=value)};
+    const ask=message=>{
+      show(dismissed?"declined":"offer","Deseja receber notificações?",message||"Receba avisos dos seus agendamentos e do estúdio, mesmo com o app fechado.");
+      button("Sim",activate,true);
+      button("Não",decline);
+    };
+    async function decline(){
+      if(busy)return;
+      setBusy(true);
+      try{
+        if((token||sub)&&!await deactivate())throw Error("Não foi possível desativar agora. Tente novamente.");
+        token=null;sub=null;remember(true);ask("Você pode ativar quando quiser pelo sininho.");
+      }catch(err){status.textContent=err.message}finally{setBusy(false)}
+    }
+    async function activate(){
+      if(busy)return;
+      setBusy(true);
+      try{
+        // The native permission request must occur directly in this click.
+        const allowed=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+        if(!target.isConnected||!session())return;
+        if(allowed!=="granted"){
+          remember(true);
+          if(allowed==="denied"){await refresh(true);return}
+          ask("Permissão não concedida. Você pode ativar quando quiser pelo sininho.");return;
+        }
+        token=token||newToken();writeToken(token);
+        const appKey=keyBytes(config.public_key);
+        if(sub?.options?.applicationServerKey){const old=new Uint8Array(sub.options.applicationServerKey);if(old.length!==appKey.length||old.some((v,i)=>v!==appKey[i])){await sub.unsubscribe();sub=null;}}
+        sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appKey});
+        await api("subscribe",{device_token:token,subscription:sub.toJSON(),categories:allCategories});
+        remember(false);await refresh(true);
+      }catch(err){ask(err?.message||"Não foi possível ativar. Tente novamente.")}
+      finally{setBusy(false)}
+    }
+    async function refresh(inAction=false){
+      if(!target.isConnected||!session()||busy&&!inAction)return;
+      setBusy(true);
+      show("loading","Notificações no celular","Verificando disponibilidade…");
+      try{
+        if(appleMobile&&!installed()){show("unavailable","Notificações no celular","No iPhone ou iPad, instale a Pintart na tela inicial e abra pelo ícone para receber os avisos.");return;}
+        if(!supported()){show("unavailable","Notificações no celular","Este navegador não permite avisos no aparelho. Você pode continuar consultando as notificações pelo sininho.");return;}
+        token=readToken();config=await api("status",token?{device_token:token}:{});
+        if(!target.isConnected)return;
+        if(!config?.available||!config.public_key){show("unavailable","Notificações no celular","Os avisos no celular estão temporariamente indisponíveis.");button("Tentar novamente",()=>refresh());return;}
+        if(token&&!config.registered){await deactivate();token=null;}
+        reg=await registration();sub=await reg.pushManager.getSubscription();
+        if(Notification.permission==="denied"){
+          if(token||sub)await deactivate();
+          remember(true);show("unavailable","Notificações bloqueadas","Permita as notificações nas configurações do aparelho e volte ao sininho.");button("Tentar novamente",()=>refresh());return;
+        }
+        if(config.registered&&sub&&token&&Notification.permission==="granted"&&allCategories.every(c=>config.categories?.includes(c))){
+          remember(false);show("active","Notificações ativadas","Você recebe todos os avisos destinados a você, inclusive com o aplicativo fechado.");
+          button("Desativar",decline);return;
+        }
+        ask();
+      }catch{
+        show("unavailable","Notificações no celular","Não foi possível verificar os avisos agora.");button("Tentar novamente",()=>refresh());
+      }finally{setBusy(false)}
+    }
+    target.addEventListener("pintart-push-view",()=>{if(!busy&&target.dataset.pushState==="unavailable")void refresh()});
+    void refresh();
+  }
   function mount(target){
     if(!target||target.dataset.pushMounted)return;
     target.dataset.pushMounted="true";
+    if(role==="client"){mountClient(target);return;}
     const details=document.createElement("details");details.className="pintart-push-panel";
     details.innerHTML='<summary>Notificações no celular</summary><div class="pintart-push-content"><p class="pintart-push-status" role="status">Verificando disponibilidade…</p><div class="pintart-push-options"></div><div class="actions pintart-push-actions"></div><p class="small muted">Os avisos podem chegar mesmo com a Pintart fechada. A entrega depende da internet e das permissões do aparelho.</p></div>';
     target.append(details);

@@ -178,7 +178,7 @@ async function measure(page,kind){
   return {viewport,rootShift,dialogOverflow,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
  },kind);
 }
-function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
+function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
@@ -458,6 +458,65 @@ async function customerMenuInteractions(page){
  console.log("Menu único: 11 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 
+
+async function simpleCustomerPushInteractions(page){
+ await page.evaluate(()=>{
+   const key="pintart.push.device.v1.client";localStorage.removeItem(key);localStorage.removeItem(key+".declined");
+   window.pushFixture={permission:"default",permissionCalls:0,subscriptions:0,revocations:0,categories:null,unread:1};
+   const st=window.pushFixture;let currentSub=null;
+   const mockRegistration={scope:location.origin+"/studio/cliente",active:{state:"activated"},pushManager:{
+     getSubscription:async()=>currentSub,
+     subscribe:async()=>{st.subscriptions++;currentSub={toJSON:()=>({endpoint:"https://fcm.googleapis.com/fcm/send/fixture",keys:{p256dh:"fixture",auth:"fixture"}}),unsubscribe:async()=>{currentSub=null;return true}};return currentSub}
+   }};
+   Object.defineProperty(navigator,"serviceWorker",{configurable:true,value:{getRegistrations:async()=>[mockRegistration],register:async()=>mockRegistration,addEventListener(){}}});
+   Object.defineProperty(window,"PushManager",{configurable:true,value:function(){}});
+   Object.defineProperty(window,"Notification",{configurable:true,value:{get permission(){return st.permission},requestPermission:async()=>{st.permissionCalls++;st.permission="granted";return "granted"}}});
+   const categories=["agenda","reminders","waitlist","payments","announcements"];
+   const fakeKey=btoa(String.fromCharCode(...Array(65).fill(1))).replace(/=+$/,"");
+   window.PintartPortal.push=async(action,args)=>{
+     if(action==="status")return {available:true,public_key:fakeKey,registered:!!st.categories,categories:st.categories||categories};
+     if(action==="subscribe"){st.categories=args.categories;return {ok:true}}
+     throw Error("A cliente não deve editar preferências nem disparar testes.");
+   };
+   window.PintartPortal.relationship=async action=>{
+     if(action==="read_all")st.unread=0;
+     return {unread:st.unread,rows:[{id:"n",title:"Horário disponível",message:"Aviso fictício",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z",read_at:st.unread?null:"2026-12-27T20:00:00Z"}]};
+   };
+   window.PINTART_CONFIG={url:location.origin,publishableKey:"fixture"};
+   const realFetch=window.fetch.bind(window);
+   window.fetch=async(url,opts)=>{if(String(url).endsWith("/rest/v1/rpc/pintart_push_revoke")){st.revocations++;st.categories=null;return new Response("true",{status:200,headers:{"Content-Type":"application/json"}})};return realFetch(url,opts)};
+ });
+ await page.addScriptTag({content:read("push-settings.js")});
+ await page.evaluate(()=>window.PintartPush.mount(document.querySelector("#customer-push-settings")));
+ const push=page.locator("#customer-push-settings"),bell=page.locator("[data-customer-notification-bell]"),badge=bell.locator("[data-bell-badge]");
+ const yes=push.getByRole("button",{name:"Sim",exact:true}),no=push.getByRole("button",{name:"Não",exact:true});
+ await yes.waitFor({state:"visible"});assert.equal(await push.locator("input,select").count(),0);
+ assert.equal(await badge.innerText(),"1");assert.match(await bell.getAttribute("aria-label"),/1 não lida/);
+ for(const width of [320,390,430,768,1280]){
+   await page.setViewportSize({width,height:width<600?667:900});
+   const m=await measure(page,"normal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
+ }
+ await no.click();await push.waitFor({state:"hidden"});
+ assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),0);
+ await bell.click();await page.locator("#customer-notice-list h2").waitFor({state:"visible"});await yes.waitFor({state:"visible"});
+ assert.equal(await page.locator("#customer-notifications #customer-push-settings").count(),1);
+ assert.equal(await push.locator("input,select").count(),0);
+ await yes.click();await push.getByRole("button",{name:"Desativar",exact:true}).waitFor({state:"visible"});
+ assert.deepEqual(await page.evaluate(()=>window.pushFixture.categories),["agenda","reminders","waitlist","payments","announcements"]);
+ assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),1);
+ assert.equal(await page.evaluate(()=>window.pushFixture.subscriptions),1);
+ assert.equal(await push.getByRole("button").count(),1);
+ await page.locator("[data-notice-read-all]").click();await badge.waitFor({state:"hidden"});
+ assert.equal(await bell.getAttribute("aria-label"),"Notificações");
+ await page.locator(".customer-menu-back button").click();
+ assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
+ await bell.click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>window.pushFixture.revocations),1);
+ assert.equal(await page.evaluate(()=>window.pushFixture.categories),null);
+ await page.locator(".customer-menu-back button").click();assert.ok(await push.isHidden(),"Não repetir após recusar/desativar");
+ await page.evaluate(()=>{localStorage.removeItem("pintart.push.device.v1.client");localStorage.removeItem("pintart.push.device.v1.client.declined")});
+ console.log("Notificações da cliente: sininho e badge, cinco larguras, aceite Sim/Não, todas as categorias, revogação, sem preferências individuais.");
+}
 
 async function bookingFinishInteractions(page){
  await page.evaluate(async()=>{
@@ -747,6 +806,7 @@ async function main(){
   await studioRulesInteractions(page);
   await appointmentsInteractions(page);
   await customerMenuInteractions(page);
+  await simpleCustomerPushInteractions(page);
   await customerSetup(page); // isolate the booking fixture from prior simulated session/selection state
   await bookingFinishInteractions(page);
   for(const width of widths){
