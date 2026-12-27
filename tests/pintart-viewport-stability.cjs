@@ -325,6 +325,33 @@ async function profileInteractions(page){
  await page.waitForFunction(()=>window.contactRecords.length===1);
  assert.deepEqual(await page.evaluate(()=>window.contactRecords[0]),{client_id:"c1",channel:"WhatsApp",result:"respondido",note:"Retorno fictício"});
  console.log("Histórico: eventos antigos e novos, filtro de período, paginação segura e contato registrado (simulados).");
+ await page.evaluate(()=>{close();window.flagWrites=[];StudioCloud.save=async draft=>window.flagWrites.push(structuredClone(draft));StudioCloud.push=async action=>{if(action!=="client_statuses")throw Error("Unexpected");return [{client_id:"c1",devices:2}]};state=hydrate({clients:[{id:"c1",name:"Cliente ativa de teste",phone:"+5547999994321",noshow:0,cashback:0},{id:"c2",name:"Outra cliente de teste",phone:"+5547999994322",noshow:1,cashback:0}],appointments:[]});page="clients";render()});
+ const flag=page.locator('[data-client-flag="c1"]'),active=page.locator('[data-client-active="c1"]');
+ await page.locator('[data-client-push-status="c1"]').getByText("Notificações ativadas",{exact:true}).waitFor({state:"visible"});
+ assert.match(await page.locator('[data-client-push-status="c1"]').innerText(),/2 aparelhos inscritos/);
+ assert.match(await page.locator('[data-client-push-status="c2"]').innerText(),/Notificações não ativadas/);
+ assert.equal(await flag.inputValue(),"green");assert.equal(await page.locator('[data-client-flag="c2"]').inputValue(),"red");
+ for(const width of [320,390,768,1280,1440]){
+   await page.setViewportSize({width,height:width<600?667:900});
+   const layout=await measure(page,"normal");assert.ok(!layout.overlap.length&&!layout.overflow.length&&layout.body<=layout.viewport+2,JSON.stringify(layout));
+   const tableSize=await page.locator(".client-list-table .tablewrap").evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+   assert.ok(tableSize.scroll<=tableSize.width+2,JSON.stringify(tableSize));
+ }
+ await flag.selectOption("yellow");await page.waitForFunction(()=>state.clients[0].paymentFlag==="yellow"&&!masterBusy);
+ assert.equal(await page.evaluate(()=>state.clients[0].paymentAdvancePercent),50);
+ assert.equal(await page.evaluate(()=>clientSelfBookingAllowed(state.clients[0])),false);
+ await flag.selectOption("red");await page.waitForFunction(()=>state.clients[0].paymentFlag==="red"&&!masterBusy);
+ assert.equal(await page.evaluate(()=>state.clients[0].paymentAdvancePercent),100);
+ await flag.selectOption("green");await page.waitForFunction(()=>state.clients[0].paymentFlag==="green"&&!masterBusy);
+ assert.equal(await page.evaluate(()=>clientSelfBookingAllowed(state.clients[0])),true);
+ await active.selectOption("false");await page.waitForFunction(()=>state.clients[0].clientActive===false&&!masterBusy);
+ assert.equal(await page.evaluate(()=>clientSelfBookingAllowed(state.clients[0])),false);
+ await active.selectOption("true");await page.waitForFunction(()=>state.clients[0].clientActive===true&&!masterBusy);
+ assert.equal(await page.evaluate(()=>clientSelfBookingAllowed(state.clients[0])),true);
+ assert.equal(await page.evaluate(()=>state.clients[1].noshow),1);
+ assert.equal(await page.evaluate(()=>window.flagWrites.length),5);
+ console.log("Lista de clientes: gestão direta das flags e situação, notificações por aparelho, cinco larguras, histórico de faltas preservado.");
+
 
 }
 
@@ -807,6 +834,20 @@ async function main(){
   await appointmentsInteractions(page);
   await customerMenuInteractions(page);
   await simpleCustomerPushInteractions(page);
+  await page.evaluate(async()=>{window.fixture.open=false;window.fixture.studio_open=true;window.fixture.self_booking_allowed=false;await window.openFixture()});
+  await page.locator(".customer-menu-grid [data-customer-tab='booking']").click();
+  assert.ok(await page.locator("#customer-booking").isHidden());
+  assert.match(await page.locator("#booking-access-note").innerText(),/Fale com a Raquel/);
+  await page.locator(".customer-menu-back button").click();
+  await page.locator(".customer-menu-grid [data-customer-tab='appointments']").click();
+  await page.locator("#customer-history .appointment-month-group").first().waitFor({state:"visible"});
+  assert.equal(await page.locator("#customer-history [data-reschedule]").count(),0);
+  assert.ok(await page.locator("#customer-history [data-ask-cancel]").count()>0);
+  await page.evaluate(()=>{window.fixture.open=true;window.fixture.self_booking_allowed=true;document.dispatchEvent(new Event("visibilitychange"))});
+  await page.locator(".customer-menu-back button").click();
+  await page.locator(".customer-menu-grid [data-customer-tab='booking']").click();
+  await page.locator("#customer-booking").waitFor({state:"visible"});
+  console.log("Cliente restrita: sem reserva/reagendamento próprio; cancelamento mantido e reativação ao liberar acesso.");
   await customerSetup(page); // isolate the booking fixture from prior simulated session/selection state
   await bookingFinishInteractions(page);
   for(const width of widths){
