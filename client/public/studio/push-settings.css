@@ -8,3 +8,17 @@
 .pintart-push-actions{display:flex!important;gap:8px!important;flex-wrap:wrap}
 .pintart-push-actions .btn{min-height:42px;max-width:100%;white-space:normal}
 .pintart-push-status{font-size:14px;font-weight:600}
+
+/* Customer: one explicit consent choice, without topic checkboxes. */
+#customer-push-settings[data-push-view="home"]:not([data-push-state="offer"]){display:none!important}
+#customer-push-settings .pintart-push-consent{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:14px 16px;border:1px solid #dbcfc5;border-radius:16px;background:#fff9f4;color:#182b3b;min-width:0}
+#customer-push-settings .pintart-push-consent-copy{flex:1 1 210px;min-width:0}
+#customer-push-settings .pintart-push-question{display:block;font-size:16px;line-height:1.4}
+#customer-push-settings .pintart-push-status{margin:4px 0 0;font-size:13px;color:#65564d;font-weight:400;line-height:1.45}
+#customer-push-settings .pintart-push-actions{flex:0 0 auto;align-items:center}
+#customer-push-settings .pintart-push-actions button{min-width:72px;min-height:44px;font-weight:700}
+@media(max-width:420px){
+ #customer-push-settings .pintart-push-consent{padding:12px;gap:10px}
+ #customer-push-settings .pintart-push-actions{width:100%}
+ #customer-push-settings .pintart-push-actions button{flex:1 1 0}
+}
