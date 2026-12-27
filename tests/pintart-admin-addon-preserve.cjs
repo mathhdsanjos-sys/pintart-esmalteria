@@ -68,6 +68,10 @@ categoryElem.value='Outra';listener.category_change();assert.equal(serviceElem.v
 categoryElem.value='Alongamento';listener.category_change();switchTo('s21');assert.deepEqual(Object.fromEntries(fields),{repair:2,nail:3,chrome:1});
 await orderListeners['booking-reorder']({detail:{kind:'service',from:'s21',to:'s35'}});assert.equal(serviceElem.value,'s21');assert.deepEqual(Object.fromEntries(fields),{repair:2,nail:3,chrome:1});assert.equal(committed.settings.serviceDisplayOrder[0],'s21');
 await orderListeners['booking-reorder']({detail:{kind:'category',from:'Outra',to:'Alongamento'}});assert.equal(committed.settings.portalCategoryConfig[0].name,'Outra');assert.equal(committed.settings.portalCategoryConfig[0].visible,false);assert.equal(committed.settings.portalCategoryConfig.at(-1).name,'Vazia');assert.equal(categoryElem.value,'Alongamento');assert.equal(serviceElem.value,'s21');assert.equal(fields.get('nail'),3);
+// Another device changes only display order while the manual booking stays open.
+ctx.state=structuredClone(ctx.state);ctx.state.settings.serviceDisplayOrder=['s35','s21','none','other','ambiguous'];ctx.state.settings.portalCategoryConfig=ctx.state.settings.portalCategoryConfig.map(c=>c.name==='Alongamento'?{...c,order:1}:c.name==='Outra'?{...c,order:2}:c);
+listener['frm_admin-live-order']();assert.equal(categoryElem.value,'Alongamento');assert.equal(serviceElem.value,'s21');assert.deepEqual(Object.fromEntries(fields),{repair:2,nail:3,chrome:1});
+
 categoryElem.value='Outra';listener.category_change();targetListeners.click({target:{closest:()=>({dataset:{discardAdminAddon:'0'}})}});assert.equal(pendingText,'');
 const button=(name,dataset={})=>({target:{closest:()=>({hasAttribute:n=>n===name,dataset,disabled:false})}});
 await assert.rejects(()=>submit(v()),/Consulte a agenda/);
