@@ -760,6 +760,7 @@
    catalog.booking_form_required=fresh.booking_form_required===true||catalog.anamnesis_required;
    if(typeof fresh.open==="boolean")catalog.open=fresh.open;
    if(typeof fresh.wait_open==="boolean")catalog.wait_open=fresh.wait_open;
+   if(Array.isArray(fresh.open_months))catalog.open_months=fresh.open_months;
    const booking=portal.querySelector("#customer-booking");
    const note=portal.querySelector("#booking-access-note");
    if(note&&booking){
@@ -773,6 +774,7 @@
    if(unavailable)unavailable.hidden=catalog.booking_form_required;
    if(booking){
      booking.hidden=!fresh.self_booking_allowed;
+     const week=portal.querySelector("#customer-week");if(week)week.hidden=!fresh.self_booking_allowed;
      if(!fresh.self_booking_allowed){quote=null;const slots=portal.querySelector("#customer-slots");if(slots)slots.innerHTML="";}
    }
    portal.querySelectorAll("[data-reschedule]").forEach(el=>el.hidden=!fresh.self_booking_allowed);
@@ -1069,6 +1071,13 @@ const AlbumTabs=(()=>{
    await loadAcademy();
  }
  function bookingMonthClosed(catalog,date){return Array.isArray(catalog.open_months)&&!catalog.open_months.includes(String(date).slice(0,7));}
+ function bookingWeekDates(anchor){
+   const d=new Date(anchor+"T12:00:00Z");if(!Number.isFinite(d.getTime()))return [];
+   d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
+   return Array.from({length:7},(_,i)=>{const day=new Date(d);day.setUTCDate(day.getUTCDate()+i);return day.toISOString().slice(0,10)});
+ }
+ function bookingShiftDate(day,offset){const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)}
+ function bookingUnavailableMessage(){const first=String(catalog.name||"").trim().split(/\s+/)[0];return (first?first+", ":"")+"a data ou o horário que você deseja não está disponível. Verifique outra data ou horário, ou faça uma solicitação especial para saber se a Raquel consegue atendê-la.";}
  function bookingSlotDisposition(result,catalog){
    if(!Array.isArray(result?.slots)||result.replacement||result.maintenance_deadline)return "invalid";
    if(result.slots.length)return "available";
@@ -1162,18 +1171,26 @@ const AlbumTabs=(()=>{
    if(catalog.content?.requirements?.length)return showRequirements(catalog.content.requirements);
    if(studentMode)return showStudentWorkspace();
    quote=null;clearBookingReference();serviceSaved=null;hiddenServiceCatalogueCategories=null;appointmentScope="upcoming";appointmentMonth="";const content=catalog.content||{};
-   root.innerHTML='<div class="portal customer-portal"><header class="portalheader customer-brand-header"><span class="customer-header-label">Área da cliente</span><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo customer-custom-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'</div><div class="customer-header-actions"><button type="button" class="btn customer-notification-bell" data-customer-notification-bell aria-label="Notificações" title="Notificações">'+overviewIcon("bell")+'<span data-bell-badge class="customer-bell-badge" hidden></span></button><button class="btn" id="customer-logout">Sair</button></div><div class="customer-install-row">'+customerInstallButton()+'</div></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+'<div id="customer-message" role="status"></div>'+portalEditorial(content)+'<section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-notifications" hidden><div id="customer-notice-list"></div></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-forms" hidden><h2>Minhas fichas e fotos</h2><button class="btn primary" id="customer-open-forms">Abrir minhas fichas</button></section><section class="card panel" id="customer-finance" hidden></section><section class="card panel" id="customer-services" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><nav class="booking-paths" aria-label="Escolha como agendar"><button type="button" class="booking-path booking-path-normal" data-booking-jump="customer-booking-panel"><strong>Agendar um horário</strong><span>Consultar horários disponíveis na agenda</span></button><button type="button" class="booking-path booking-path-special" data-booking-jump="customer-special"><strong>Precisa de um horário fora da agenda disponível?</strong><span>Solicitar horário especial à Raquel</span></button></nav><section class="card panel booking-destination" id="customer-booking-panel" aria-labelledby="customer-booking-title" tabindex="-1"><h2 id="customer-booking-title" class="booking-section-title">Agendar um horário</h2><div id="anamnesis-booking-note" class="callout"'+((catalog.booking_form_required||catalog.anamnesis_required)?'':' hidden')+'><p>Para agendar, finalize as fichas obrigatórias solicitadas pela Raquel.</p><button type="button" id="customer-booking-form-link" class="btn primary">Preencher ficha</button></div>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.')+'</p>':'')+''+((catalog.open||catalog.studio_open)&&publicServices().length?'<p id="booking-access-note" class="callout"'+(catalog.self_booking_allowed===false?'':' hidden')+'>Agendamento online indisponível no momento. Fale com a Raquel para marcar seu horário.</p><form id="customer-booking"'+(catalog.self_booking_allowed===false?' hidden':'')+'>'+bookingCategoryFields()+'<div id="service-examples"></div><div id="booking-addons"></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn primary" type="submit">Ver horários disponíveis</button><p id="booking-status" class="booking-status" role="status" aria-live="polite"></p>'+(catalog.wait_open?'<fieldset id="wait-alternative" hidden disabled class="booking-wait-panel"><h3>Lista de espera</h3><p class="small muted">Sem vaga? Receba um aviso por ordem de chegada quando surgir um horário compatível.</p><div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horários específicos</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horários desejados nesta data</label><div id="wait-time-list"><input type="time" id="wait-time" name="desired_time" step="60" aria-label="Primeiro horário desejado"></div><button class="btn smallbtn" type="button" id="wait-add-time">+ Adicionar horário</button><p class="small muted">Informe até 12 horários dentro do expediente. As preferências valem para todas as datas selecionadas.</p></div><div class="field"><label>Outras datas disponíveis (opcional)</label><div id="wait-date-list"></div><button class="btn smallbtn" type="button" id="wait-add-date">+ Adicionar data</button><small class="muted">Até 5 datas adicionais. Você poderá receber uma oferta para outra data também.</small></div><div class="field"><label for="wait-note">Observações sobre sua disponibilidade</label><textarea id="wait-note" name="wait_note" maxlength="500" rows="3" placeholder="Ex.: também consigo na terça depois das 14h"></textarea></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Quando surgir uma vaga compatível, acompanhe o aviso e confirme em Minha lista de espera.</p></fieldset>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O horário é confirmado na hora, exceto quando houver regra especial de aprovação ou sinal obrigatório.</p>':'<div id="booking-unavailable-note" class="callout"'+((catalog.booking_form_required||catalog.anamnesis_required)?' hidden':'')+'>'+(catalog.self_booking_allowed===false?'Agendamento online indisponível no momento. Fale com a Raquel para marcar seu horário.':catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel booking-destination booking-special-panel" id="customer-special" aria-labelledby="customer-special-title" tabindex="-1"><h2 id="customer-special-title" class="booking-section-title">Precisa de um horário fora da agenda disponível?</h2><p class="booking-special-explanation">Solicite um horário especial à Raquel. Aguarde a confirmação: o pedido não é uma reserva automática.</p><form id="special-booking"><div class="field"><label>Data desejada<input type="date" name="date" min="'+e(catalog.today)+'" required></label></div><div class="field"><label>Horário desejado<input type="time" name="time" required></label></div><div class="field"><label>Serviço e motivo do pedido<textarea name="message" rows="3" minlength="3" maxlength="500" required placeholder="Ex.: manutenção, domingo às 10h"></textarea></label></div><button type="submit" class="btn primary">Enviar solicitação</button></form><div id="special-history"></div></section></div><section class="card panel" id="customer-history" hidden><p class="muted">Carregando seus registros…</p></section><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(String(content.rules||"").trim()?'<p class="rules-ack-status">Você já confirmou a ciência da versão atual das regras.</p>':'')+rulesMarkup(content.rules)+'</section>'+studioContent(content)+productContent(content)+'</div>';
+   root.innerHTML='<div class="portal customer-portal"><header class="portalheader customer-brand-header"><span class="customer-header-label">Área da cliente</span><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo customer-custom-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'</div><div class="customer-header-actions"><button type="button" class="btn customer-notification-bell" data-customer-notification-bell aria-label="Notificações" title="Notificações">'+overviewIcon("bell")+'<span data-bell-badge class="customer-bell-badge" hidden></span></button><button class="btn" id="customer-logout">Sair</button></div><div class="customer-install-row">'+customerInstallButton()+'</div></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+'<div id="customer-message" role="status"></div>'+portalEditorial(content)+'<section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-notifications" hidden><div id="customer-notice-list"></div></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-forms" hidden><h2>Minhas fichas e fotos</h2><button class="btn primary" id="customer-open-forms">Abrir minhas fichas</button></section><section class="card panel" id="customer-finance" hidden></section><section class="card panel" id="customer-services" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><nav class="booking-paths" aria-label="Escolha como agendar"><button type="button" class="booking-path booking-path-normal" data-booking-jump="customer-booking-panel"><strong>Agendar um horário</strong><span>Consultar horários disponíveis na agenda</span></button><button type="button" class="booking-path booking-path-special" data-booking-jump="customer-special"><strong>Não encontrou a data ou o horário desejado?</strong><span>Pedido especial opcional · sujeito à confirmação</span></button></nav><section class="card panel booking-destination" id="customer-booking-panel" aria-labelledby="customer-booking-title" tabindex="-1"><h2 id="customer-booking-title" class="booking-section-title">Agendar um horário</h2><section id="customer-agenda-day" class="customer-agenda-day" aria-labelledby="customer-agenda-title"><div class="customer-agenda-head"><h3 id="customer-agenda-title">Agenda da Raquel</h3><button type="button" class="btn smallbtn" id="agenda-day-refresh">Atualizar</button></div><p class="small muted">Veja os procedimentos e o tempo previsto de cada atendimento. Os nomes e dados das outras clientes não são exibidos.</p><div class="customer-agenda-navigation"><button type="button" class="btn smallbtn" data-agenda-step="-7" aria-label="Semana anterior da agenda">←</button><div id="agenda-date-strip" class="agenda-date-strip"></div><button type="button" class="btn smallbtn" data-agenda-step="7" aria-label="Próxima semana da agenda">→</button></div><div class="customer-agenda-head"><strong id="agenda-selected-date"></strong><button type="button" class="btn smallbtn" id="agenda-day-today">Hoje</button></div><button type="button" class="btn primary agenda-book-top" id="agenda-day-book">Ver horários para meu serviço</button><p id="agenda-day-status" class="small muted" role="status"></p><div id="agenda-day-timeline" class="agenda-day-timeline"></div><p class="small muted">A agenda apresenta a previsão e os registros da Raquel. Um início ainda não registrado não significa necessariamente atraso.</p><div class="booking-unavailable-actions"><button type="button" class="btn" id="agenda-day-special">Não encontrei o horário desejado</button></div></section><div id="anamnesis-booking-note" class="callout"'+((catalog.booking_form_required||catalog.anamnesis_required)?'':' hidden')+'><p>Para agendar, finalize as fichas obrigatórias solicitadas pela Raquel.</p><button type="button" id="customer-booking-form-link" class="btn primary">Preencher ficha</button></div>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.')+'</p>':'')+''+((catalog.open||catalog.studio_open)&&publicServices().length?'<p id="booking-access-note" class="callout"'+(catalog.self_booking_allowed===false?'':' hidden')+'>Agendamento online indisponível no momento. Fale com a Raquel para marcar seu horário.</p><form id="customer-booking"'+(catalog.self_booking_allowed===false?' hidden':'')+'>'+bookingCategoryFields()+'<div id="service-examples"></div><div id="booking-addons"></div><div class="field"><label for="date">Consultar uma data específica</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn primary" type="submit">Ver horários disponíveis</button><p id="booking-status" class="booking-status" role="status" aria-live="polite"></p>'+(catalog.wait_open?'<fieldset id="wait-alternative" hidden disabled class="booking-wait-panel"><h3>Lista de espera</h3><p class="small muted">Sem vaga? Receba um aviso por ordem de chegada quando surgir um horário compatível.</p><div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horários específicos</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horários desejados nesta data</label><div id="wait-time-list"><input type="time" id="wait-time" name="desired_time" step="60" aria-label="Primeiro horário desejado"></div><button class="btn smallbtn" type="button" id="wait-add-time">+ Adicionar horário</button><p class="small muted">Informe até 12 horários dentro do expediente. As preferências valem para todas as datas selecionadas.</p></div><div class="field"><label>Outras datas disponíveis (opcional)</label><div id="wait-date-list"></div><button class="btn smallbtn" type="button" id="wait-add-date">+ Adicionar data</button><small class="muted">Até 5 datas adicionais. Você poderá receber uma oferta para outra data também.</small></div><div class="field"><label for="wait-note">Observações sobre sua disponibilidade</label><textarea id="wait-note" name="wait_note" maxlength="500" rows="3" placeholder="Ex.: também consigo na terça depois das 14h"></textarea></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Quando surgir uma vaga compatível, acompanhe o aviso e confirme em Minha lista de espera.</p></fieldset>':'')+'</form><section id="customer-week" class="customer-week" aria-labelledby="customer-week-title"><h3 id="customer-week-title">Agenda semanal</h3><p class="small muted">Selecione o serviço e os adicionais para consultar as vagas por dia. Aqui aparecem apenas horários compatíveis com o serviço escolhido.</p><div class="customer-week-nav"><button type="button" class="btn smallbtn" data-week-step="-7" aria-label="Semana anterior">←</button><strong id="customer-week-range"></strong><button type="button" class="btn smallbtn" data-week-step="7" aria-label="Próxima semana">→</button><button type="button" class="btn smallbtn" id="customer-week-today">Hoje</button><button type="button" class="btn smallbtn" id="customer-week-refresh">Atualizar</button></div><p id="customer-week-status" class="small muted" role="status"></p><div id="customer-week-days" class="customer-week-days"></div></section><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O horário é confirmado na hora, exceto quando houver regra especial de aprovação ou sinal obrigatório.</p>':'<div id="booking-unavailable-note" class="callout"'+((catalog.booking_form_required||catalog.anamnesis_required)?' hidden':'')+'>'+(catalog.self_booking_allowed===false?'Agendamento online indisponível no momento. Fale com a Raquel para marcar seu horário.':catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel booking-destination booking-special-panel" id="customer-special" aria-labelledby="customer-special-title" tabindex="-1" hidden><button class="btn smallbtn" type="button" data-booking-jump="customer-booking-panel">← Voltar aos horários disponíveis</button><h2 id="customer-special-title" class="booking-section-title">Solicitação de horário especial</h2><p class="booking-special-explanation">'+e(bookingUnavailableMessage())+' O pedido é opcional e não reserva um horário automaticamente.</p><form id="special-booking"><fieldset id="special-fields" disabled><div class="field"><label>Data desejada<input type="date" name="date" min="'+e(catalog.today)+'" required></label></div><div class="field"><label>Horário desejado<input type="time" name="time" required></label></div><div class="field"><label>Serviço e motivo do pedido<textarea name="message" rows="3" minlength="3" maxlength="500" required placeholder="Ex.: manutenção, domingo às 10h"></textarea></label></div><button type="submit" class="btn primary">Enviar solicitação especial</button></fieldset></form><div id="special-history"></div></section></div><section class="card panel" id="customer-history" hidden><p class="muted">Carregando seus registros…</p></section><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(String(content.rules||"").trim()?'<p class="rules-ack-status">Você já confirmou a ciência da versão atual das regras.</p>':'')+rulesMarkup(content.rules)+'</section>'+studioContent(content)+productContent(content)+'</div>';
    bindEditorialTabs(()=>refreshSpecial());
    root.querySelector("#customer-open-forms").onclick=root.querySelector("#customer-booking-form-link").onclick=()=>loadPrivateForms().catch(err=>msg(err.message));applyCustomerBookingAccess(catalog,root);void refreshFormsBadge();
    window.PintartPush?.mount(root.querySelector("#customer-push-settings"));
    startLiveDisplayOrder(root.querySelector(".customer-portal"));
-   root.querySelectorAll("[data-booking-jump]").forEach(button=>button.onclick=()=>{const panel=root.querySelector("#"+button.dataset.bookingJump);if(!panel)return;panel.focus({preventScroll:true});panel.scrollIntoView({block:"start"});});
+   const normalPanel=root.querySelector("#customer-booking-panel"),specialPanel=root.querySelector("#customer-special");
+   const openBookingPath=(special,desiredDate="")=>{
+     if(busy)return;
+     normalPanel.hidden=special;specialPanel.hidden=!special;
+     specialPanel.querySelector("#special-fields").disabled=!special;
+     if(special&&desiredDate)specialPanel.querySelector('input[name="date"]').value=desiredDate;
+     const panel=special?specialPanel:normalPanel;panel.focus({preventScroll:true});panel.scrollIntoView({block:"start"});
+   };
+   root.querySelectorAll("[data-booking-jump]").forEach(button=>button.onclick=()=>openBookingPath(button.dataset.bookingJump==="customer-special",button.dataset.bookingJump==="customer-special"?root.querySelector("#date")?.value:""));
    const specialForm=root.querySelector("#special-booking"),specialHistory=root.querySelector("#special-history");
    async function refreshSpecial(){
      if(!specialHistory?.isConnected)return;
      try{const rows=await api.workspace("special_list");if(!specialHistory.isConnected)return;specialHistory.innerHTML=customerTopic('special-history','Meus pedidos especiais',rows.length?rows.map(r=>'<article class="customer-record"><div><strong>'+e(date(r.desired_date))+' · '+e(String(r.desired_time).slice(0,5))+'</strong><p>'+e(r.message)+'</p><span class="status">'+e(r.status)+'</span>'+(r.reply?'<p><strong>Resposta de Raquel:</strong> '+e(r.reply)+'</p>':'<p class="muted">Aguardando resposta.</p>')+(r.offer?'<p><strong>Proposta: '+e(money(r.offer.total))+'</strong> · base '+e(money(r.offer.base_amount))+' + '+e(r.offer.kind==='percent'?r.offer.surcharge+'%':money(r.offer.surcharge))+'</p><p>O horário ainda não está reservado.</p>'+(r.customer_decision?'<p>Resposta: '+e(r.customer_decision)+'</p>':'<div class="actions"><button class="btn primary" data-special-id="'+e(r.id)+'" data-special-decision="Aceita">Aceitar condição</button><button class="btn" data-special-id="'+e(r.id)+'" data-special-decision="Recusada">Recusar</button></div>'):'')+'</div></article>').join(""):'<p class="muted">Nenhum pedido especial.</p>',{level:3});specialHistory.querySelectorAll('[data-special-decision]').forEach(b=>b.onclick=async()=>{if(busy)return;busy=true;try{await api.workspace('special_decision',{id:b.dataset.specialId,decision:b.dataset.specialDecision});await refreshSpecial();msg('Resposta registrada. Aguarde a confirmação do horário pelo estúdio.')}catch(err){msg(err.message)}finally{busy=false;}});}catch(err){specialHistory.textContent=err.message}
    }
-   if(specialForm){specialForm.onsubmit=ev=>{ev.preventDefault();const v=Object.fromEntries(new FormData(specialForm));lock(specialForm,async()=>{await api.workspace("special_submit",v);specialForm.reset();await refreshSpecial();msg("Pedido enviado. Aguarde a resposta de Raquel; o horário ainda não está reservado.")})};refreshSpecial();}
+   if(specialForm){specialForm.onsubmit=ev=>{ev.preventDefault();if(specialPanel.hidden||!specialForm.checkValidity())return;const v=Object.fromEntries(new FormData(specialForm));lock(specialForm,async()=>{await api.workspace("special_submit",v);specialForm.reset();await refreshSpecial();msg("Pedido enviado. Aguarde a resposta de Raquel; o horário ainda não está reservado.")})};refreshSpecial();}
    const bookingForm=root.querySelector("#customer-booking");
    if(bookingForm&&Array.isArray(catalog.open_months)){const hint=document.createElement("p");hint.className="muted small";const months=catalog.open_months.filter(m=>m>=catalog.today.slice(0,7));hint.textContent=months.length?"Meses liberados: "+months.map(m=>new Date(m+"-15T12:00:00").toLocaleDateString("pt-BR",{month:"long",year:"numeric"})).join(", "):"Nenhum mês liberado para novas reservas.";bookingForm.prepend(hint);}
 
@@ -1182,6 +1199,70 @@ const AlbumTabs=(()=>{
    bindStudioPixCopy();
    const logout=root.querySelector("#customer-logout");
    logout.onclick=async()=>{if(busy)return;busy=true;try{await logoutCustomer();loginPage()}finally{busy=false}};
+   const agendaPanel=root.querySelector("#customer-agenda-day");
+   const agendaStrip=agendaPanel.querySelector("#agenda-date-strip"),agendaTimeline=agendaPanel.querySelector("#agenda-day-timeline"),agendaStatus=agendaPanel.querySelector("#agenda-day-status");
+   let agendaDate=catalog.today,agendaEpoch=0,agendaPending=false;
+   const agendaVisible=()=>agendaPanel.isConnected&&!normalPanel.hidden&&!root.querySelector(".customer-grid")?.hidden&&!document.hidden&&api.hasSession();
+   const minute=t=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t||""));return t==="24:00"?1440:m?Number(m[1])*60+Number(m[2]):-1;};
+   const asTime=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+   const agendaLabels={scheduled:"Agendado",reserved:"Reservado",in_progress:"Em atendimento",finished:"Finalizado",overrun:"Em atendimento · previsão ultrapassada",start_unrecorded:"Início ainda não registrado",blocked:"Indisponível",free:"Intervalo livre na agenda",past:"Horário passado",closed:"Fora do expediente"};
+   function renderAgendaDates(){
+     const days=bookingWeekDates(agendaDate);if(!days.length)return;
+     agendaStrip.innerHTML=days.map(d=>'<button type="button" class="agenda-date-btn'+(d===agendaDate?' selected':'')+'" data-agenda-date="'+e(d)+'" aria-pressed="'+(d===agendaDate)+'"'+(d<catalog.today?' disabled':'')+'><span>'+e(new Date(d+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"short",timeZone:"UTC"}))+'</span><strong>'+e(d.slice(8,10))+'/'+e(d.slice(5,7))+'</strong></button>').join("");
+     agendaPanel.querySelector('[data-agenda-step="-7"]').disabled=days[0]<=bookingWeekDates(catalog.today)[0];
+     agendaPanel.querySelector("#agenda-selected-date").textContent=new Date(agendaDate+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+   }
+   function renderAgendaDay(data){
+     if(!data||data.date!==agendaDate||!Array.isArray(data.periods)||!Array.isArray(data.blocks))throw Error("Não foi possível consultar a agenda.");
+     const periods=data.periods.map(x=>[minute(x.start),minute(x.end)]).filter(([a,b])=>a>=0&&a<b);
+     const blocks=data.blocks.map(x=>({start:minute(x.start),end:minute(x.end),label:String(x.procedure||"Procedimento"),state:Object.hasOwn(agendaLabels,x.state)?x.state:"scheduled"})).filter(x=>x.start>=0&&x.end>x.start);
+     // Occupied blocks may overlap (administrative encaixes); merge their coverage only for free gaps.
+     let gaps=[];
+     if(data.released===true){
+       for(const [start,end] of periods){
+         let cursor=start;for(const b of blocks.slice().sort((a,b)=>a.start-b.start)){
+           if(b.end<=cursor||b.start>=end)continue;
+           if(b.start>cursor)gaps.push({start:cursor,end:Math.min(b.start,end)});
+           cursor=Math.max(cursor,Math.min(end,b.end));if(cursor>=end)break;
+         }
+         if(cursor<end)gaps.push({start:cursor,end});
+       }
+     }
+     const now=agendaDate===catalog.today?minute(data.now):-1;
+     const free=gaps.flatMap(g=>g.end<=now?[{...g,state:"past"}]:g.start<now?[{...g,end:now,state:"past"},{...g,start:now,state:"free"}]:[{...g,state:"free"}]);
+     const rows=[...blocks,...free].sort((a,b)=>a.start-b.start||a.end-b.end);
+     agendaTimeline.innerHTML=rows.length?rows.map(r=>'<article class="agenda-time-row agenda-state-'+e(r.state)+'"><div class="agenda-time"><strong>'+e(asTime(r.start))+'</strong><span>'+e(asTime(r.end))+'</span></div><div class="agenda-time-block" style="--agenda-duration:'+Math.min(180,r.end-r.start)+'"><strong>'+e(r.label||agendaLabels[r.state])+'</strong>'+(r.label?'<span>'+e(agendaLabels[r.state])+'</span>':'')+(r.state==="free"?'<small>Selecione seu serviço para verificar se ele cabe neste intervalo.</small>':'')+'</div></article>').join(""):'<div class="callout">'+e(data.released!==true?"Este mês ainda não foi liberado para agendamentos.":!periods.length?"Sem expediente previsto nesta data.":"Nenhum horário previsto nesta data.")+'</div>';
+     agendaStatus.textContent=data.released===true?"Agenda atualizada automaticamente a cada 15 segundos.":"Data ainda não liberada para reservas.";
+   }
+   async function refreshAgendaDay(force=false){
+     if(!agendaVisible()||busy||agendaPending&&!force)return;
+     const day=agendaDate,id=++agendaEpoch;agendaPending=true;
+     agendaStatus.textContent="Consultando a agenda…";
+     try{const data=await api.workspace("agenda_day",{date:day});if(id!==agendaEpoch||day!==agendaDate||!agendaVisible())return;renderAgendaDay(data);}
+     catch{if(id===agendaEpoch&&agendaVisible()){agendaTimeline.innerHTML="";agendaStatus.textContent="Não foi possível atualizar a agenda agora. Tente novamente.";}}
+     finally{if(id===agendaEpoch)agendaPending=false;}
+   }
+   function selectAgendaDay(day){if(day<catalog.today||day>bookingShiftDate(catalog.today,730))return;agendaDate=day;agendaTimeline.innerHTML="";renderAgendaDates();void refreshAgendaDay(true);}
+   renderAgendaDates();
+   agendaPanel.addEventListener("click",ev=>{
+     const b=ev.target.closest("button");if(!b||busy)return;
+     if(b.dataset.agendaDate)selectAgendaDay(b.dataset.agendaDate);
+     else if(b.dataset.agendaStep!==undefined){const target=bookingShiftDate(agendaDate,Number(b.dataset.agendaStep));selectAgendaDay(target<catalog.today?catalog.today:target);}
+     else if(b.id==="agenda-day-today")selectAgendaDay(catalog.today);
+     else if(b.id==="agenda-day-refresh")void refreshAgendaDay(true);
+     else if(b.id==="agenda-day-special")openBookingPath(true,agendaDate);
+     else if(b.id==="agenda-day-book"){
+       const form=root.querySelector("#customer-booking");if(!form||form.hidden){msg("Agendamento online indisponível no momento. Fale com a Raquel.");return;}
+       form.elements.date.value=agendaDate;form.elements.date.dispatchEvent(new Event("change",{bubbles:true}));form.scrollIntoView({block:"start"});form.elements.service.disabled?form.elements.category.focus({preventScroll:true}):form.elements.service.focus({preventScroll:true});
+     }
+   });
+   let agendaLast=0;
+   const agendaTimer=setInterval(()=>{
+     if(!agendaPanel.isConnected){clearInterval(agendaTimer);document.removeEventListener("visibilitychange",agendaFocus);return;}
+     if(agendaVisible()&&!busy&&!agendaPending&&Date.now()-agendaLast>=15000){agendaLast=Date.now();void refreshAgendaDay();}
+   },1000);
+   const agendaFocus=()=>{if(agendaVisible()&&!busy){agendaLast=Date.now();void refreshAgendaDay(true);}};
+   document.addEventListener("visibilitychange",agendaFocus);
    const f=root.querySelector("#customer-booking");
    if(f){
      const join=root.querySelector("#wait-join"),addDate=root.querySelector("#wait-add-date"),dateList=root.querySelector("#wait-date-list");
@@ -1196,6 +1277,76 @@ const AlbumTabs=(()=>{
      const bookingStatus=text=>{if(status)status.textContent=text;};
      const setWait=visible=>{if(waitPanel){waitPanel.hidden=!visible;waitPanel.disabled=!visible;}};
      const resetQuote=()=>{quote=null;slots.innerHTML="";setWait(false);bookingStatus("");};
+     const week=root.querySelector("#customer-week"),weekDays=week.querySelector("#customer-week-days"),weekStatus=week.querySelector("#customer-week-status");
+     let weekAnchor=catalog.today,weekEpoch=0,weekKey="",weekTimer=null,weekChoice=null,weekBusy=false;
+     const weekVisible=()=>f.isConnected&&!f.hidden&&!normalPanel.hidden&&!root.querySelector(".customer-grid")?.hidden&&!document.hidden&&api.hasSession();
+     const weekArgs=()=>({service_id:f.elements.service.value,addons:customerAddonSelection(f),reminder_ack:f.elements.reminder_ack?.checked===true,...(selectedInspiration?{inspiration_id:selectedInspiration}:{})});
+     const weekReady=()=>weekVisible()&&!!f.elements.service.value&&!bookingRepairUnconfigured(f)&&bookingAddonsValid(f)&&(!f.elements.reminder_ack||f.elements.reminder_ack.checked);
+     const weekMessage=(day,message,offerSpecial=false)=>'<article class="customer-week-day"><h4>'+e(new Date(day+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",timeZone:"UTC"}))+'</h4><p class="small muted">'+e(message)+'</p>'+(offerSpecial?'<button class="btn smallbtn" type="button" data-week-special="'+e(day)+'">Pedir horário especial</button>':'')+'</article>';
+     function weekDayMarkup(day,q){
+       if(!Array.isArray(q?.slots))return weekMessage(day,"Não foi possível consultar. Atualize para tentar novamente.");
+       if(q.maintenance_deadline||q.replacement)return weekMessage(day,"Prazo do serviço excedido. Consulte esta data para revisar o serviço.") .replace('</article>','<button type="button" class="btn smallbtn" data-week-day="'+e(day)+'">Consultar data</button></article>');
+       if(q.priority_limited)return weekMessage(day,"Ainda na janela de preferência.",true);
+       if(!q.slots.length)return weekMessage(day,"Sem horários disponíveis.",true);
+       const valid=q.slots.filter(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t));
+       return '<article class="customer-week-day"><h4>'+e(new Date(day+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",timeZone:"UTC"}))+'</h4><p class="small muted">'+valid.length+' '+(valid.length===1?'horário disponível':'horários disponíveis')+'</p><div class="customer-week-times">'+valid.map(t=>'<button type="button" class="btn smallbtn" data-week-day="'+e(day)+'" data-week-time="'+e(t)+'" aria-label="'+e(date(day)+' às '+t)+'">'+e(t)+'</button>').join("")+'</div></article>';
+     }
+     function unavailableAlternative(day){
+       bookingStatus(bookingUnavailableMessage());
+       slots.innerHTML='<p class="callout">'+e(bookingUnavailableMessage())+'</p><div class="booking-unavailable-actions"><button type="button" class="btn" data-alternative-week>Ver outras datas e horários</button><button type="button" class="btn" data-alternative-special>Solicitar horário especial (opcional)</button></div>';
+       slots.querySelector("[data-alternative-week]").onclick=()=>{week.scrollIntoView({block:"start"});week.querySelector("#customer-week-refresh").focus({preventScroll:true})};
+       slots.querySelector("[data-alternative-special]").onclick=()=>openBookingPath(true,day);
+     }
+     const weekHeader=()=>{const days=bookingWeekDates(weekAnchor);if(!days.length)return days;week.querySelector("#customer-week-range").textContent=date(days[0])+" – "+date(days[6]);week.querySelector('[data-week-step="-7"]').disabled=days[0]<=bookingWeekDates(catalog.today)[0];return days;};
+     function invalidateWeek(){weekEpoch++;weekBusy=false;weekKey="";clearTimeout(weekTimer);weekDays.innerHTML="";weekStatus.textContent="Selecione o serviço e confira os adicionais para ver os horários.";weekHeader();}
+     async function refreshWeek(force=false){
+       if(!weekVisible())return;
+       const days=weekHeader();
+       if(!weekReady()){invalidateWeek();return;}
+       const args=weekArgs(),key=JSON.stringify([days[0],args,catalog.open_months]);if(!force&&key===weekKey)return;
+       const id=++weekEpoch;weekBusy=true;weekKey=key;
+       const stillCurrent=()=>weekEpoch===id&&!busy&&weekVisible()&&weekReady()&&JSON.stringify([weekHeader()[0],weekArgs(),catalog.open_months])===key;
+       weekStatus.textContent="Atualizando horários da semana…";
+       let completed=false;
+       // Consult the authoritative per-day API, sequentially to avoid simultaneous database locks.
+       const html=[];
+       try{
+         for(const day of days){
+           if(!stillCurrent())return;
+           if(day<catalog.today){html.push(weekMessage(day,"Data passada."));continue;}
+           if(bookingMonthClosed(catalog,day)){html.push(weekMessage(day,"Mês ainda não liberado.",true));continue;}
+           try{const q=await api.rpc("slots",{...args,date:day});html.push(weekDayMarkup(day,q));}
+           catch{html.push(weekMessage(day,"Não foi possível consultar. Atualize para tentar novamente."));}
+         }
+         if(!stillCurrent())return;
+         weekDays.innerHTML=html.join("");completed=true;
+         weekStatus.textContent="Selecione um horário para conferir e confirmar a reserva. As vagas são atualizadas automaticamente a cada 30 segundos."
+       }finally{if(weekEpoch===id){weekBusy=false;if(!completed)weekKey="";}}
+     }
+     function scheduleWeek(anchor=f.elements.date.value){if(anchor)weekAnchor=anchor;const next=JSON.stringify([bookingWeekDates(weekAnchor)[0],weekArgs(),catalog.open_months]);if(next===weekKey)return;invalidateWeek();weekTimer=setTimeout(()=>{if(!busy)void refreshWeek();},350);}
+     invalidateWeek();
+     week.addEventListener("click",ev=>{
+       const b=ev.target.closest("button");if(!b||busy)return;
+       if(b.dataset.weekStep!==undefined||b.id==="customer-week-today"){
+         const next=b.id==="customer-week-today"?catalog.today:bookingShiftDate(weekAnchor,Number(b.dataset.weekStep));if(next>bookingShiftDate(catalog.today,730))return;
+         if(bookingWeekDates(next)[0]<bookingWeekDates(catalog.today)[0])return;
+         scheduleWeek(next);return;
+       }
+       if(b.id==="customer-week-refresh"){void refreshWeek(true);return;}
+       if(b.dataset.weekSpecial){openBookingPath(true,b.dataset.weekSpecial);return;}
+       if(b.dataset.weekDay){if(agendaDate!==b.dataset.weekDay)selectAgendaDay(b.dataset.weekDay);f.elements.date.value=b.dataset.weekDay;weekChoice={day:b.dataset.weekDay,time:b.dataset.weekTime||""};if(f.reportValidity())f.requestSubmit();else weekChoice=null;}
+     });
+     let lastWeekAuto=Date.now();
+     const weekAuto=setInterval(()=>{
+       if(!f.isConnected){clearInterval(weekAuto);return;}
+       if(!weekVisible()||busy||weekBusy)return;
+       if(!weekReady()){if(weekKey)invalidateWeek();return;}
+       if(!weekKey||Date.now()-lastWeekAuto>=30000){lastWeekAuto=Date.now();void refreshWeek(true);}
+     },5000);
+     const onWeekFocus=()=>{if(!weekVisible()||busy||weekBusy)return;lastWeekAuto=Date.now();void refreshWeek(true);};
+     document.addEventListener("visibilitychange",onWeekFocus);
+     // Remove the listener when a new session replaces this portal.
+     const weekCleanup=setInterval(()=>{if(!f.isConnected){clearInterval(weekCleanup);document.removeEventListener("visibilitychange",onWeekFocus);}},5000);
      const renderMaintenanceDeadline=(q,args)=>{
        resetQuote();
        const info=q.maintenance_deadline||{},current=publicServices().find(s=>s.id===args.service_id),r=q.replacement;
@@ -1240,20 +1391,27 @@ const AlbumTabs=(()=>{
        const disposition=bookingSlotDisposition(q,catalog);
        quote={...args,price:q.price,duration:q.duration,payment_percent:q.payment_percent,payment_amount:q.payment_amount};setWait(disposition==="wait");
        if(disposition==="priority"){
-         slots.innerHTML='<div class="callout">Esta data está na janela de preferência. '+(q.release_date?'Liberação geral prevista para '+e(date(q.release_date))+'. ':'')+'Consulte outra data.</div>';
-         bookingStatus("Ainda não há liberação geral para esta data.");return;
+         unavailableAlternative(args.date);
+         slots.insertAdjacentHTML("afterbegin",'<div class="callout booking-priority-note">Esta data está na janela de preferência. '+(q.release_date?'Liberação geral prevista para '+e(date(q.release_date))+'. ':'')+'Consulte outra data.</div>');return;
        }
-       if(!q.slots.length){slots.innerHTML="";bookingStatus(disposition==="wait"?"Nenhum horário disponível nesta data. Você pode entrar na lista de espera.":"Nenhum horário disponível nesta data. Escolha outra data.");return;}
-       bookingStatus(q.slots.length+" "+(q.slots.length===1?"horário disponível.":"horários disponíveis.")+" Selecione um horário abaixo.");
-       slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(Number(q.payment_amount)>0?'<p class="callout info">Para reservar este horário, é necessário pagar antecipadamente <strong>'+e(money(q.payment_amount))+' ('+e(q.payment_percent)+'%)</strong> por Pix. A confirmação será feita pelo estúdio.</p>':'')+'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+(String(catalog.content?.rules||"").trim()?'<section class="booking-rules-confirmation"><details><summary>Consultar regras do estúdio</summary><div class="booking-rules-copy">'+rulesMarkup(catalog.content.rules,true)+'</div></details><label class="customer-consent rules-ack-confirm booking-rules-check"><input type="checkbox" name="booking_rules_ack" value="true" '+(previousRules?'checked':'')+' required><span><strong>Li e estou ciente das regras do estúdio.</strong><small>Marque para finalizar seu agendamento.</small></span></label></section>':'')+'<button class="btn primary" type="submit">'+(Number(q.payment_amount)>0?'Pré-reservar e pagar Pix':'Confirmar agendamento')+'</button></form>';
+       if(!q.slots.length){unavailableAlternative(args.date);return;}
+       bookingStatus(previousTime&&!q.slots.includes(previousTime)?bookingUnavailableMessage():q.slots.length+" "+(q.slots.length===1?"horário disponível.":"horários disponíveis.")+" Selecione um horário abaixo.");
+       slots.innerHTML=(previousTime&&!q.slots.includes(previousTime)?'<p class="callout">'+e(bookingUnavailableMessage())+'</p>':'')+'<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(Number(q.payment_amount)>0?'<p class="callout info">Para reservar este horário, é necessário pagar antecipadamente <strong>'+e(money(q.payment_amount))+' ('+e(q.payment_percent)+'%)</strong> por Pix. A confirmação será feita pelo estúdio.</p>':'')+'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+(String(catalog.content?.rules||"").trim()?'<section class="booking-rules-confirmation"><details><summary>Consultar regras do estúdio</summary><div class="booking-rules-copy">'+rulesMarkup(catalog.content.rules,true)+'</div></details><label class="customer-consent rules-ack-confirm booking-rules-check"><input type="checkbox" name="booking_rules_ack" value="true" '+(previousRules?'checked':'')+' required><span><strong>Li e estou ciente das regras do estúdio.</strong><small>Marque para finalizar seu agendamento.</small></span></label></section>':'')+'<button class="btn primary" type="submit">'+(Number(q.payment_amount)>0?'Pré-reservar e pagar Pix':'Confirmar agendamento')+'</button></form>';
        const request=root.querySelector("#customer-request");
        if(request)request.onsubmit=ev=>{ev.preventDefault();if(!quote||busy)return;if(!request.checkValidity()){request.reportValidity();return;}const fdata=new FormData(request),args={...quote,time:fdata.get("time"),price_ack:fdata.get("price_ack"),inspiration_id:selectedInspiration};
        if(!args.time||!q.slots.includes(args.time)){bookingStatus("Selecione um horário disponível.");return;}
        lock(request,async()=>{
-         let res;try{res=await api.rpc("request",args)}catch(err){bookingStatus(err.message);await refreshCustomerHistory().catch(()=>{});throw err;}
+         let res;try{res=await api.rpc("request",args)}catch(err){
+           bookingStatus(err.message);await refreshCustomerHistory().catch(()=>{});
+           if(/horário.*(?:indisponível|disponível|ocupado)|vaga.*(?:indisponível|ocupada)/i.test(err.message)){
+             try{const latest=await api.rpc("slots",{service_id:args.service_id,date:args.date,addons:args.addons,reminder_ack:args.reminder_ack,...(args.inspiration_id?{inspiration_id:args.inspiration_id}:{})});if(Array.isArray(latest?.slots)&&!latest.maintenance_deadline&&!latest.replacement)renderSlots(latest,args,args.time,fdata.get("price_ack")||"",fdata.get("booking_rules_ack")==="true");else resetQuote();bookingStatus(bookingUnavailableMessage());}catch{resetQuote();bookingStatus("Não foi possível atualizar as vagas. Consulte os horários novamente.");}
+             weekKey="";return;
+           }
+           throw err;
+         }
          // The server's result is final; a secondary read must not turn a saved booking into a false failure.
          if(!res||(!res.id&&!res.appointment_id)){bookingStatus("Não foi possível confirmar o resultado. Consulte Meus agendamentos antes de tentar novamente.");quote=null;slots.innerHTML='<button type="button" class="btn" id="booking-history-link">Ver meus agendamentos</button>';slots.querySelector("#booking-history-link").onclick=()=>root.querySelector('[data-customer-tab="appointments"]')?.click();return;}
-         quote=null;slots.innerHTML="";setWait(false);
+         quote=null;slots.innerHTML="";setWait(false);weekKey="";agendaLast=0;
          const resultText=res.payment_required?"Horário pré-reservado. Faça o Pix e informe o pagamento.":res.confirmed?"Agendamento confirmado!":"Solicitação enviada. Aguarde a análise do estúdio.";
          bookingStatus(resultText);
          const showSaved=()=>{slots.innerHTML='<div class="callout"><strong>'+e(resultText)+'</strong><p class="small muted">O registro está salvo. Consulte seus agendamentos para acompanhar.</p><button type="button" class="btn primary" id="booking-pay-now">Ver meus agendamentos'+(res.confirmed?' e opções de pagamento':'')+'</button></div>';slots.querySelector("#booking-pay-now").onclick=()=>root.querySelector('[data-customer-tab="appointments"]')?.click();};
@@ -1266,7 +1424,7 @@ const AlbumTabs=(()=>{
      let refreshing=false;
      const availabilityTimer=setInterval(async()=>{
        if(!f.isConnected){clearInterval(availabilityTimer);return;}
-       if(document.hidden||busy||refreshing||!quote||(!root.querySelector("#customer-request")&&waitPanel?.hidden!==false))return;
+       if(!weekVisible()||busy||refreshing||!quote)return;
        const captured=quote,request=root.querySelector("#customer-request");refreshing=true;
        try{
          const latest=await api.rpc("slots",{service_id:captured.service_id,date:captured.date,addons:captured.addons,reminder_ack:captured.reminder_ack,...(captured.inspiration_id?{inspiration_id:captured.inspiration_id}:{})});
@@ -1275,33 +1433,33 @@ const AlbumTabs=(()=>{
          if(!Array.isArray(latest?.slots)){resetQuote();bookingStatus("A disponibilidade mudou. Consulte os horários novamente.");return;}
          const previous=Array.from(request?.querySelectorAll('input[name="time"]')||[]).map(r=>r.value);
          const previousAck=request?.querySelector('[name="price_ack"]');
-         if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||latest.priority_limited||latest.price!==captured.price||latest.duration!==captured.duration||latest.payment_amount!==captured.payment_amount||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
+         if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||!!latest.priority_limited!==!!slots.querySelector(".booking-priority-note")||latest.price!==captured.price||latest.duration!==captured.duration||latest.payment_amount!==captured.payment_amount||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
            renderSlots(latest,captured,request?.querySelector('input[name="time"]:checked')?.value||"",previousAck?.checked?previousAck.value:"",request?.querySelector('[name="booking_rules_ack"]')?.checked===true);
        }catch(err){if(quote===captured&&!busy&&(!request||request.isConnected)){resetQuote();bookingStatus("Não foi possível atualizar a disponibilidade. Consulte os horários novamente.");}}
        finally{refreshing=false;}
      },15000);
-     const autoSlots=()=>{clearTimeout(slotTimer);if(f.hidden||catalog.self_booking_allowed===false)return;if(f.elements.service.value&&f.elements.date.value&&!bookingRepairUnconfigured(f)&&bookingAddonsValid(f)&&f.checkValidity())slotTimer=setTimeout(()=>{if(!busy&&f.isConnected&&!bookingRepairUnconfigured(f)&&bookingAddonsValid(f)&&f.checkValidity())f.requestSubmit()},250);};
+     const autoSlots=()=>{clearTimeout(slotTimer);scheduleWeek();if(f.hidden||catalog.self_booking_allowed===false)return;if(f.elements.service.value&&f.elements.date.value&&!bookingRepairUnconfigured(f)&&bookingAddonsValid(f)&&f.checkValidity())slotTimer=setTimeout(()=>{if(!busy&&f.isConnected&&!bookingRepairUnconfigured(f)&&bookingAddonsValid(f)&&f.checkValidity())f.requestSubmit()},250);};
      f.onchange=ev=>{
        if(ev.target.closest?.("#wait-alternative"))return;
-       resetQuote();
+       weekChoice=null;resetQuote();
        if(ev.target===f.elements.category){syncBookingCategory(f);keepReferenceForService("");renderServiceExamples();renderBookingAddons()}
        else if(!ev.target||ev.target===f||ev.target===f.elements.service){keepReferenceForService(f.elements.service.value);renderServiceExamples();renderBookingAddons()}
        syncRepairFallback(f);updateBookingAddonTotal();autoSlots();
      };
      f.addEventListener("input",ev=>{if(ev.target.matches?.("[data-customer-addon]")){resetQuote();updateBookingAddonTotal();autoSlots()}});
      f.onsubmit=ev=>{ev.preventDefault();clearTimeout(slotTimer);if(busy)return;if(catalog.self_booking_allowed===false)return;if(!bookingAddonsValid(f)){updateBookingAddonTotal();bookingStatus("Revise os adicionais antes de consultar horários.");return;}if(bookingRepairUnconfigured(f)){syncRepairFallback(f);bookingStatus("Fale com o estúdio para incluir as reposições antes de reservar.");return;}
-       const v=new FormData(f),chosenAddons=customerAddonSelection(f),args={service_id:v.get("service"),date:v.get("date"),addons:chosenAddons,reminder_ack:v.get("reminder_ack")==="true",...(selectedInspiration?{inspiration_id:selectedInspiration}:{})};
-       lock(f,async()=>{
+       const picked=weekChoice;weekChoice=null;const v=new FormData(f),chosenAddons=customerAddonSelection(f),args={service_id:v.get("service"),date:v.get("date"),addons:chosenAddons,reminder_ack:v.get("reminder_ack")==="true",...(selectedInspiration?{inspiration_id:selectedInspiration}:{})};
+       scheduleWeek(args.date);if(agendaDate!==args.date)selectAgendaDay(args.date);lock(f,async()=>{
          resetQuote();bookingStatus("Consultando horários disponíveis…");
          try{
            if(bookingMonthClosed(catalog,args.date)){
              // The administrator may have opened this month since login.
              const fresh=await api.rpc("catalog");catalog.open_months=fresh.open_months;
-             if(bookingMonthClosed(catalog,args.date)){bookingStatus("Este mês ainda não foi liberado pelo estúdio. Escolha uma data liberada ou solicite um horário especial.");return;}
+             if(bookingMonthClosed(catalog,args.date)){unavailableAlternative(args.date);return;}
            }
            const q=await api.rpc("slots",args);
            if(q.maintenance_deadline||q.replacement){renderMaintenanceDeadline(q,args);return;}
-           renderSlots(q,args);msg("");
+           renderSlots(q,args,picked?.day===args.date?picked.time:"");msg("");if(picked?.day===args.date)slots.scrollIntoView({block:"start"});
          }catch(err){resetQuote();bookingStatus(err.message||"Não foi possível consultar os horários. Tente novamente.");if(!api.hasSession())msg(err.message);}
        });
      };

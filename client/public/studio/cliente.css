@@ -523,3 +523,65 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .auth-card .password-visibility svg{pointer-events:none}
 #customer-app .auth-card .password-visibility-slash{display:none}
 #customer-app .auth-card .password-visibility[aria-pressed="true"] .password-visibility-slash{display:block}
+
+/* Agenda da cliente: disponibilidade por dia, sem dados de outros atendimentos. */
+#customer-app .customer-grid > .booking-destination{grid-column:1/-1;min-width:0}
+#customer-app .booking-destination[hidden],#customer-app #customer-week[hidden]{display:none!important}
+#customer-app #special-fields{border:0;margin:0;padding:0;min-width:0}
+#customer-app #customer-special > .btn{margin:0 0 16px}
+#customer-app .customer-week{border:1px solid var(--line);border-radius:16px;padding:16px;margin:20px 0;min-width:0;background:#fff;scroll-margin-top:20px}
+#customer-app .customer-week h3{font-size:20px;margin:0 0 8px;color:var(--navy)}
+#customer-app .customer-week-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+#customer-app .customer-week-nav strong{flex:1 1 180px;text-align:center;min-width:0;color:var(--navy)}
+#customer-app .customer-week-nav .btn{margin:0;min-height:42px;white-space:normal}
+#customer-app .customer-week-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:10px;align-items:start}
+#customer-app .customer-week-day{min-width:0;border:1px solid var(--line);border-radius:12px;background:#faf8f6;padding:12px;display:grid;gap:8px}
+#customer-app .customer-week-day h4{margin:0;color:var(--navy);font-size:15px;text-transform:capitalize;line-height:1.35}
+#customer-app .customer-week-day p{margin:0}
+#customer-app .customer-week-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:6px}
+#customer-app .customer-week-day .btn{margin:0;min-width:0;min-height:42px;white-space:normal;overflow-wrap:anywhere}
+#customer-app .customer-week-times .btn{background:#fff;border:1px solid var(--navy);color:var(--navy);font-weight:700;padding:8px 5px}
+#customer-app .customer-week-times .btn:hover,#customer-app .customer-week-times .btn:focus-visible{background:var(--navy);color:#fff}
+#customer-app .booking-unavailable-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+#customer-app .booking-unavailable-actions .btn{margin:0;white-space:normal}
+#customer-app #customer-slots{scroll-margin-top:20px}
+@media(max-width:600px){
+ #customer-app .customer-week{padding:12px}
+ #customer-app .customer-week-days{grid-template-columns:minmax(0,1fr)}
+ #customer-app .customer-week-nav strong{flex-basis:calc(100% - 114px)}
+ #customer-app .booking-unavailable-actions{display:grid}
+}
+#customer-app .customer-agenda-day{padding:16px;border:1px solid var(--line);border-radius:16px;background:#fff;margin-bottom:24px;min-width:0}
+#customer-app .customer-agenda-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+#customer-app .customer-agenda-head h3{margin:0;color:var(--navy);font-size:21px}
+#customer-app .customer-agenda-head strong{color:var(--navy);text-transform:capitalize}
+#customer-app .customer-agenda-head .btn{margin:0;min-height:42px}
+#customer-app .customer-agenda-navigation{display:flex;gap:8px;align-items:center;margin:14px 0}
+#customer-app .customer-agenda-navigation>.btn{margin:0;padding:8px;min-width:32px;min-height:44px;flex:0 0 auto}
+#customer-app .agenda-date-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;flex:1;min-width:0}
+#customer-app .agenda-date-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--line);border-radius:10px;background:#faf8f6;color:var(--navy);font:inherit;font-size:13px;min-width:0;padding:7px 2px;min-height:50px;cursor:pointer}
+#customer-app .agenda-date-btn.selected{background:var(--navy);color:white;border-color:var(--navy)}
+#customer-app .agenda-date-btn:disabled{opacity:.45;cursor:default}
+#customer-app .agenda-date-btn strong{font-size:14px;white-space:nowrap}
+#customer-app .agenda-day-timeline{display:grid;gap:8px;margin:12px 0}
+#customer-app .agenda-time-row{display:grid;grid-template-columns:66px minmax(0,1fr);gap:8px;align-items:stretch;min-width:0}
+#customer-app .agenda-time{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;color:var(--muted);font-size:13px;padding:8px 0}
+#customer-app .agenda-time strong{color:var(--navy);font-size:15px}
+#customer-app .agenda-time-block{display:flex;flex-direction:column;justify-content:center;gap:3px;border-radius:12px;padding:10px 14px;min-height:max(62px,calc(var(--agenda-duration)*.72px));background:#eee9e5;border-left:4px solid #bca490;color:var(--ink);overflow-wrap:anywhere}
+#customer-app .agenda-time-block span,#customer-app .agenda-time-block small{font-size:13px;line-height:1.4}
+#customer-app .agenda-state-free .agenda-time-block{background:#e9f3ed;border-color:#529473;color:#245640}
+#customer-app .agenda-state-finished .agenda-time-block{background:#f2f3f3;border-color:#909c9c;color:#485050}
+#customer-app .agenda-state-in_progress .agenda-time-block{background:#e2edf6;border-color:#52789d;color:#214460}
+#customer-app .agenda-state-overrun .agenda-time-block,#customer-app .agenda-state-start_unrecorded .agenda-time-block{background:#fbf0de;border-color:#ba8747;color:#67451f}
+#customer-app .agenda-state-past .agenda-time-block,#customer-app .agenda-state-blocked .agenda-time-block{background:#f5f4f2;border-color:#a5a19d;color:#6a6560}
+@media(max-width:600px){
+ #customer-app .customer-agenda-day{padding:12px}
+ #customer-app .customer-agenda-navigation{gap:3px}
+ #customer-app .customer-agenda-navigation>.btn{min-width:26px;padding:5px}
+ #customer-app .agenda-date-strip{gap:3px}
+ #customer-app .agenda-date-btn{font-size:10px;padding:5px 0;border-radius:8px}
+ #customer-app .agenda-date-btn strong{font-size:10px}
+ #customer-app .agenda-time-row{grid-template-columns:48px minmax(0,1fr);gap:6px}
+ #customer-app .agenda-time-block{padding:9px 10px}
+}
+#customer-app .agenda-book-top{margin:2px 0 10px;white-space:normal;min-height:44px}
