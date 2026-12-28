@@ -29,11 +29,10 @@ test('the send dialog passes the checkbox choice to create for each selected cus
   let html,button,client,model,checkbox,payload;
   const stub=(title,markup,actions)=>{
     html=markup;button={};client={value:'a'};model={value:'anam'};checkbox={checked:false};
-    return {querySelector:s=>({'[name="client_id"]':client,'[name="template_id"]':model,'[name="appointment_id"]':null,'[name="require_before_booking"]':checkbox,'[data-desk-create]':button})[s],close(){}};
+    return {dataset:{},isConnected:true,querySelectorAll:s=>s==="button"?[button]:[],querySelector:s=>({'[name="client_id"]':client,'[name="template_id"]':model,'[name="appointment_id"]':null,'[name="require_before_booking"]':checkbox,'[data-desk-create]':button})[s],close(){this.isConnected=false}};
   };
   const env={window:{stub},Date,Intl,structuredClone,crypto:globalThis.crypto,confirm:()=>true};
   let src=forms.replace('function dialog(title,markup,actions=""){','function dialog(title,markup,actions=""){return window.stub(title,markup,actions);')
-    .replace('async function locked(d,fn){','async function locked(d,fn){return fn();')
     .replace('window.PintartForms=Object.freeze({','window.startNewTest=startNew;window.PintartForms=Object.freeze({');
   vm.runInNewContext(src,env);
   const data={clients:[{id:'a',name:'Ana'},{id:'b',name:'Bea'}],services:[],appointments:[],api:async(action,args)=>{if(action==='templates')return [{id:'anam',kind:'anamnesis',title:'Anamnese'}];if(action==='create'){payload=args;return {id:'r'}}}};

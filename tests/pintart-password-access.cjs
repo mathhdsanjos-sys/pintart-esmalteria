@@ -10,14 +10,14 @@ function mocked(result){
  vm.runInNewContext(client,{window,sessionStorage:{setItem(){},removeItem(){}},fetch:async(url,opts)=>{if(opts.body)calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>url.includes("password-access")?result:{services:[]}}}});
  return {api:window.PintartPortal,calls};
 }
-async function edgeTest(result,sendOk=true){
+async function edgeTest(result,sendOk=true,extra={}){
  let handler,mail=null;
  const ctx={Deno:{serve(fn){handler=fn},env:{get:()=>"qa"}},fetch:async(url,opts)=>{
   if(url.includes("/smtp/email")){mail=JSON.parse(opts.body);return {ok:sendOk};}
   return {ok:true,json:async()=>result};
  },Response,AbortSignal,JSON,Set};
  vm.runInNewContext(edge,ctx);
- const req={method:"POST",headers:new Headers({origin:"https://pintart-esmalteria.pintartesmalteriaa.workers.dev",apikey:"sb_publishable_a04Ifz7XA1DEihgkjIM1Ew_Rxm-6dC2","cf-connecting-ip":"192.0.2.1"}),json:async()=>({cpf:"12345678909",action:"send"})};
+ const req={method:"POST",headers:new Headers({origin:"https://pintart-esmalteria.pintartesmalteriaa.workers.dev",apikey:"sb_publishable_a04Ifz7XA1DEihgkjIM1Ew_Rxm-6dC2","cf-connecting-ip":"192.0.2.1"}),json:async()=>({cpf:"12345678909",action:"send",...extra})};
  return {body:await (await handler(req)).json(),mail};
 }
 (async()=>{
@@ -25,10 +25,12 @@ async function edgeTest(result,sendOk=true){
  await x.api.loginPassword("123.456.789-09","Senha123");
  assert.equal(x.calls[0].cpf,"12345678909");assert.equal(x.calls[0].action,"login");assert.equal(x.calls[0].birth,undefined);
  assert.equal(x.api.hasSession(),true);
- const w=mocked({waiting:true});assert.equal(await w.api.sendPasswordCode("12345678909"),true);assert.equal(w.calls[0].action,"send");
+ const w=mocked({waiting:true});const sent=await w.api.sendPasswordCode("12345678909");assert.equal(sent.recipientHint,"");assert.equal(sent.cooldown,false);assert.equal(w.calls[0].action,"send");
  const y=mocked({ok:true,token:"b".repeat(64)});await y.api.confirmPassword("12345678909","Nova1234","123456");assert.equal(y.calls[0].pin,"123456");
  await assert.rejects(mocked({ok:false,status:"invalid_credentials"}).api.loginPassword("12345678909","wrong"),/CPF ou senha incorretos/);
  const m=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true});assert.equal(m.mail.to[0].email,"qa@example.com");assert.equal(m.body.waiting,true);assert.equal(m.body.pin,undefined);assert.equal(m.body.recipient,undefined);
+ const recovery=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true,recipient_hint:"qa•••@e•••.com"},true,{recovery:true,recovery_method:"email",recovery_email:"qa@example.com"});assert.equal(recovery.body.recipient_hint,"qa•••@e•••.com");assert.equal(recovery.body.recipient,undefined);assert.equal(recovery.body.pin,undefined);
+ const poll=mocked({waiting:true,recipient_hint:"qa•••@e•••.com",cooldown:true});const hint=await poll.api.sendPasswordCode("12345678909",{recovery:true,recovery_method:"email",recovery_email:"qa@example.com"});assert.equal(hint.recipientHint,"qa•••@e•••.com");assert.equal(hint.cooldown,true);assert.equal(poll.calls[0].recovery_method,"email");
  const failed=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true},false);assert.equal(failed.body.error,true);
  assert.match(ui,/autocomplete="username"/);assert.match(ui,/current-password/);assert.match(ui,/new-password/);assert.match(ui,/minlength="8"/);assert.match(ui,/data-password-visibility/);
  const login=ui.slice(ui.indexOf("function loginPage("),ui.indexOf("function passwordPage("));assert.doesNotMatch(login,/birthFields|PintartPasskeys/);assert.match(login,/Esqueci minha senha/);assert.match(login,/Primeiro acesso/);

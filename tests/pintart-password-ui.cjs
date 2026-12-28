@@ -26,7 +26,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST, OPTIONS"}});
     const data=route.request().postDataJSON();calls.push(data);
     if(data.action==="login"&&holdLogin)await holdLogin;
-    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true}:data.action==="signup"?{ok:false,status:"already_registered"}:{ok:false,status:"invalid_credentials"}):[];
+    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true,...(data.recovery?{recipient_hint:"te•••@e•••.com",cooldown:false}:{})}:data.action==="signup"?{ok:false,status:"already_registered"}:{ok:false,status:"invalid_credentials"}):[];
     return route.fulfill({json,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"}});
    }
    if(u.origin!==origin)return route.abort();
@@ -111,8 +111,11 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.locator("#forgot-password").click();
   await page.getByRole("heading",{name:"Recuperar senha"}).waitFor();
   await page.locator("#cpf-login").fill("52998224725");
+  await page.locator("#recovery-email").fill("teste@example.com");
   await page.getByRole("button",{name:"Enviar código"}).click();
   await page.locator("#password-code").waitFor();
+  await page.getByText("te•••@e•••.com",{exact:true}).waitFor();
+  assert.equal(calls.at(-1).recovery,true);assert.equal(calls.at(-1).recovery_email,"teste@example.com");
   await assertVisibility(page,"customer-password","senha","Nova1234","new-password");
   await assertVisibility(page,"confirm-password","confirmação de senha","Nova1234","new-password");
   await page.locator("#back-password").click();

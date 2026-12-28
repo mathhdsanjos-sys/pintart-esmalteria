@@ -426,7 +426,7 @@
   .dashboard-row .agenda-item{gap:8px}
 }
 
-/* Mobile app viewport: keep native pinch zoom available, avoid focus zoom and page-wide overflow. */
+/* Mobile app viewport: avoid focus zoom and page-wide overflow. */
 @media screen and (max-width:900px){
   html{width:100%;max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
   @supports (overflow:clip){html{overflow-x:clip}}
@@ -876,4 +876,18 @@
 @media(max-width:540px){
  .client-directory-card>.kpi-top{flex-direction:column-reverse;align-items:flex-start;gap:6px}
  .client-directory-card>.kpi-top>span:first-child{line-height:1.25;font-weight:700}
+}
+
+/* Fixed mobile app viewport: prevent horizontal page travel and accidental gesture zoom.
+   Vertical scrolling, keyboard scrolling, drag grips and browser accessibility settings remain available. */
+@media screen and (max-width:900px),screen and (pointer:coarse){
+ html,body{max-inline-size:100%;min-inline-size:0;overscroll-behavior-x:none;touch-action:pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ html{overflow-x:hidden}
+ @supports (overflow:clip){html,body{overflow-x:clip}}
+ #app,#customer-app,.shell,.workspace,.content,.portal,.auth-wrap,.auth-card{min-inline-size:0;max-inline-size:100%}
+ :is(.modal,.dialog,.dialog-body,.backup-overlay,.mfa-overlay,.pintart-install-dialog,.inspiration-viewer,.addon-photo-dialog,.addon-photo-list){max-inline-size:100%;min-inline-size:0;overscroll-behavior-x:none}
+ :is(.modal,.dialog-body,.backup-overlay,.mfa-overlay,.pintart-install-dialog,.inspiration-viewer,.addon-photo-dialog,.addon-photo-list){touch-action:pan-y}
+ :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]),select,textarea){font-size:16px!important;min-inline-size:0;max-inline-size:100%}
+ :is(.tablewrap,.table-wrap,.customer-grid,.booking-paths,.forms-desk,.pf-desk-body,.pf-desk-nav,.pf-desk-actions){min-inline-size:0;max-inline-size:100%}
+ :is(.svc-reorder-handle,.pf-sort-handle){touch-action:none}
 }
