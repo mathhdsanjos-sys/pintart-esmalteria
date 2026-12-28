@@ -889,8 +889,13 @@ async function individualFormsInteractions(page){
  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y+10}]});
  await editor.locator(".pf-sorting").waitFor();
+ // The last target can extend below the scrolling pane on a mobile viewport.
+ // Hold at the lower edge until autoscroll makes the final position reachable.
  const target=await row("alpha").locator(".pf-sort-summary").boundingBox();
- await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:target.y+target.height*.85}]});
+ const touchPane=await editor.locator(".pf-main").boundingBox();
+ const touchY=Math.min(target.y+target.height*.85,touchPane.y+touchPane.height-4);
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:touchY}]});
+ await page.waitForFunction(()=>[...document.querySelectorAll("#pintart-forms-dialog .pf-editor-row")].at(-1)?.dataset.fieldId==="beta",{},{timeout:6000});
  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
  const touchOrder=["condition","dependent","gamma","delta","alpha","beta"];
  assert.deepEqual(await ordered(),touchOrder);
