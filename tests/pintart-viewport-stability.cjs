@@ -985,7 +985,7 @@ async function individualFormsInteractions(page){
  const saved=await page.evaluate(()=>window.deskWrites[0]);
  assert.equal(saved.id,undefined);assert.equal(saved.category_id,"cat-inline");assert.equal(saved.title,"Ficha técnica com rascunho");assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
  await page.evaluate(()=>PintartForms.close());
- await desk.getByRole("button",{name:"Excluir",exact:true}).click();
+ page.once("dialog",d=>d.accept());await desk.getByRole("button",{name:"Excluir",exact:true}).click();
  await page.waitForFunction(()=>window.modelDeleted===true);
  assert.equal(await page.evaluate(()=>window.deskCalls.find(x=>x.action==="template_delete").args.id),"tech-model");
  await desk.getByRole("button",{name:"Nova categoria",exact:true}).click();
