@@ -18,13 +18,12 @@ test('only customer-fillable forms include the optional booking prerequisite',as
  await button.onclick();assert.equal(captured.args.require_before_booking,true);assert.equal(captured.args.client_id,'c1');
  captured={kind:'technical'};await h.startNew(ctx,'technical',()=>{});assert.doesNotMatch(markup,/require_before_booking/);
 });
-test('first booking policy is editable and the selected anamnesis model is sent',async()=>{
- let markup,enabled={checked:true},model={value:'anam'},button={},payload;
- const h=helpers((title,m)=>{markup=m;return {querySelector:s=>({'[name="enabled"]':enabled,'[name="template_id"]':model,'[data-first-booking-save]':button})[s],close(){}}});
- const ctx={api:async(a,args)=>{if(a==='first_booking_setting')return {enabled:false,template_id:null};if(a==='templates')return [{id:'anam',kind:'anamnesis',title:'Anamnese'},{id:'private',kind:'technical',title:'Interna'},{id:'survey',kind:'customer_form',title:'Pesquisa'}];if(a==='first_booking_setting_save')payload=args}};
+test('mandatory first booking opens the model publication workflow, with no off switch',async()=>{
+ let title,markup;
+ const h=helpers((t,m)=>{title=t;markup=m;return {querySelector:()=>({}),querySelectorAll:()=>[],close(){}}});
+ const ctx={services:[],api:async action=>action==='templates'?[{id:'anam',kind:'anamnesis',title:'Anamnese',fields:[],revision:1}]:[]};
  await h.firstBookingSetting(ctx);
- assert.match(markup,/Exigir anamnese antes do primeiro agendamento/);assert.doesNotMatch(markup,/Interna|Pesquisa| checked/);
- await button.onclick();assert.equal(payload.enabled,true);assert.equal(payload.template_id,'anam');
+ assert.equal(title,'Modelos de fichas');assert.match(markup,/Publicar para clientes/);assert.doesNotMatch(markup,/name="enabled"/);
 });
 test('new category creation is available and existing models are filtered by their assigned category',async()=>{
  let button={},payload,result;
