@@ -598,3 +598,20 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .agenda-slot-options label small{font-size:11px;color:#52645c;white-space:nowrap}
 #customer-app .agenda-booking-fieldset .agenda-time-block{min-height:62px}
 #customer-app #customer-agenda-home,#customer-app #customer-agenda-closed-home{height:0;margin:0;padding:0}
+/* Month navigation sits above the existing week and uses the same visual language. */
+#customer-app .customer-agenda-month{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;margin:16px 0 10px}
+#customer-app .customer-agenda-month>.btn{padding:6px;margin:0;min-height:44px;width:100%;font-size:20px;line-height:1}
+#customer-app .customer-agenda-month>.btn:disabled{opacity:.45;cursor:default}
+#customer-app .customer-agenda-month #agenda-month{margin:0;min-width:0;min-height:44px;width:100%;font-size:15px;font-weight:650;color:var(--navy);border:1px solid var(--line);border-radius:12px;background-color:#faf8f6;padding:8px 10px}
+@media(max-width:400px){
+ #customer-app .customer-agenda-month{grid-template-columns:36px minmax(0,1fr) 36px;gap:5px}
+ #customer-app .customer-agenda-month #agenda-month{font-size:13px;padding:6px}
+}
+#customer-app .first-access-hint{margin:2px 0 0;text-align:center;line-height:1.45}
+#customer-app .first-access-options{display:grid;gap:10px;min-width:0;border:0;padding:0;margin:4px 0 8px}
+#customer-app .first-access-options legend{font-weight:650;color:var(--navy);margin-bottom:10px}
+#customer-app .first-access-option{display:flex;align-items:flex-start;gap:10px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px;background:#faf8f6;cursor:pointer}
+#customer-app .first-access-option input{flex:0 0 auto;width:18px;height:18px;margin:3px 0 0;accent-color:var(--navy)}
+#customer-app .first-access-option span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#customer-app .first-access-option small{font-size:13px;font-weight:400;color:var(--muted);line-height:1.4}
+#customer-app .first-access-option:has(input:checked){border-color:#c4ac99;background:#f2e9e0;box-shadow:0 0 0 1px #c4ac99}
