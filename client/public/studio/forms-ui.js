@@ -357,20 +357,7 @@
     });
   }
   async function firstBookingSetting(ctx){
-    const setting=await ctx.api("first_booking_setting"),models=(await ctx.api("templates")).filter(t=>t.kind==="anamnesis");
-    const selected=models.find(t=>t.id===setting.template_id)?.id||models[0]?.id||"";
-    const d=dialog("Primeiro agendamento de novas clientes",
-      '<p class="pf-muted">A regra se aplica apenas a novos cadastros. As fichas já enviadas continuam com a exigência escolhida em cada envio.</p>'+
-      check("enabled","Exigir anamnese antes do primeiro agendamento",setting.enabled===true)+
-      field("Modelo da anamnese",select("template_id",[["","Selecione um modelo"],...models.map(t=>[t.id,t.title])],selected))+
-      (!models.length?'<p class="pf-muted">Crie um modelo de anamnese antes de ativar a exigência.</p>':""),
-      btn("Salvar configuração",'data-first-booking-save',true));
-    const enabled=d.querySelector('[name="enabled"]'),model=d.querySelector('[name="template_id"]');
-    d.querySelector("[data-first-booking-save]").onclick=()=>locked(d,async()=>{
-      if(enabled.checked&&!models.some(t=>t.id===model.value))throw Error("Selecione um modelo de anamnese.");
-      await ctx.api("first_booking_setting_save",{enabled:enabled.checked,template_id:model.value||null});
-      d.close();
-    });
+    return templates(ctx);
   }
   async function newCategory(ctx,onCreated){
     const d=dialog("Nova categoria",field("Nome da categoria",txt("title","",80)),btn("Criar categoria",'data-category-save',true));
@@ -391,7 +378,7 @@
       const mine=++generation,kind=deskState.kind,query={kind,search:deskState.search,status:deskState.status,category_id:deskState.category_id,offset:deskState.offset};
       root.querySelectorAll("[data-desk-tab]").forEach(b=>{const on=b.dataset.deskTab===kind;b.setAttribute("aria-pressed",String(on));b.classList.toggle("primary",on)});
       if(kind==="models")body.innerHTML='<h2>Modelos de fichas</h2>'+field("Categoria",select("model_category",[["","Todas"]],""))+'<p class="pf-muted">Publique a anamnese para as clientes. Alterações no modelo atualizam as anamneses pendentes; fichas já enviadas permanecem no histórico.</p><div data-desk-results role="status">Carregando modelos…</div><p class="pf-error" role="alert" hidden></p>';
-      else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Primeiro agendamento",'data-desk-first-booking')+btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
+      else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Publicar anamnese",'data-desk-first-booking')+btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
         field("Buscar cliente, ficha ou serviço",'<input type="search" name="search" maxlength="120" value="'+h(deskState.search)+'" placeholder="Nome ou procedimento">')+
         field("Situação",select("status",[["","Todas"],...Object.entries(deskStatus)],deskState.status))+field("Categoria",select("category_id",[["","Todas"]],""))+'<button class="btn" type="submit">Buscar</button></form><div data-desk-results role="status">Carregando fichas…</div><p class="pf-error" role="alert" hidden></p>';
       const result=body.querySelector("[data-desk-results]");
