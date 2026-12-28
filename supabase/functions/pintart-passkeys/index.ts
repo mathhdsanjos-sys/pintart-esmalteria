@@ -3,8 +3,10 @@ import { createPasskeyHandler } from "./handler.mjs";
 
 // Explicit deployment setting: staging and production must use separate exact origins.
 // No fallback to the untrusted Origin header.
-const origin = Deno.env.get("PINTART_PASSKEY_ORIGIN");
 const url = Deno.env.get("SUPABASE_URL");
+// The official domain is public configuration, not a secret. A staging project must
+// explicitly configure its own origin; incoming headers never determine the RP ID.
+const origin = Deno.env.get("PINTART_PASSKEY_ORIGIN") || (url?.replace(/\/$/, "") === "https://wjxsjhylpnxxvrtbzkij.supabase.co" ? "https://pintart-esmalteria.pintartesmalteriaa.workers.dev" : null);
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const emailKey = Deno.env.get("PINTART_BREVO_API_KEY");
 if (!origin || !url || !key || !emailKey) throw Error("Pintart passkey configuration incomplete");
