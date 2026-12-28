@@ -25,7 +25,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
    if(u.hostname==="wjxsjhylpnxxvrtbzkij.supabase.co"){
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST, OPTIONS"}});
     const data=route.request().postDataJSON();calls.push(data);
-    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true}:{ok:false,status:"invalid_credentials"}):[];
+    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true}:data.action==="signup"?{ok:false,status:"already_registered"}:{ok:false,status:"invalid_credentials"}):[];
     return route.fulfill({json,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"}});
    }
    if(u.origin!==origin)return route.abort();
@@ -53,7 +53,13 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.getByText("CPF ou senha incorretos.",{exact:false}).waitFor();
   assert.equal(calls.at(-1).action,"login");assert.equal(calls.at(-1).password,"Senha123");
   assert.equal(calls.at(-1).birth,undefined);
+  assert.equal(await page.locator("#create-profile").count(),0);
+  assert.equal(await page.getByRole("button",{name:"Primeiro acesso ou cadastro"}).count(),1);
   await page.locator("#first-password").click();
+  assert.equal((await page.locator("#customer-first-access #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
+  assert.equal(await page.locator("#customer-first-access button[type=submit]").count(),1);
+  await page.locator('input[name="access_kind"][value="existing"]').check();
+  await page.getByRole("button",{name:"Continuar",exact:true}).click();
   await page.getByRole("button",{name:"Enviar código"}).click();
   await page.locator("#password-code").waitFor();
   assert.equal(calls.at(-1).action,"send");
@@ -77,13 +83,31 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await assertVisibility(page,"customer-password","senha","Nova1234","new-password");
   await assertVisibility(page,"confirm-password","confirmação de senha","Nova1234","new-password");
   await page.locator("#back-password").click();
-  await page.locator("#create-profile").click();
+  await page.locator("#first-password").click();
+  await page.locator("#customer-first-access #cpf-login").fill("52998224725");
+  await page.locator('input[name="access_kind"][value="new"]').check();
+  await page.getByRole("button",{name:"Continuar",exact:true}).click();
   await page.locator("#customer-registration").waitFor();
+  assert.equal((await page.locator("#customer-registration #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
   await assertVisibility(page,"customer-password","senha","Teste123","new-password");
   await assertVisibility(page,"confirm-password","confirmação de senha","Teste123","new-password");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // A client who selected the wrong branch must not create a second profile.
+  await page.locator("#signup-name").fill("Cliente de Teste");
+  await page.locator("#phone").fill("+5547999999999");
+  await page.locator("#birth-day").selectOption("1");
+  await page.locator("#birth-month").selectOption("1");
+  await page.locator("#birth-year").selectOption("1990");
+  await page.locator("#signup-email").fill("teste@example.com");
+  await page.locator('[name="accept"]').check();
+  await page.getByRole("button",{name:"Criar perfil",exact:true}).click();
+  await page.getByText("Este CPF já possui cadastro.",{exact:false}).waitFor();
+  assert.equal((await page.locator("#password-flow #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
+  assert.equal(calls.at(-1).action,"signup");
+  assert.equal(await page.locator("#customer-registration").count(),0);
   assert.deepEqual(errors,[]);
   await page.close();
  }
- await browser.close();console.log("PASS: 8-character login, recovery, signup and independent show/hide controls at 320, 390 and 1280 px");
+ await browser.close();console.log("PASS: unified first access, existing/new profile routing, duplicate protection, 8-character login, recovery and independent show/hide controls at 320, 390 and 1280 px");
 })().catch(e=>{console.error(e);process.exit(1)});
+
