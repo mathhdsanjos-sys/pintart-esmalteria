@@ -575,9 +575,14 @@
    });
  }
  let formsPendingCount=0,relationshipUnreadCount=0;
+ function noticeDestination(n){
+   const publication={publication_forms:['forms','Ver minhas fichas'],publication_agenda:['booking','Ir à agenda'],publication_rules:['rules','Ver regras do estúdio'],publication_prices:['services','Ver serviços e preços'],publication_products:['products','Ver vitrine'],publication_gallery:['inspirations','Ver inspirações'],publication_services:['services','Ver serviços'],publication_studio:['about','Sobre o estúdio']};
+   if(n.kind==='wait_offer')return ['appointments','Meus agendamentos'];
+   return publication[n.kind]||(n.tab==='booking'?['booking','Ir à agenda']:['overview','Voltar ao menu principal']);
+ }
  function relationshipMarkup(data){
    const rows=Array.isArray(data.rows)?data.rows:[];
-   return '<div class="actions overview-head"><h2>Suas notificações</h2><button type="button" class="btn smallbtn" data-notice-refresh>Atualizar</button>'+(data.unread?'<button class="btn smallbtn" data-notice-read-all>Marcar todas como lidas</button>':'')+'</div><p class="small muted">Mensagens do estúdio para o seu perfil. Ofertas de encaixe têm prazo de resposta; abrir um aviso não confirma um agendamento.</p><div class="customer-list">'+(rows.length?rows.map(n=>'<article class="customer-record"><div><strong>'+e(n.title)+'</strong>'+(n.read_at?'':' <span class="status amber">Nova</span>')+'<p>'+e(n.message)+'</p>'+(n.kind==='wait_offer'?'<p class="small muted">Responder até '+e(new Date(n.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</p>':'')+'<div class="actions"><button type="button" class="btn smallbtn" data-notice-tab="'+e(n.kind==='wait_offer'?'appointments':n.tab==='booking'?'booking':'overview')+'">'+(n.kind==='wait_offer'?'Meus agendamentos':n.tab==='booking'?'Ir à agenda':'Voltar ao menu principal')+'</button>'+(!n.read_at?'<button type="button" class="btn smallbtn" data-notice-read="'+e(n.id)+'">Marcar como lida</button>':'')+'</div></div></article>').join(""):'<p class="muted">Não há notificações ativas.</p>')+'</div>';
+   return '<div class="actions overview-head"><h2>Suas notificações</h2><button type="button" class="btn smallbtn" data-notice-refresh>Atualizar</button>'+(data.unread?'<button class="btn smallbtn" data-notice-read-all>Marcar todas como lidas</button>':'')+'</div><p class="small muted">Mensagens do estúdio para o seu perfil. Ofertas de encaixe têm prazo de resposta; abrir um aviso não confirma um agendamento.</p><div class="customer-list">'+(rows.length?rows.map(n=>'<article class="customer-record"><div><strong>'+e(n.title)+'</strong>'+(n.read_at?'':' <span class="status amber">Nova</span>')+'<p>'+e(n.message)+'</p>'+(n.kind==='wait_offer'?'<p class="small muted">Responder até '+e(new Date(n.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</p>':'')+'<div class="actions"><button type="button" class="btn smallbtn" data-notice-tab="'+e(noticeDestination(n)[0])+'">'+e(noticeDestination(n)[1])+'</button>'+(!n.read_at?'<button type="button" class="btn smallbtn" data-notice-read="'+e(n.id)+'">Marcar como lida</button>':'')+'</div></div></article>').join(""):'<p class="muted">Não há notificações ativas.</p>')+'</div>';
  }
  function customerNoticeBadge(result){
    relationshipUnreadCount=Math.max(0,Number(result.unread)||0);
@@ -595,7 +600,7 @@
      target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();
      const all=target.querySelector('[data-notice-read-all]');if(all)all.onclick=()=>loadCustomerNotices('read_all');
      target.querySelectorAll('[data-notice-read]').forEach(b=>b.onclick=()=>{b.disabled=true;loadCustomerNotices('read',{id:b.dataset.noticeRead})});
-     target.querySelectorAll('[data-notice-tab]').forEach(b=>b.onclick=()=>root.querySelector('[data-customer-tab="'+b.dataset.noticeTab+'"]')?.click());
+     target.querySelectorAll('[data-notice-tab]').forEach(b=>b.onclick=()=>{const dest=root.querySelector('[data-customer-tab="'+b.dataset.noticeTab+'"]');(dest&&!dest.hidden?dest:root.querySelector('[data-customer-tab="overview"]'))?.click()});
    }catch(err){if(target.isConnected){target.innerHTML='<p>'+e(err.message)+'</p><button class="btn smallbtn" data-notice-refresh>Tentar novamente</button>';target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();msg(err.message)}}
  }
  function overviewIcon(name){
