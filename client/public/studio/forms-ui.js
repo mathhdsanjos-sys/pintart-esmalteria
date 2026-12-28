@@ -87,11 +87,11 @@
   const blankQuestion=()=>({id:"q_"+crypto.randomUUID().replaceAll("-",""),label:"",section:"Geral",type:"text",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],category:"",allow_none:false,reuse:false,client_visible:false});
   const blankModel=k=>({kind:k,title:kinds[k],service_id:"",fields:[blankQuestion()]});
   function editor(model,ctx,onBack){
-    const draft=structuredClone(model),isTech=draft.kind==="technical";
+    const draft=structuredClone(model),isTech=draft.kind==="technical",sortable=draft.kind==="anamnesis";
     const d=dialog("Editar "+kinds[draft.kind].toLowerCase(),field("Nome do modelo",txt("title",draft.title,100))+
       (isTech?field("Procedimento ao qual o modelo se aplica",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id))+
       '<p class="pf-muted">Use um modelo próprio para cada procedimento se os produtos forem diferentes. Ao iniciar uma ficha, escolha o atendimento da cliente.</p>':"")+
-      '<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">Alterações valem para as próximas fichas. As anteriores permanecem no histórico.</p>',btn("Salvar modelo",'data-pf-save',true));
+      (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+'<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">Alterações valem para as próximas fichas. As anteriores permanecem no histórico.</p>',btn("Salvar modelo",'data-pf-save',true));
     const holder=d.querySelector(".pf-template-rows");
     const capture=()=>{
       draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";
@@ -113,9 +113,9 @@
       el.querySelector("[data-config-photo]").hidden=!photo.checked;
       const mode=el.querySelector(".pf-editor-type");mode.textContent=types[type];
     }
-    const render=(focus=-1)=>{
+    const render=(focus=-1,opened=null)=>{
       holder.innerHTML=draft.fields.map((f,i)=>
-        '<details class="pf-editor-row" data-field-id="'+h(f.id)+'" '+(i===focus||!f.label||focus<0&&i===0?"open":"")+'><summary><strong>'+h(f.label||"Nova pergunta")+'</strong><small class="pf-editor-type">'+h(types[f.type])+'</small></summary><div class="pf-editor-body">'+
+        '<details class="pf-editor-row" data-field-id="'+h(f.id)+'" '+( (opened?opened.has(f.id):i===focus||!f.label||focus<0&&i===0)?"open":"")+'><summary'+(sortable?' class="pf-sort-summary"':'')+'>'+(sortable?'<span class="pf-sort-caption">':"")+'<strong>'+h(f.label||"Nova pergunta")+'</strong><small class="pf-editor-type">'+h(types[f.type])+'</small>'+(sortable?'</span><button type="button" class="btn pf-sort-handle" data-pf-drag aria-label="Arrastar pergunta: '+h(f.label||"Nova pergunta")+'" title="Arrastar para reorganizar"><span aria-hidden="true">⠿</span></button>':"")+'</summary><div class="pf-editor-body">'+
         field("Pergunta / título do campo",txt("label",f.label))+field("Seção",txt("section",f.section,100))+
         field("Tipo de resposta",select("type",Object.entries(types).filter(([k])=>isTech||k!=="product"),f.type))+
         check("required","Resposta obrigatória",f.required)+
@@ -130,9 +130,76 @@
       holder.querySelectorAll(".pf-editor-row").forEach(syncRow);
     };
     render();
+    // Pointer Events keep the grip usable with a mouse, pen or touch. Only the
+    // grip intercepts touch gestures; the rest of the dialog still scrolls.
+    let drag=null;
+    if(sortable){
+      const pane=d.querySelector(".pf-main");
+      const rows=()=>[...holder.querySelectorAll(":scope > .pf-editor-row")];
+      function place(y){
+        const row=drag.row,bounds=pane.getBoundingClientRect();
+        y=Math.max(bounds.top+1,Math.min(bounds.bottom-1,y));
+        const before=rows().filter(r=>r!==row).find(r=>{
+          const box=r.getBoundingClientRect();return y<box.top+box.height/2;
+        })||null;
+        if(before!==row.nextElementSibling)holder.insertBefore(row,before);
+      }
+      function tick(){
+        if(!drag?.active||!d.isConnected)return;
+        const b=pane.getBoundingClientRect(),edge=52;
+        let delta=0;
+        if(drag.y<b.top+edge)delta=-Math.min(18,Math.ceil((b.top+edge-drag.y)*.35));
+        else if(drag.y>b.bottom-edge)delta=Math.min(18,Math.ceil((drag.y-b.bottom+edge)*.35));
+        if(delta){const previous=pane.scrollTop;pane.scrollTop+=delta;if(pane.scrollTop!==previous)place(drag.y)}
+        drag.frame=requestAnimationFrame(tick);
+      }
+      function finish(accept){
+        if(!drag)return;
+        const current=drag;drag=null;
+        cancelAnimationFrame(current.frame);
+        if(holder.hasPointerCapture(current.pointerId))holder.releasePointerCapture(current.pointerId);
+        if(!current.active)return;
+        holder.classList.remove("pf-sorting");
+        if(!d.isConnected)return;
+        const byId=new Map(draft.fields.map(f=>[f.id,f])),ordered=rows().map(r=>byId.get(r.dataset.fieldId));
+        const valid=ordered.length===draft.fields.length&&ordered.every(Boolean)&&!ordered.some((f,i)=>f.when&&!ordered.slice(0,i).some(p=>p.id===f.when.field));
+        if(accept&&valid)draft.fields=ordered;
+        render(-1,current.opened);
+        if(accept&&!valid)error(d,Error("Mantenha a pergunta de condição antes dos campos que dependem dela."));
+        else holder.querySelector('[data-field-id="'+CSS.escape(current.row.dataset.fieldId)+'"] > summary')?.scrollIntoView({block:"nearest"});
+      }
+      holder.addEventListener("pointerdown",ev=>{
+        const handle=ev.target.closest("[data-pf-drag]");
+        if(!handle||handle.disabled||!ev.isPrimary||ev.button!==0||drag||d.dataset.busy==="1")return;
+        ev.preventDefault();
+        drag={row:handle.closest(".pf-editor-row"),pointerId:ev.pointerId,x:ev.clientX,y:ev.clientY,active:false,frame:0};
+        holder.setPointerCapture(ev.pointerId);
+      });
+      holder.addEventListener("pointermove",ev=>{
+        if(!drag||ev.pointerId!==drag.pointerId)return;
+        ev.preventDefault();
+        if(!drag.active){
+          if(Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)<6)return;
+          capture();
+          drag.opened=new Set(rows().filter(r=>r.open).map(r=>r.dataset.fieldId));
+          const top=drag.row.querySelector("summary").getBoundingClientRect().top;
+          holder.classList.add("pf-sorting");drag.row.classList.add("pf-dragging");
+          rows().forEach(r=>r.open=false);
+          pane.scrollTop+=drag.row.querySelector("summary").getBoundingClientRect().top-top;
+          drag.active=true;drag.y=ev.clientY;drag.frame=requestAnimationFrame(tick);
+        }
+        drag.y=ev.clientY;place(drag.y);
+      });
+      holder.addEventListener("pointerup",ev=>{if(drag&&ev.pointerId===drag.pointerId){if(drag.active)place(ev.clientY);finish(true)}});
+      holder.addEventListener("pointercancel",ev=>{if(drag&&ev.pointerId===drag.pointerId)finish(false)});
+      holder.addEventListener("lostpointercapture",ev=>{if(drag&&ev.pointerId===drag.pointerId)finish(false)});
+      holder.addEventListener("click",ev=>{if(ev.target.closest("[data-pf-drag]")){ev.preventDefault();ev.stopPropagation()}},true);
+      d.addEventListener("keydown",ev=>{if(drag&&ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();finish(false)}},true);
+      d.addEventListener("close",()=>{if(drag){cancelAnimationFrame(drag.frame);drag=null}});
+    }
     holder.addEventListener("change",ev=>{const el=ev.target.closest(".pf-editor-row");if(el)syncRow(el)});
     holder.onclick=ev=>{
-      const b=ev.target.closest("button");if(!b||b.disabled)return;const el=b.closest(".pf-editor-row");if(!el)return;
+      const b=ev.target.closest("button");if(!b||b.disabled||drag?.active)return;const el=b.closest(".pf-editor-row");if(!el)return;
       const i=[...holder.children].indexOf(el);capture();
       if(b.hasAttribute("data-remove")){
         if(draft.fields.length<=1)return error(d,Error("Mantenha pelo menos uma pergunta."));
@@ -149,9 +216,9 @@
         }
       }
     };
-    d.querySelector("[data-pf-add]").onclick=()=>{capture();if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));draft.fields.push(blankQuestion());render(draft.fields.length-1);holder.lastElementChild.scrollIntoView({block:"nearest"})};
+    d.querySelector("[data-pf-add]").onclick=()=>{if(drag?.active)return;capture();if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));draft.fields.push(blankQuestion());render(draft.fields.length-1);holder.lastElementChild.scrollIntoView({block:"nearest"})};
     d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
-      capture();const seen=new Set();
+      if(drag?.active)return;capture();const seen=new Set();
       for(const f of draft.fields){
         if(!f.label.trim()||!f.section.trim())throw Error("Preencha a pergunta e a seção de cada campo.");
         if(["single","multi"].includes(f.type)&&!f.options.length)throw Error("Adicione opções em "+f.label);
