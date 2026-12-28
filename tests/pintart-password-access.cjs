@@ -22,15 +22,15 @@ async function edgeTest(result,sendOk=true){
 }
 (async()=>{
  const x=mocked({ok:true,token:"a".repeat(64)});
- await x.api.loginPassword("123.456.789-09","longPassword");
+ await x.api.loginPassword("123.456.789-09","Senha123");
  assert.equal(x.calls[0].cpf,"12345678909");assert.equal(x.calls[0].action,"login");assert.equal(x.calls[0].birth,undefined);
  assert.equal(x.api.hasSession(),true);
  const w=mocked({waiting:true});assert.equal(await w.api.sendPasswordCode("12345678909"),true);assert.equal(w.calls[0].action,"send");
- const y=mocked({ok:true,token:"b".repeat(64)});await y.api.confirmPassword("12345678909","newPassword12","123456");assert.equal(y.calls[0].pin,"123456");
+ const y=mocked({ok:true,token:"b".repeat(64)});await y.api.confirmPassword("12345678909","Nova1234","123456");assert.equal(y.calls[0].pin,"123456");
  await assert.rejects(mocked({ok:false,status:"invalid_credentials"}).api.loginPassword("12345678909","wrong"),/CPF ou senha incorretos/);
  const m=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true});assert.equal(m.mail.to[0].email,"qa@example.com");assert.equal(m.body.waiting,true);assert.equal(m.body.pin,undefined);assert.equal(m.body.recipient,undefined);
  const failed=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true},false);assert.equal(failed.body.error,true);
- assert.match(ui,/autocomplete="username"/);assert.match(ui,/current-password/);assert.match(ui,/new-password/);
+ assert.match(ui,/autocomplete="username"/);assert.match(ui,/current-password/);assert.match(ui,/new-password/);assert.match(ui,/minlength="8"/);assert.match(ui,/data-password-visibility/);
  const login=ui.slice(ui.indexOf("function loginPage("),ui.indexOf("function passwordPage("));assert.doesNotMatch(login,/birthFields|PintartPasskeys/);assert.match(login,/Esqueci minha senha/);assert.match(login,/Primeiro acesso/);
  assert.doesNotMatch(html,/src="\.\/passkeys.js/);
  console.log("PASS: API requests, email privacy, failure handling, password-autofill metadata and login template");

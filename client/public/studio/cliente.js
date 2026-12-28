@@ -47,9 +47,30 @@
  function customerInstallButton(){
    return '<div class="customer-install-options"><button class="btn customer-install-button" type="button" data-pintart-install aria-haspopup="dialog"><span class="customer-install-icon" aria-hidden="true">↓</span><span>Instalar app Pintart</span></button></div>';
  }
- function passwordField(isNew=false){return '<div class="field"><label for="customer-password">'+(isNew?'Crie sua senha':'Senha')+'</label><input id="customer-password" name="password" type="password" autocomplete="'+(isNew?'new-password':'current-password')+'" minlength="12" maxlength="128" required>'+(isNew?'<small class="muted">Use pelo menos 12 caracteres, incluindo letras. Não use sua data de nascimento.</small>':'')+'</div>'}
- function confirmField(){return '<div class="field"><label for="confirm-password">Confirme a senha</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div>'}
- function checkPassword(f){if(f.get("password")!==f.get("confirm_password"))throw Error("As senhas não coincidem.");return f.get("password")}
+ // Keep the native password input (including iOS/Android autofill metadata);
+ // revealing is local, explicit, and never changes the submitted value.
+ function passwordInput(id,name,autocomplete,label){
+   return '<div class="password-control"><input id="'+id+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" minlength="8" maxlength="128" required autocapitalize="none" spellcheck="false"><button type="button" class="password-visibility" data-password-visibility aria-controls="'+id+'" aria-pressed="false" data-password-label="'+label+'" aria-label="Mostrar '+label+'" title="Mostrar '+label+'"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="password-visibility-slash" d="M3 3l18 18"/></svg></button></div>';
+ }
+ root.addEventListener("click",ev=>{
+   const button=ev.target.closest?.("[data-password-visibility]");
+   if(!button||button.disabled)return;
+   const input=document.getElementById(button.getAttribute("aria-controls"));
+   if(!input||!root.contains(input))return;
+   const visible=input.type==="password";
+   input.type=visible?"text":"password";
+   button.setAttribute("aria-pressed",String(visible));
+   const label=(visible?"Ocultar ":"Mostrar ")+button.dataset.passwordLabel;
+   button.setAttribute("aria-label",label);button.title=label;
+ });
+ function passwordField(isNew=false){return '<div class="field"><label for="customer-password">'+(isNew?'Crie sua senha':'Senha')+'</label>'+passwordInput("customer-password","password",isNew?"new-password":"current-password","senha")+(isNew?'<small class="muted">Use pelo menos 8 caracteres, incluindo letras. Não use sua data de nascimento.</small>':'')+'</div>'}
+ function confirmField(){return '<div class="field"><label for="confirm-password">Confirme a senha</label>'+passwordInput("confirm-password","confirm_password","new-password","confirmação de senha")+'</div>'}
+ function checkPassword(f){
+   const password=String(f.get("password")||"");
+   if(password!==f.get("confirm_password"))throw Error("As senhas não coincidem.");
+   if(Array.from(password).length<8||Array.from(password).length>128)throw Error("Escolha uma senha de 8 a 128 caracteres.");
+   return password;
+ }
  function loginPage(message=""){
    studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
