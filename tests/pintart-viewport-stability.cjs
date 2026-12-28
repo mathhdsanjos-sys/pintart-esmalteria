@@ -37,6 +37,9 @@ function adminFixtures(){
    const tabs=[...new Set([...base.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]))];
    for(const t of tabs){run(`tab=${JSON.stringify(t)};render()`);out.push({name:screen+"-"+t,html:nodes.get("app").innerHTML})}
  }
+ run('page="formsDesk";tab="";menu=false;render()');
+ assert.match(nodes.get("app").innerHTML,/data-page="formsDesk"[^>]*>[^]*?<span>Fichas<\/span>/);
+ assert.match(nodes.get("app").innerHTML,/id="forms-desk"/);
  // Exercise the new directory cards with synthetic registration dates and maintenance history.
  run('state.clients.push({id:"directory-new",name:"Nova cliente teste",birth:clientDirectoryDate().slice(0,7)+"-15",registeredAt:clientDirectoryDate().slice(0,7)+"-01",last:day(-42,clientDirectoryDate()),clientActive:true,phone:"",email:"",cashback:19,noshow:3},{id:"directory-inactive",name:"Cliente inativa teste",birth:clientDirectoryDate().slice(0,7)+"-21",last:day(-42,clientDirectoryDate()),clientActive:false,phone:"",email:"",cashback:0,noshow:0});page="clients";tab="";filter="";render()');
  const directoryMain=nodes.get("app").innerHTML;
@@ -811,7 +814,51 @@ async function individualFormsInteractions(page){
  assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_required),true);
  assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_label),"Mão direita");
  await page.evaluate(()=>PintartForms.close());
- console.log("Anamnese e fichas: layout 320–1440, resposta e foto obrigatórias, condição, envio imutável e edição de modelo.");
+ // Dedicated forms workspace: record selection is tied to the client and only then loads answers.
+ await page.evaluate(()=>{
+   const root=document.createElement("section");root.id="forms-desk";root.className="forms-desk";document.getElementById("app").replaceChildren(root);
+   const question=(id,label,type,more={})=>({id,label,type,section:"Preparação",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
+   const tech={id:"tech-model",kind:"technical",title:"Ficha técnica",revision:1,fields:[question("base","Capa base","product",{category:"Capa base",allow_none:true})]};
+   window.deskCalls=[];window.deskWrites=[];
+   const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
+   const ctx={clients:[{id:"c-a",name:"Cliente A fictícia"},{id:"c-b",name:"Cliente B fictícia"}],appointments:[{id:"a",client:"c-a",service:"svc",date:"2026-12-27",time:"10:00",status:"Concluído"}],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Base teste",brand:"Marca teste",cat:"Capa base"}],api:async(action,args={})=>{
+      window.deskCalls.push({action,args});if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status));return{records:found,total:found.length,limit:30,offset:0}};
+      if(action==="directory_record"){const r=entries.find(x=>x.id===args.id&&x.client_id===args.client_id);if(!r)throw Error("Wrong client");return{...r,fields:[question("answer","Resposta individual","text")],answers:{answer:r.client_id==="c-a"?"Resposta A privada":"Resposta B privada"},photos:[]};}
+      if(action==="templates")return[tech];if(action==="template_save"){window.deskWrites.push(args);return args}throw Error("Ação inesperada: "+action);
+   }};
+   PintartForms.resetDesk();PintartForms.mountDesk(root,ctx);
+ });
+ const desk=page.locator("#forms-desk");
+ await desk.locator(".pf-directory-record").first().waitFor({state:"visible"});
+ for(const width of [320,390,768,1280,1440]){
+   await page.setViewportSize({width,height:800});
+   const geo=await desk.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,doc:document.documentElement.scrollWidth,window:innerWidth}));
+   assert.ok(geo.scroll<=geo.width+2&&geo.doc<=geo.window+2,JSON.stringify(geo));
+ }
+ assert.equal(await desk.locator(".pf-directory-record").count(),2);
+ await desk.locator('[name="search"]').fill("Cliente B");
+ await desk.getByRole("button",{name:"Buscar",exact:true}).click();
+ await desk.getByText("Cliente B fictícia",{exact:true}).waitFor({state:"visible"});
+ await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===1);
+ await desk.getByRole("button",{name:"Consultar respostas",exact:true}).click();
+ const record=page.locator("#pintart-forms-dialog");await record.getByText("Resposta B privada",{exact:true}).waitFor({state:"visible"});
+ assert.match(await record.locator("h2").innerText(),/Cliente B fictícia/);
+ assert.equal(await record.getByText("Resposta A privada",{exact:true}).count(),0);
+ assert.deepEqual(await page.evaluate(()=>window.deskCalls.find(x=>x.action==="directory_record").args),{id:"form-b",client_id:"c-b"});
+ await page.evaluate(()=>PintartForms.close());
+ await desk.getByRole("button",{name:"Modelos de fichas",exact:true}).click();
+ await desk.getByRole("button",{name:"Duplicar",exact:true}).click();
+ await page.locator("#pintart-forms-dialog [name='service_id']").selectOption("svc");
+ const edit=page.locator("#pintart-forms-dialog .pf-editor-row").first();
+ await edit.locator('[name="required"]').check();
+ await edit.locator(".pf-product-pick summary").click();
+ await edit.locator('[name="product_ids"][value="prod"]').check();
+ await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
+ await page.waitForFunction(()=>window.deskWrites.length===1);
+ const saved=await page.evaluate(()=>window.deskWrites[0]);
+ assert.equal(saved.id,undefined);assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
+ await page.evaluate(()=>PintartForms.close());
+ console.log("Anamnese e fichas: layout 320–1440, resposta e foto obrigatórias, condição, envio imutável, central individual e edição de modelo.");
 }
 
 async function main(){

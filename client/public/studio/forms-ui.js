@@ -11,7 +11,7 @@
     d.innerHTML='<div class="pf-shell"><header><h2 id="pintart-forms-title">'+h(title)+'</h2><button type="button" class="btn pf-close" aria-label="Fechar">×</button></header><div class="pf-main">'+markup+'<p class="pf-error" role="alert" hidden></p></div><footer>'+actions+'<button type="button" class="btn pf-back">Fechar</button></footer></div>';
     document.body.append(d);d.addEventListener("close",()=>d.remove());d.querySelector(".pf-close").onclick=d.querySelector(".pf-back").onclick=()=>d.close();d.showModal();return d;
   }
-  const error=(d,err)=>{if(!d.isConnected)return;const p=d.querySelector(".pf-error");p.hidden=false;p.textContent=err?.message||"Não foi possível concluir.";p.scrollIntoView({block:"nearest"});};
+  const error=(d,err)=>{if(!d.isConnected)return;const p=d.querySelector(".pf-error");if(!p)return;p.hidden=false;p.textContent=err?.message||"Não foi possível concluir.";p.scrollIntoView({block:"nearest"});};
   async function locked(d,fn){if(d.dataset.busy==="1")return;d.dataset.busy="1";let buttons=[...d.querySelectorAll("button")].filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);try{await fn()}catch(err){error(d,err)}finally{if(d.isConnected){buttons.forEach(b=>b.disabled=false);delete d.dataset.busy}}}
   const btn=(label,attr="",primary=false)=>'<button type="button" class="btn '+(primary?"primary":"")+'" '+attr+'>'+h(label)+'</button>';
   const options=(arr,value)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+h(v)+'"'+(String(v)===String(value??"")?" selected":"")+'>'+h(l)+'</option>'}).join("");
@@ -57,8 +57,9 @@
     }
   }
   function setAnswer(d,f,v){const q=d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"]');if(!q)return;if(f.type==="multi")q.querySelectorAll('input[name="answer"]').forEach(x=>x.checked=Array.isArray(v)&&v.includes(x.value));else if(q.querySelector('[name="answer"]'))q.querySelector('[name="answer"]').value=String(v??"")}
+  const recordContext=r=>r.service_name||r.appointment_date?'<p class="pf-record-context"><strong>Procedimento:</strong> '+h(r.service_name||"Procedimento anterior")+(r.appointment_date?' · '+day(r.appointment_date):"")+'</p>':"";
   function fillRecord(r,api,admin,onBack){
-    const d=dialog(r.title,'<p class="pf-muted">'+(r.kind==="anamnesis"?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(r.kind==="anamnesis"?"Enviar ficha":"Salvar ficha",'data-pf-save',true));
+    const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">'+(r.kind==="anamnesis"?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(r.kind==="anamnesis"?"Enviar ficha":"Salvar ficha",'data-pf-save',true));
     d.querySelector(".pf-form").addEventListener("change",()=>getAnswers(d,r.fields));getAnswers(d,r.fields);
     const use=d.querySelector("[data-pf-reuse]");if(use)use.onclick=()=>locked(d,async()=>{const a=await api("reuse",{id:r.id});for(const f of r.fields)if(Object.hasOwn(a,f.id))setAnswer(d,f,a[f.id]);getAnswers(d,r.fields);});
     d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
@@ -74,7 +75,7 @@
     let prev="",a=r.answers||{},ids=new Set();const rows=r.fields.filter(f=>{if(!activeValue(f,a,ids))return false;ids.add(f.id);return f.type!=="photo"}).map(f=>{const header=prev!==f.section?section(f.section):"";prev=f.section;return header+'<div class="pf-read"><strong>'+h(f.label)+'</strong><span>'+h(answerLabel(f,a[f.id]))+'</span></div>'}).join("");
     const photoList=(r.photos||[]).map(p=>'<div class="pf-image-row"><div><strong>'+h(p.caption)+'</strong><small>'+day(p.created_at)+'</small></div>'+btn("Ver foto",'data-pf-photo-id="'+h(p.id)+'"')+'</div><div class="pf-photo-preview" data-photo-preview="'+h(p.id)+'"></div>').join("");
     const visibility=admin&&r.kind!=="anamnesis"?'<div class="pf-visibility">'+(r.kind==="technical"?check("shared","Disponibilizar campos compartilháveis da ficha à cliente",r.shared):"")+check("photos_shared","Disponibilizar as fotos no perfil da cliente",r.photos_shared)+btn("Salvar visibilidade",'data-pf-visibility')+'<small>Textos internos, contratempos, custos e flags nunca são exibidos à cliente.</small></div>':"";
-    const d=dialog(r.title,'<p class="pf-muted">Registrada em '+day(r.submitted_at||r.created_at)+(admin&&r.submitted_by?" · "+(r.submitted_by==="client"?"Cliente":"Gestão"):"")+'</p>'+visibility+rows+(photoList?section("Fotos")+photoList:""));
+    const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">Registrada em '+day(r.submitted_at||r.created_at)+(admin&&r.submitted_by?" · "+(r.submitted_by==="client"?"Cliente":"Gestão"):"")+'</p>'+visibility+rows+(photoList?section("Fotos")+photoList:""));
     d.querySelectorAll("[data-pf-photo-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{const res=await api("photo",{id:r.id,photo_id:b.dataset.pfPhotoId});if(!/^[A-Za-z0-9+/]+={0,2}$/.test(res.base64||""))throw Error("Foto inválida.");const holder=d.querySelector('[data-photo-preview="'+CSS.escape(b.dataset.pfPhotoId)+'"]');holder.innerHTML='<img alt="Registro privado" src="data:image/jpeg;base64,'+res.base64+'">';}));
     const vis=d.querySelector("[data-pf-visibility]");if(vis)vis.onclick=()=>locked(d,async()=>{await api("visibility",{id:r.id,shared:!!d.querySelector('[name="shared"]')?.checked,photos_shared:!!d.querySelector('[name="photos_shared"]')?.checked});d.close();await onBack()});
   }
@@ -87,38 +88,214 @@
   const blankModel=k=>({kind:k,title:kinds[k],service_id:"",fields:[blankQuestion()]});
   function editor(model,ctx,onBack){
     const draft=structuredClone(model),isTech=draft.kind==="technical";
-    const d=dialog("Editar modelo",field("Nome do modelo",txt("title",draft.title,100))+(isTech?field("Procedimento",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id)):"")+'<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">Alterações afetam apenas fichas futuras.</p>',btn("Salvar modelo",'data-pf-save',true));
+    const d=dialog("Editar "+kinds[draft.kind].toLowerCase(),field("Nome do modelo",txt("title",draft.title,100))+
+      (isTech?field("Procedimento ao qual o modelo se aplica",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id))+
+      '<p class="pf-muted">Use um modelo próprio para cada procedimento se os produtos forem diferentes. Ao iniciar uma ficha, escolha o atendimento da cliente.</p>':"")+
+      '<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">Alterações valem para as próximas fichas. As anteriores permanecem no histórico.</p>',btn("Salvar modelo",'data-pf-save',true));
     const holder=d.querySelector(".pf-template-rows");
-    const capture=()=>{draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";const fields=[...holder.querySelectorAll(".pf-editor-row")];draft.fields=fields.map((el,i)=>{const old=draft.fields[i],value=k=>el.querySelector('[name="'+k+'"]')?.value??"",checked=k=>!!el.querySelector('[name="'+k+'"]')?.checked;const f={...old,label:value("label"),section:value("section"),type:value("type"),required:checked("required"),photo:checked("photo")||value("type")==="photo",photo_required:checked("photo_required"),photo_max:Number(value("photo_max"))||1,photo_label:value("photo_label"),options:value("options").split("\n").map(x=>x.trim()).filter(Boolean),category:value("category"),allow_none:checked("allow_none"),reuse:checked("reuse"),client_visible:checked("client_visible"),product_ids:[...el.querySelectorAll('[name="product_ids"]:checked')].map(x=>x.value)};delete f.when;if(value("when_field")&&value("when_value"))f.when={field:value("when_field"),equals:value("when_value")};if(!f.photo)f.photo_required=false;return f});};
-    const render=()=>{holder.innerHTML=draft.fields.map((f,i)=>'<details class="pf-editor-row" '+(!f.label||i===draft.fields.length-1?"open":"")+'><summary><strong>'+h(f.label||"Nova pergunta")+'</strong><small>'+h(types[f.type])+'</small></summary><div class="pf-editor-body">'+field("Pergunta",txt("label",f.label))+field("Seção",txt("section",f.section,100))+field("Tipo de resposta",select("type",Object.entries(types).filter(([k])=>isTech||k!=="product"),f.type))+check("required","Resposta obrigatória",f.required)+field("Opções (uma por linha)",'<textarea name="options" rows="3">'+h((f.options||[]).join("\n"))+'</textarea>')+(isTech?field("Categoria de estoque",select("category",[["","Todos os produtos"],...Array.from(new Set(ctx.stock.map(s=>s.cat).filter(Boolean))).map(c=>[c,c]),...(f.category&&!ctx.stock.some(s=>s.cat===f.category)?[[f.category,f.category]]:[])],f.category))+ '<details class="pf-product-pick"><summary>Vincular produtos específicos (opcional)</summary>'+ctx.stock.map(s=>'<label class="pf-check"><input type="checkbox" name="product_ids" value="'+h(s.id)+'"'+((f.product_ids||[]).includes(s.id)?" checked":"")+'><span>'+h([s.name,s.brand,s.cat].filter(Boolean).join(" · "))+'</span></label>').join("")+'</details>'+check("allow_none","Incluir opção Nenhum",f.allow_none)+check("reuse","Permitir reaproveitar do último atendimento",f.reuse)+check("client_visible","Campo compartilhável se a ficha for liberada (somente seleções)",f.client_visible):"")+check("photo","Solicitar foto",f.photo||f.type==="photo")+check("photo_required","Foto obrigatória",f.photo_required)+field("Identificação da foto",txt("photo_label",f.photo_label,140))+field("Quantidade máxima de fotos",select("photo_max",[1,2,3,4,5,6],f.photo_max||1))+field("Mostrar somente se a pergunta anterior for",select("when_field",[["","Sempre mostrar"],...draft.fields.slice(0,i).map(x=>[x.id,x.label||"Pergunta anterior"])],f.when?.field))+field("Resposta necessária para mostrar",txt("when_value",f.when?.equals||""))+'<div class="pf-editor-actions">'+btn("↑",'data-move="-1"')+btn("↓",'data-move="1"')+btn("Excluir",'data-remove')+'</div></div></details>').join("");};
+    const capture=()=>{
+      draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";
+      draft.fields=[...holder.querySelectorAll(".pf-editor-row")].map((el,i)=>{
+        const old=draft.fields[i],value=k=>el.querySelector('[name="'+k+'"]')?.value??"",checked=k=>!!el.querySelector('[name="'+k+'"]')?.checked;
+        const type=value("type"),photo=checked("photo")||type==="photo";
+        const f={...old,label:value("label"),section:value("section"),type,required:checked("required"),photo,photo_required:photo&&checked("photo_required"),photo_max:Number(value("photo_max"))||1,photo_label:value("photo_label"),options:value("options").split("\n").map(x=>x.trim()).filter(Boolean),category:value("category"),allow_none:checked("allow_none"),reuse:checked("reuse"),client_visible:checked("client_visible"),product_ids:[...el.querySelectorAll('[name="product_ids"]:checked')].map(x=>x.value)};
+        delete f.when;if(value("when_field")&&value("when_value"))f.when={field:value("when_field"),equals:value("when_value")};
+        return f;
+      });
+    };
+    function syncRow(el){
+      const type=el.querySelector('[name="type"]').value,photo=el.querySelector('[name="photo"]');
+      if(type==="photo")photo.checked=true;
+      photo.disabled=type==="photo";
+      el.querySelector("[data-config-options]").hidden=!["single","multi"].includes(type);
+      const product=el.querySelector("[data-config-product]");if(product)product.hidden=type!=="product";
+      const share=el.querySelector("[data-config-sharing]");if(share)share.hidden=!["yesno","single","multi","product"].includes(type);
+      el.querySelector("[data-config-photo]").hidden=!photo.checked;
+      const mode=el.querySelector(".pf-editor-type");mode.textContent=types[type];
+    }
+    const render=(focus=-1)=>{
+      holder.innerHTML=draft.fields.map((f,i)=>
+        '<details class="pf-editor-row" data-field-id="'+h(f.id)+'" '+(i===focus||!f.label||focus<0&&i===0?"open":"")+'><summary><strong>'+h(f.label||"Nova pergunta")+'</strong><small class="pf-editor-type">'+h(types[f.type])+'</small></summary><div class="pf-editor-body">'+
+        field("Pergunta / título do campo",txt("label",f.label))+field("Seção",txt("section",f.section,100))+
+        field("Tipo de resposta",select("type",Object.entries(types).filter(([k])=>isTech||k!=="product"),f.type))+
+        check("required","Resposta obrigatória",f.required)+
+        '<div data-config-options>'+field("Opções de resposta (uma por linha)",'<textarea name="options" rows="4">'+h((f.options||[]).join("\n"))+'</textarea>')+'</div>'+
+        (isTech?'<div data-config-product>'+field("Categoria de estoque",select("category",[["","Todos os produtos"],...Array.from(new Set(ctx.stock.map(s=>s.cat).filter(Boolean))).map(c=>[c,c]),...(f.category&&!ctx.stock.some(s=>s.cat===f.category)?[[f.category,f.category]]:[])],f.category))+
+        '<details class="pf-product-pick"><summary>Escolher produtos e marcas específicos</summary><p class="pf-muted">Se selecionar produtos, somente os marcados serão oferecidos nesta pergunta. Caso contrário, vale a categoria acima.</p>'+
+        (ctx.stock.length?ctx.stock.map(s=>'<label class="pf-check"><input type="checkbox" name="product_ids" value="'+h(s.id)+'"'+((f.product_ids||[]).includes(s.id)?" checked":"")+'><span>'+h([s.name,s.brand,s.cat].filter(Boolean).join(" · "))+'</span></label>').join(""):'<p class="pf-muted">Cadastre produtos em Estoque e insumos.</p>')+'</details>'+check("allow_none","Incluir opção Nenhum",f.allow_none)+'</div>'+
+        '<div data-config-sharing>'+check("reuse","Permitir reaproveitar do último atendimento",f.reuse)+check("client_visible","Campo compartilhável se a ficha for liberada",f.client_visible)+'</div>':"")+
+        check("photo","Solicitar foto",f.photo||f.type==="photo")+'<div data-config-photo>'+check("photo_required","Foto obrigatória",f.photo_required)+field("Identificação da foto",txt("photo_label",f.photo_label,140))+field("Quantidade máxima de fotos",select("photo_max",[1,2,3,4,5,6],f.photo_max||1))+'</div>'+
+        '<details class="pf-optional-settings" '+(f.when?"open":"")+'><summary>Condição de exibição (opcional)</summary>'+field("Mostrar somente se a pergunta anterior for",select("when_field",[["","Sempre mostrar"],...draft.fields.slice(0,i).filter(x=>!["multi","photo"].includes(x.type)||x.id===f.when?.field).map(x=>[x.id,x.label||"Pergunta anterior"])],f.when?.field))+field("Resposta necessária para mostrar",txt("when_value",f.when?.equals||""))+'</details>'+
+        '<div class="pf-editor-actions">'+btn("Subir",'data-move="-1" '+(i===0?'disabled':'') )+btn("Descer",'data-move="1" '+(i===draft.fields.length-1?'disabled':''))+btn("Excluir pergunta",'data-remove')+'</div></div></details>').join("");
+      holder.querySelectorAll(".pf-editor-row").forEach(syncRow);
+    };
     render();
-    holder.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;const el=b.closest(".pf-editor-row");if(!el)return;const i=[...holder.children].indexOf(el);capture();if(b.hasAttribute("data-remove")){if(draft.fields.length<=1)return error(d,Error("Mantenha pelo menos uma pergunta."));draft.fields.splice(i,1);}else if(b.dataset.move){const j=i+Number(b.dataset.move);if(j>=0&&j<draft.fields.length)[draft.fields[i],draft.fields[j]]=[draft.fields[j],draft.fields[i]];}render()};
-    d.querySelector("[data-pf-add]").onclick=()=>{capture();if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));draft.fields.push(blankQuestion());render();holder.lastElementChild.scrollIntoView({block:"nearest"})};
-    d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{capture();for(const f of draft.fields){if(!f.label.trim()||!f.section.trim())throw Error("Preencha a pergunta e a seção de cada campo.");if(["single","multi"].includes(f.type)&&!f.options.length)throw Error("Adicione opções em "+f.label);if(!["single","multi"].includes(f.type))f.options=[];if(f.type!=="product"){delete f.product_ids;delete f.category;delete f.allow_none;}}await ctx.api("template_save",draft);d.close();await onBack()});
+    holder.addEventListener("change",ev=>{const el=ev.target.closest(".pf-editor-row");if(el)syncRow(el)});
+    holder.onclick=ev=>{
+      const b=ev.target.closest("button");if(!b||b.disabled)return;const el=b.closest(".pf-editor-row");if(!el)return;
+      const i=[...holder.children].indexOf(el);capture();
+      if(b.hasAttribute("data-remove")){
+        if(draft.fields.length<=1)return error(d,Error("Mantenha pelo menos uma pergunta."));
+        const removed=draft.fields[i];if(draft.fields.some(f=>f.when?.field===removed.id))return error(d,Error("Retire a condição que depende desta pergunta antes de excluí-la."));
+        draft.fields.splice(i,1);render(Math.min(i,draft.fields.length-1));
+      }else if(b.dataset.move){
+        const j=i+Number(b.dataset.move);if(j>=0&&j<draft.fields.length){
+          [draft.fields[i],draft.fields[j]]=[draft.fields[j],draft.fields[i]];
+          if(draft.fields.some((f,k)=>f.when&&!draft.fields.slice(0,k).some(p=>p.id===f.when.field))){
+            [draft.fields[i],draft.fields[j]]=[draft.fields[j],draft.fields[i]];
+            return error(d,Error("Mantenha a pergunta de condição antes dos campos que dependem dela."));
+          }
+          render(j);
+        }
+      }
+    };
+    d.querySelector("[data-pf-add]").onclick=()=>{capture();if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));draft.fields.push(blankQuestion());render(draft.fields.length-1);holder.lastElementChild.scrollIntoView({block:"nearest"})};
+    d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
+      capture();const seen=new Set();
+      for(const f of draft.fields){
+        if(!f.label.trim()||!f.section.trim())throw Error("Preencha a pergunta e a seção de cada campo.");
+        if(["single","multi"].includes(f.type)&&!f.options.length)throw Error("Adicione opções em "+f.label);
+        if(!["single","multi"].includes(f.type))f.options=[];
+        if(f.type!=="product"){delete f.product_ids;delete f.category;delete f.allow_none;}
+        if(!["yesno","single","multi","product"].includes(f.type)){f.client_visible=false;f.reuse=false;}
+        if(f.when&&!seen.has(f.when.field))throw Error("A condição de "+f.label+" deve apontar para uma pergunta anterior.");
+        seen.add(f.id);
+      }
+      await ctx.api("template_save",draft);d.close();await onBack();
+    });
+  }
+  function templateList(rows,ctx){
+    const groups=["anamnesis","technical","photos"];
+    return groups.map(k=>'<section class="pf-model-group"><div class="pf-group-heading"><h3>'+h(kinds[k])+'</h3>'+btn("Novo modelo",'data-new-kind="'+k+'"')+'</div>'+
+      (rows.filter(x=>x.kind===k).map(t=>'<article class="pf-record"><div><strong>'+h(t.title)+'</strong><small>'+t.fields.length+' campos · versão '+t.revision+
+      (t.kind==="technical"?' · '+h(t.service_id?ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento arquivado":"Todos os procedimentos"):"")+'</small></div><div class="pf-record-actions">'+
+      btn("Editar",'data-template="'+h(t.id)+'"')+btn("Duplicar",'data-copy-template="'+h(t.id)+'"')+btn("Arquivar",'data-archive-template="'+h(t.id)+'"')+'</div></article>').join("")||'<p class="pf-muted">Nenhum modelo.</p>')+'</section>').join("");
+  }
+  function duplicateModel(t){return {kind:t.kind,title:t.title.slice(0,87)+" (cópia)",service_id:t.service_id||"",fields:structuredClone(t.fields)};}
+  function bindTemplates(target,rows,ctx,refresh,modal=null){
+    target.querySelectorAll("[data-template]").forEach(b=>b.onclick=()=>editor(rows.find(r=>r.id===b.dataset.template),ctx,refresh));
+    target.querySelectorAll("[data-copy-template]").forEach(b=>b.onclick=()=>editor(duplicateModel(rows.find(r=>r.id===b.dataset.copyTemplate)),ctx,refresh));
+    target.querySelectorAll("[data-new-kind]").forEach(b=>b.onclick=()=>editor(blankModel(b.dataset.newKind),ctx,refresh));
+    target.querySelectorAll("[data-archive-template]").forEach(b=>b.onclick=()=>locked(target,async()=>{if(!confirm("Arquivar o modelo? As fichas anteriores serão mantidas."))return;const t=rows.find(r=>r.id===b.dataset.archiveTemplate);await ctx.api("template_archive",{id:t.id,revision:t.revision});modal?.close();await refresh()}));
   }
   async function templates(ctx){
-    const rows=await ctx.api("templates");const d=dialog("Modelos de fichas",['anamnesis','technical','photos'].map(k=>section(kinds[k])+rows.filter(x=>x.kind===k).map(t=>'<div class="pf-record"><div><strong>'+h(t.title)+'</strong><small>'+t.fields.length+' campos · versão '+t.revision+'</small></div>'+btn("Editar",'data-template="'+h(t.id)+'"')+btn("Arquivar",'data-archive-template="'+h(t.id)+'"')+'</div>').join("")+btn("Novo modelo",'data-new-kind="'+k+'"')).join(""));
-    d.querySelectorAll("[data-template]").forEach(b=>b.onclick=()=>editor(rows.find(r=>r.id===b.dataset.template),ctx,()=>templates(ctx)));
-    d.querySelectorAll("[data-new-kind]").forEach(b=>b.onclick=()=>editor(blankModel(b.dataset.newKind),ctx,()=>templates(ctx)));
-    d.querySelectorAll("[data-archive-template]").forEach(b=>b.onclick=()=>locked(d,async()=>{if(!confirm("Arquivar o modelo? As fichas anteriores serão mantidas."))return;const t=rows.find(r=>r.id===b.dataset.archiveTemplate);await ctx.api("template_archive",{id:t.id,revision:t.revision});d.close();await templates(ctx)}));
+    const rows=await ctx.api("templates");const d=dialog("Modelos de fichas",templateList(rows,ctx));
+    bindTemplates(d,rows,ctx,()=>templates(ctx),d);
+  }
+  function withContext(r,ctx,cid){
+    const a=ctx.appointments.find(a=>a.id===r.appointment_id);
+    return {...r,client_name:ctx.clients.find(c=>c.id===cid)?.name,service_name:ctx.services.find(s=>s.id===r.service_id||s.id===a?.service)?.name,appointment_date:a?.date};
+  }
+  function eligibleAppointments(ctx,cid,t){
+    return ctx.appointments.filter(a=>a.client===cid&&["Confirmado","Concluído"].includes(a.status)&&(!t?.service_id||t.service_id===a.service)).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  }
+  function appointmentOptions(ctx,cid,t,selected=""){
+    const list=eligibleAppointments(ctx,cid,t);
+    return options([["","Selecione o atendimento"],...list.map(a=>[a.id,day(a.date)+" · "+a.time+" · "+(ctx.services.find(s=>s.id===a.service)?.name||"Procedimento")])],selected);
   }
   async function adminClient(ctx,cid,appointmentId=""){
     const api=(action,args={})=>ctx.api(action,{...args,client_id:cid}),rows=await api("list"),models=await ctx.api("templates");
     const client=ctx.clients.find(c=>c.id===cid);if(!client)throw Error("Cliente indisponível.");
-    const ap=ctx.appointments.filter(a=>a.client===cid&&["Confirmado","Concluído"].includes(a.status)).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
-    const latest=rows.find(r=>r.kind==="anamnesis"&&r.status==="submitted"),pending=rows.some(r=>r.kind==="anamnesis"&&r.status==="pending");let due="";if(latest){const local=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(latest.submitted_at)),[y,m,dd]=local.split("-").map(Number),target=new Date(Date.UTC(y,m-1+6,1)),last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();target.setUTCDate(Math.min(dd,last));due=day(target.toISOString().slice(0,10))}
-    const d=dialog("Fichas · "+client.name,'<p class="pf-muted">'+(pending?"Anamnese aguardando preenchimento":latest?"Última anamnese: "+day(latest.submitted_at)+" · renovação: "+due:"Nenhuma anamnese preenchida")+'</p><div class="pf-create">'+field("Modelo",select("template_id",models.map(t=>[t.id,kinds[t.kind]+" · "+t.title]),models.find(t=>t.kind=== (appointmentId?"technical":"anamnesis"))?.id))+field("Atendimento",select("appointment_id",[["","Selecione o atendimento"],...ap.map(a=>[a.id,day(a.date)+" · "+a.time+" · "+(ctx.services.find(s=>s.id===a.service)?.name||"Serviço")])],appointmentId))+btn("Enviar / iniciar ficha",'data-create',true)+btn("Modelos de fichas",'data-models')+'</div>'+Object.keys(kinds).map(k=>section(kinds[k])+recordRows(rows.filter(r=>r.kind===k),true)).join(""));
-    const template=d.querySelector('[name="template_id"]'), appointment=d.querySelector('[name="appointment_id"]'), create=d.querySelector("[data-create]");
-    function sync(){const t=models.find(t=>t.id===template.value);appointment.closest("label").hidden=t?.kind==="anamnesis";create.textContent=t?.kind==="anamnesis"?"Solicitar preenchimento à cliente":"Iniciar ficha";}
-    template.onchange=sync;sync();
-    create.onclick=()=>locked(d,async()=>{const t=models.find(t=>t.id===template.value);if(!t)throw Error("Crie um modelo primeiro.");if(t.kind==="anamnesis"&&!confirm("Solicitar o preenchimento de uma nova anamnese a esta cliente?"))return;if(t.kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento.");const r=await api("create",{template_id:template.value,appointment_id:appointment.value});d.close();if(t.kind==="anamnesis")await adminClient(ctx,cid);else fillRecord(r,api,true,()=>adminClient(ctx,cid));});
+    const initial=ctx.appointments.find(a=>a.id===appointmentId);
+    const chosen=(initial?models.find(t=>t.kind==="technical"&&t.service_id===initial.service):null)||models.find(t=>t.kind===(appointmentId?"technical":"anamnesis")&&!t.service_id)||models[0];
+    const latest=rows.find(r=>r.kind==="anamnesis"&&r.status==="submitted"),pending=rows.some(r=>r.kind==="anamnesis"&&r.status==="pending");let due="";
+    if(latest){const local=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(latest.submitted_at)),[y,m,dd]=local.split("-").map(Number),target=new Date(Date.UTC(y,m-1+6,1)),last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();target.setUTCDate(Math.min(dd,last));due=day(target.toISOString().slice(0,10))}
+    const d=dialog("Fichas · "+client.name,'<p class="pf-muted">'+(pending?"Anamnese aguardando preenchimento":latest?"Última anamnese: "+day(latest.submitted_at)+" · renovação: "+due:"Nenhuma anamnese preenchida")+'</p><div class="pf-create">'+field("Modelo",select("template_id",models.map(t=>[t.id,kinds[t.kind]+" · "+t.title]),chosen?.id))+field("Atendimento / procedimento",select("appointment_id",[["","Selecione o atendimento"]],""))+btn("Enviar / iniciar ficha",'data-create',true)+btn("Modelos de fichas",'data-models')+'</div>'+Object.keys(kinds).map(k=>section(kinds[k])+recordRows(rows.filter(r=>r.kind===k),true)).join(""));
+    const template=d.querySelector('[name="template_id"]'),appointment=d.querySelector('[name="appointment_id"]'),create=d.querySelector("[data-create]");
+    function sync(selected=appointment.value){const t=models.find(t=>t.id===template.value);appointment.closest("label").hidden=t?.kind==="anamnesis";appointment.innerHTML=appointmentOptions(ctx,cid,t,selected);create.textContent=t?.kind==="anamnesis"?"Solicitar preenchimento à cliente":"Iniciar ficha";}
+    template.onchange=()=>sync();sync(appointmentId);
+    create.onclick=()=>locked(d,async()=>{const t=models.find(t=>t.id===template.value);if(!t)throw Error("Crie um modelo primeiro.");if(t.kind==="anamnesis"&&!confirm("Solicitar o preenchimento de uma nova anamnese a esta cliente?"))return;if(t.kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento compatível.");const r=await api("create",{template_id:template.value,appointment_id:appointment.value});d.close();if(t.kind==="anamnesis")await adminClient(ctx,cid);else fillRecord(withContext(r,ctx,cid),api,true,()=>adminClient(ctx,cid));});
     d.querySelector("[data-models]").onclick=()=>templates(ctx).catch(err=>error(d,err));
-    d.querySelectorAll("[data-record-id]").forEach(b=>b.onclick=()=>{const r=rows.find(r=>r.id===b.dataset.recordId),back=()=>adminClient(ctx,cid);if(r.status==="pending")fillRecord(r,api,true,back);else recordView(r,api,true,back)});
+    d.querySelectorAll("[data-record-id]").forEach(b=>b.onclick=()=>{const r=withContext(rows.find(r=>r.id===b.dataset.recordId),ctx,cid),back=()=>adminClient(ctx,cid);if(r.status==="pending")fillRecord(r,api,true,back);else recordView(r,api,true,back)});
     d.querySelectorAll("[data-cancel-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{if(!confirm("Cancelar a ficha pendente?"))return;await api("cancel",{id:b.dataset.cancelId});d.close();await adminClient(ctx,cid)}));
+  }
+  const deskTabs={anamnesis:"Anamneses",technical:"Fichas técnicas",photos:"Fotos",models:"Modelos de fichas"};
+  const deskStatus={pending:"Aguardando preenchimento",submitted:"Finalizada",cancelled:"Cancelada"};
+  const initialDesk=()=>({kind:"anamnesis",search:"",status:"",offset:0});
+  let deskState=initialDesk(),deskQueue=Promise.resolve();
+  function resetDesk(){deskState=initialDesk();}
+  function directoryRows(data){
+    return data.records.length?data.records.map(r=>'<article class="pf-directory-record"><div class="pf-directory-identity"><strong>'+h(r.client_name)+'</strong><div>'+h(r.title)+'</div><small>'+h(r.service_name||"")+(r.appointment_date?" · Atendimento em "+day(r.appointment_date):"")+'</small><small>Registrada em '+day(r.submitted_at||r.created_at)+' · Versão '+h(r.template_revision)+'</small></div><div class="pf-directory-status"><span class="pf-status pf-status-'+h(r.status)+'">'+h(deskStatus[r.status])+'</span>'+(r.kind==="technical"&&r.status==="submitted"?'<small>'+(r.shared?"Compartilhada":"Privada")+'</small>':"")+'</div><div class="pf-directory-actions">'+
+      (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":r.kind==="photos"?"Consultar fotos":"Consultar respostas",'data-directory-open="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
+      (r.status==="pending"?btn("Cancelar",'data-directory-cancel="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
+      '</div></article>').join(""):'<p class="pf-muted pf-directory-empty">Nenhuma ficha encontrada.</p>';
+  }
+  function newRecordTitle(kind){return kind==="anamnesis"?"Solicitar anamnese":kind==="technical"?"Nova ficha técnica":"Novo registro fotográfico"}
+  async function startNew(ctx,kind,onChanged){
+    const models=(await ctx.api("templates")).filter(t=>t.kind===kind);
+    const clients=[...ctx.clients].sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR"));
+    const d=dialog(newRecordTitle(kind),
+      (!models.length?'<p class="pf-muted">Crie um modelo na área Modelos de fichas antes de continuar.</p>':"")+
+      field("Cliente",select("client_id",[["","Selecione a cliente"],...clients.map(c=>[c.id,c.name])],""))+
+      field("Modelo",select("template_id",models.map(t=>[t.id,t.title+(t.service_id?" · "+(ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento específico"):"")]),models[0]?.id))+
+      (kind!=="anamnesis"?field("Atendimento / procedimento",select("appointment_id",[["","Selecione a cliente primeiro"]],"")):""),
+      btn(kind==="anamnesis"?"Enviar solicitação":"Iniciar ficha",'data-desk-create '+(!models.length?'disabled':''),true));
+    const client=d.querySelector('[name="client_id"]'),model=d.querySelector('[name="template_id"]'),appointment=d.querySelector('[name="appointment_id"]');
+    function sync(){if(appointment)appointment.innerHTML=appointmentOptions(ctx,client.value,models.find(t=>t.id===model.value),appointment.value);}
+    client.onchange=sync;model.onchange=sync;
+    d.querySelector("[data-desk-create]").onclick=()=>locked(d,async()=>{
+      const cid=client.value;if(!clients.some(c=>c.id===cid))throw Error("Selecione a cliente.");
+      const t=models.find(t=>t.id===model.value);if(!t)throw Error("Selecione um modelo.");
+      if(kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento compatível.");
+      if(kind==="anamnesis"&&!confirm("Enviar uma nova anamnese para preenchimento por "+clients.find(c=>c.id===cid).name+"?"))return;
+      const api=(action,args={})=>ctx.api(action,{...args,client_id:cid}),r=await api("create",{template_id:t.id,appointment_id:appointment?.value||""});
+      d.close();
+      if(kind==="anamnesis")await onChanged();
+      else {await onChanged();fillRecord(withContext(r,ctx,cid),api,true,onChanged);}
+    });
+  }
+  function mountDesk(root,ctx){
+    if(!root)return;
+    let generation=0;
+    root.innerHTML='<nav class="pf-desk-nav" aria-label="Seções de fichas">'+Object.entries(deskTabs).map(([k,l])=>btn(l,'data-desk-tab="'+k+'" aria-pressed="'+(deskState.kind===k)+'"',deskState.kind===k)).join("")+'</nav><div class="pf-desk-body card panel"></div>';
+    const body=root.querySelector(".pf-desk-body");
+    const current=()=>root.isConnected;
+    const refresh=async()=>{
+      if(!current())return;
+      const mine=++generation,kind=deskState.kind,query={kind,search:deskState.search,status:deskState.status,offset:deskState.offset};
+      root.querySelectorAll("[data-desk-tab]").forEach(b=>{const on=b.dataset.deskTab===kind;b.setAttribute("aria-pressed",String(on));b.classList.toggle("primary",on)});
+      if(kind==="models")body.innerHTML='<h2>Modelos de fichas</h2><p class="pf-muted">Edite perguntas, obrigatoriedade, opções, produtos e fotos. Fichas já registradas não são alteradas.</p><div data-desk-results role="status">Carregando modelos…</div><p class="pf-error" role="alert" hidden></p>';
+      else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
+        field("Buscar cliente, ficha ou serviço",'<input type="search" name="search" maxlength="120" value="'+h(deskState.search)+'" placeholder="Nome ou procedimento">')+
+        field("Situação",select("status",[["","Todas"],...Object.entries(deskStatus)],deskState.status))+'<button class="btn" type="submit">Buscar</button></form><div data-desk-results role="status">Carregando fichas…</div><p class="pf-error" role="alert" hidden></p>';
+      const result=body.querySelector("[data-desk-results]");
+      const filterForm=body.querySelector(".pf-desk-filters");
+      if(filterForm)filterForm.onsubmit=ev=>{ev.preventDefault();deskState.search=filterForm.elements.search.value.trim();deskState.status=filterForm.elements.status.value;deskState.offset=0;void refresh()};
+      const newButton=body.querySelector("[data-desk-new]");if(newButton)newButton.onclick=()=>locked(body,()=>startNew(ctx,kind,refresh));
+      const dueButton=body.querySelector("[data-desk-due]");if(dueButton)dueButton.onclick=()=>locked(body,()=>due(ctx));
+      const request=async()=>{
+        if(!current()||generation!==mine)return;
+        try{
+          const data=await ctx.api(kind==="models"?"templates":"directory",kind==="models"?{}:query);
+          if(!current()||generation!==mine)return;
+          result.removeAttribute("role");
+          if(kind==="models"){
+            if(!Array.isArray(data))throw Error("Não foi possível consultar os modelos.");
+            result.innerHTML=templateList(data,ctx);bindTemplates(body,data,ctx,refresh);return;
+          }
+          if(!Array.isArray(data?.records)||!Number.isFinite(data.total)||!Number.isFinite(data.limit))throw Error("Não foi possível consultar as fichas.");
+          if(data.total>0&&query.offset>=data.total){deskState.offset=Math.max(0,Math.floor((data.total-1)/data.limit)*data.limit);void refresh();return}
+          result.innerHTML='<div class="pf-directory-list">'+directoryRows(data)+'</div><div class="pf-directory-pager"><span class="pf-muted">'+(data.total?query.offset+1+"–"+Math.min(data.total,query.offset+data.records.length)+" de "+data.total:"0 fichas")+'</span><div class="pf-desk-actions">'+
+            (query.offset>0?btn("Anterior",'data-page-offset="'+Math.max(0,query.offset-data.limit)+'"'):"")+
+            (query.offset+data.limit<data.total?btn("Próxima",'data-page-offset="'+(query.offset+data.limit)+'"'):"")+'</div></div>';
+          result.querySelectorAll("[data-page-offset]").forEach(b=>b.onclick=()=>{deskState.offset=Number(b.dataset.pageOffset);void refresh()});
+          result.querySelectorAll("[data-directory-open]").forEach(b=>b.onclick=()=>locked(body,async()=>{
+            const cid=b.dataset.clientId,r=await ctx.api("directory_record",{id:b.dataset.directoryOpen,client_id:cid}),api=(action,args={})=>ctx.api(action,{...args,client_id:cid});
+            if(!current())return;
+            if(r.status==="pending")fillRecord(r,api,true,refresh);else if(r.status==="submitted")recordView(r,api,true,refresh);else await refresh();
+          }));
+          result.querySelectorAll("[data-directory-cancel]").forEach(b=>b.onclick=()=>locked(body,async()=>{if(!confirm("Cancelar esta ficha pendente?"))return;await ctx.api("cancel",{id:b.dataset.directoryCancel,client_id:b.dataset.clientId});await refresh()}));
+        }catch(err){if(current()&&generation===mine){result.innerHTML=btn("Tentar novamente",'data-desk-retry');result.querySelector("button").onclick=refresh;error(body,err);}}
+      };
+      // Prevent simultaneous calls to the single administrative cloud gateway when quickly switching tabs.
+      deskQueue=deskQueue.catch(()=>{}).then(request);await deskQueue;
+    };
+    root.querySelectorAll("[data-desk-tab]").forEach(b=>b.onclick=()=>{deskState={...initialDesk(),kind:b.dataset.deskTab};void refresh()});
+    void refresh();
   }
   async function due(ctx){
     const rows=await ctx.api("due");const d=dialog("Renovação de anamneses",rows.length?rows.map(r=>'<div class="pf-record"><div><strong>'+h(r.client_name)+'</strong><small>Renovação desde '+day(r.due_on)+'</small></div>'+btn("Abrir cliente",'data-renew="'+h(r.client_id)+'"')+'</div>').join(""):'<p class="pf-muted">Nenhuma anamnese com renovação pendente.</p>');
     d.querySelectorAll("[data-renew]").forEach(b=>b.onclick=()=>adminClient(ctx,b.dataset.renew).catch(err=>error(d,err)));
   }
-  window.PintartForms=Object.freeze({openCustomer,adminClient,templates,due,close:()=>document.querySelector("#pintart-forms-dialog")?.close()});
+  window.PintartForms=Object.freeze({openCustomer,adminClient,templates,due,mountDesk,resetDesk,close:()=>document.querySelector("#pintart-forms-dialog")?.close()});
 })();
