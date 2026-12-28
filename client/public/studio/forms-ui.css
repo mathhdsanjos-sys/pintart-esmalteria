@@ -1,0 +1,22 @@
+/* A single scrollable form pane; header and action bar remain fixed. */
+.pintart-forms-dialog{position:fixed;inset:0;margin:auto;width:min(680px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0;border:1px solid #ded8d2;border-radius:18px;color:#14283d;background:#fcfaf7;overflow:hidden;box-shadow:0 12px 44px #14283d33;isolation:isolate}
+.pintart-forms-dialog::backdrop{background:#14283d99}
+.pintart-forms-dialog .pf-shell{display:flex;flex-direction:column;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);min-width:0}
+.pintart-forms-dialog header,.pintart-forms-dialog footer{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:13px 18px;background:#fffdfb;flex:none;min-width:0}
+.pintart-forms-dialog header{border-bottom:1px solid #ded8d2}.pintart-forms-dialog footer{border-top:1px solid #ded8d2;justify-content:flex-end;flex-wrap:wrap;padding-bottom:max(13px,env(safe-area-inset-bottom))}
+.pintart-forms-dialog header h2{font-size:20px;margin:0;min-width:0;overflow-wrap:anywhere}.pintart-forms-dialog .pf-close{flex:none;min-width:44px}
+.pintart-forms-dialog .pf-main{padding:15px 18px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;min-width:0}
+.pintart-forms-dialog *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}.pintart-forms-dialog [hidden]{display:none!important}
+.pintart-forms-dialog .pf-section{font-size:14px;font-weight:750;color:#536371;border-bottom:1px solid #ded8d2;margin:20px 0 3px;padding:0 0 7px}
+.pintart-forms-dialog .pf-section:first-child{margin-top:0}
+.pintart-forms-dialog .pf-question{padding:12px 0;border-bottom:1px solid #e6e0db}.pf-question-label{font-size:14px;font-weight:700;margin-bottom:8px}.pf-required{color:#9a473d}
+.pintart-forms-dialog input:not([type=checkbox]),.pintart-forms-dialog select,.pintart-forms-dialog textarea{max-width:100%;width:100%;min-height:42px;font:inherit;font-size:16px;padding:9px 10px;background:#fff;border:1px solid #d8d2cb;border-radius:9px;color:#14283d}
+.pintart-forms-dialog input[type=file]{font-size:13px}.pintart-forms-dialog textarea{resize:vertical;min-height:72px}.pf-label{display:grid;gap:5px;margin:10px 0;font-weight:650;font-size:13px}.pf-photo-input{margin-top:12px}
+.pf-check{display:flex;align-items:center;gap:9px;min-height:34px;margin:4px 0;font-size:14px;font-weight:500}.pf-check input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#24455c;margin:0}
+.pf-options{display:flex;gap:5px 16px;flex-wrap:wrap}.pf-options .pf-check{min-height:34px}
+.pf-read,.pf-record,.pf-image-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:11px 0;border-bottom:1px solid #e6e0db;font-size:14px}.pf-read{align-items:flex-start;flex-direction:column;gap:4px}.pf-record>div,.pf-image-row>div{flex:1 1 140px}.pf-record small,.pf-image-row small,.pf-visibility small{display:block;color:#687582;font-size:12px;margin-top:4px}.pf-photo-preview img{display:block;width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin-top:8px}
+.pf-visibility,.pf-create{padding:12px;background:#f1ede8;border-radius:12px;display:grid;gap:5px}.pf-create .pf-label{margin:5px 0}.pf-muted{color:#687582;font-size:13px}.pf-error{color:#91372b;background:#fff0ec;border-radius:9px;padding:10px;font-size:14px}
+.pf-editor-row{border-bottom:1px solid #ded8d2;margin:6px 0;padding:10px 0}.pf-editor-row>summary{cursor:pointer;padding:6px 0;font-size:14px}.pf-editor-row>summary small{display:block;margin:3px 0 0 18px;color:#687582}.pf-editor-body{padding:4px 0 0 12px}.pf-editor-actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.pf-product-pick{padding:8px;border:1px solid #ded8d2;border-radius:9px;max-height:240px;overflow:auto}.pf-product-pick summary{cursor:pointer;font-weight:600;font-size:13px}
+.pintart-forms-dialog .btn{min-height:40px;max-width:100%;white-space:normal;text-align:center;line-height:1.3;font-size:13px}
+@media(max-width:540px){.pintart-forms-dialog{width:calc(100vw - 12px);max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:14px}.pintart-forms-dialog .pf-shell{max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px)}.pintart-forms-dialog header,.pintart-forms-dialog footer,.pintart-forms-dialog .pf-main{padding-inline:12px}.pintart-forms-dialog .btn{min-height:44px}.pf-record .btn{flex:0 1 auto}.pf-options{gap:4px 12px}}
+body:has(#pintart-forms-dialog[open]){overflow:hidden}
