@@ -8,3 +8,7 @@ verify_jwt = false
 [functions.pintart-push-dispatch]
 # The worker validates a short-lived single-use challenge via a service-only RPC.
 verify_jwt = false
+
+[functions.pintart-password-access]
+# The public customer login uses service-only RPC, a personal password or email OTP.
+verify_jwt = false

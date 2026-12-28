@@ -1,0 +1,37 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const root=path.resolve(__dirname,"..");
+const client=fs.readFileSync(path.join(root,"client/public/studio/portal-cloud.js"),"utf8");
+const ui=fs.readFileSync(path.join(root,"client/public/studio/cliente.js"),"utf8");
+const html=fs.readFileSync(path.join(root,"client/public/studio/cliente.html"),"utf8");
+const edge=fs.readFileSync(path.join(root,"supabase/functions/pintart-password-access/index.ts"),"utf8").replace(":Record<string,string>","").replace("(v:unknown)","(v)").replaceAll(/\)!(?=[;,])/g,")");
+function mocked(result){
+ let calls=[];const window={PINTART_CONFIG:{url:"https://qa.invalid",publishableKey:"qa"}};
+ vm.runInNewContext(client,{window,sessionStorage:{setItem(){},removeItem(){}},fetch:async(url,opts)=>{if(opts.body)calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>url.includes("password-access")?result:{services:[]}}}});
+ return {api:window.PintartPortal,calls};
+}
+async function edgeTest(result,sendOk=true){
+ let handler,mail=null;
+ const ctx={Deno:{serve(fn){handler=fn},env:{get:()=>"qa"}},fetch:async(url,opts)=>{
+  if(url.includes("/smtp/email")){mail=JSON.parse(opts.body);return {ok:sendOk};}
+  return {ok:true,json:async()=>result};
+ },Response,AbortSignal,JSON,Set};
+ vm.runInNewContext(edge,ctx);
+ const req={method:"POST",headers:new Headers({origin:"https://pintart-esmalteria.pintartesmalteriaa.workers.dev",apikey:"sb_publishable_a04Ifz7XA1DEihgkjIM1Ew_Rxm-6dC2","cf-connecting-ip":"192.0.2.1"}),json:async()=>({cpf:"12345678909",action:"send"})};
+ return {body:await (await handler(req)).json(),mail};
+}
+(async()=>{
+ const x=mocked({ok:true,token:"a".repeat(64)});
+ await x.api.loginPassword("123.456.789-09","longPassword");
+ assert.equal(x.calls[0].cpf,"12345678909");assert.equal(x.calls[0].action,"login");assert.equal(x.calls[0].birth,undefined);
+ assert.equal(x.api.hasSession(),true);
+ const w=mocked({waiting:true});assert.equal(await w.api.sendPasswordCode("12345678909"),true);assert.equal(w.calls[0].action,"send");
+ const y=mocked({ok:true,token:"b".repeat(64)});await y.api.confirmPassword("12345678909","newPassword12","123456");assert.equal(y.calls[0].pin,"123456");
+ await assert.rejects(mocked({ok:false,status:"invalid_credentials"}).api.loginPassword("12345678909","wrong"),/CPF ou senha incorretos/);
+ const m=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true});assert.equal(m.mail.to[0].email,"qa@example.com");assert.equal(m.body.waiting,true);assert.equal(m.body.pin,undefined);assert.equal(m.body.recipient,undefined);
+ const failed=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true},false);assert.equal(failed.body.error,true);
+ assert.match(ui,/autocomplete="username"/);assert.match(ui,/current-password/);assert.match(ui,/new-password/);
+ const login=ui.slice(ui.indexOf("function loginPage("),ui.indexOf("function passwordPage("));assert.doesNotMatch(login,/birthFields|PintartPasskeys/);assert.match(login,/Esqueci minha senha/);assert.match(login,/Primeiro acesso/);
+ assert.doesNotMatch(html,/src="\.\/passkeys.js/);
+ console.log("PASS: API requests, email privacy, failure handling, password-autofill metadata and login template");
+})().catch(e=>{console.error(e);process.exitCode=1});
