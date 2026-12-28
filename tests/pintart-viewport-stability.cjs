@@ -799,7 +799,7 @@ async function individualFormsInteractions(page){
  await page.evaluate(()=>{
   window.savedTemplate=null;
   window.formCtx={clients:[],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Capa base",brand:"Marca teste",cat:"Capa base"}],
-   api:async(action,args)=>{if(action==="templates")return [{id:"template-1",revision:1,kind:"anamnesis",title:"Modelo teste",fields:window.formFixture.fields}];if(action==="template_save"){window.savedTemplate=args;return args;}throw Error("Ação inesperada")}};
+   api:async(action,args)=>{if(action==="categories")return [];if(action==="templates")return [{id:"template-1",revision:1,kind:"anamnesis",title:"Modelo teste",fields:window.formFixture.fields}];if(action==="template_save"){window.savedTemplate=args;return args;}throw Error("Ação inesperada")}};
   PintartForms.templates(window.formCtx);
  });
  await page.getByRole("button",{name:"Editar",exact:true}).click();
@@ -814,15 +814,112 @@ async function individualFormsInteractions(page){
  assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_required),true);
  assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_label),"Mão direita");
  await page.evaluate(()=>PintartForms.close());
+ // Reorder only anamnesis questions with real mouse and touch input, saving the draft once.
+ await page.evaluate(()=>{
+  const make=(id,label,type="text",more={})=>({id,label,type,section:"Anamnese",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
+  window.dragModel={id:"drag-model",revision:1,kind:"anamnesis",title:"Ordem de teste",fields:[make("condition","Condição","yesno"),make("dependent","Dependente","text",{when:{field:"condition",equals:"Sim"}}),make("alpha","Pergunta A"),make("beta","Pergunta B"),make("gamma","Pergunta C"),make("delta","Pergunta D")]};
+  window.dragWrites=[];
+  window.dragCtx={clients:[],stock:[],services:[],api:async(action,args)=>{if(action==="categories")return [];if(action==="templates")return [structuredClone(window.dragModel)];if(action==="template_save"){window.dragWrites.push(structuredClone(args));window.dragModel=structuredClone(args);return args;}throw Error("Ação inesperada")}};
+  PintartForms.templates(window.dragCtx);
+ });
+ await page.setViewportSize({width:1280,height:950});
+ await page.getByRole("button",{name:"Editar",exact:true}).click();
+ const editor=page.locator("#pintart-forms-dialog"),row=id=>editor.locator('[data-field-id="'+id+'"]');
+ const ordered=()=>editor.locator(".pf-editor-row").evaluateAll(els=>els.map(el=>el.dataset.fieldId));
+ const original=["condition","dependent","alpha","beta","gamma","delta"];
+ assert.deepEqual(await ordered(),original);
+ assert.equal(await editor.locator("[data-pf-drag]").count(),6);
+ assert.equal(await editor.locator("[data-move]").count(),0);
+ assert.equal(await editor.locator("[data-remove]").count(),6);
+ // Keyboard alternatives use the same grip; there are no extra buttons.
+ await row("condition").locator(".pf-sort-caption").click();
+ await row("beta").locator("[data-pf-drag]").focus();
+ await row("beta").locator("[data-pf-drag]").press("ArrowUp");
+ assert.deepEqual(await ordered(),["condition","dependent","beta","alpha","gamma","delta"]);
+ await row("beta").locator("[data-pf-drag]").press("ArrowDown");
+ assert.deepEqual(await ordered(),original);
+
+ await row("alpha").locator(".pf-sort-caption").click();
+ await row("alpha").locator('[name="label"]').fill("Pergunta A revisada");
+ await row("alpha").locator('[name="type"]').selectOption("single");
+ await row("alpha").locator('[name="options"]').fill("Primeira\nSegunda");
+ await row("alpha").locator('[name="required"]').check();
+ async function mouseDrag(id,to,after=true){
+  const grip=row(id).locator("[data-pf-drag]");
+  await grip.scrollIntoViewIfNeeded();
+  const start=await grip.boundingBox();const x=start.x+start.width/2,y=start.y+start.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+8);
+  await editor.locator(".pf-sorting").waitFor();
+  const target=await row(to).locator(".pf-sort-summary").boundingBox();await page.mouse.move(x,target.y+target.height*(after ? .85 : .15),{steps:12});await page.mouse.up();
+ }
+ await mouseDrag("alpha","delta");
+ const desktopOrder=["condition","dependent","beta","gamma","delta","alpha"];
+ assert.deepEqual(await ordered(),desktopOrder);
+ assert.equal(await row("alpha").locator('[name="label"]').inputValue(),"Pergunta A revisada");
+ assert.equal(await row("alpha").locator('[name="options"]').inputValue(),"Primeira\nSegunda");
+ assert.equal(await row("alpha").locator('[name="required"]').isChecked(),true);
+ assert.equal(await row("alpha").getAttribute("open"),"");
+ assert.equal(await page.evaluate(()=>window.dragWrites.length),0);
+ await row("alpha").locator(".pf-sort-caption").click();
+ await mouseDrag("condition","dependent");
+ await editor.getByRole("alert").filter({hasText:"Mantenha a pergunta de condição"}).waitFor();
+ assert.deepEqual(await ordered(),desktopOrder);
+ await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
+ await page.waitForFunction(()=>window.dragWrites.length===1);
+ assert.deepEqual(await page.evaluate(()=>window.dragWrites[0].fields.map(f=>f.id)),desktopOrder);
+ assert.deepEqual(await page.evaluate(()=>window.dragWrites[0].fields[1].when),{field:"condition",equals:"Sim"});
+ assert.deepEqual(await page.evaluate(()=>window.dragWrites[0].fields.at(-1).options),["Primeira","Segunda"]);
+ await page.getByRole("button",{name:"Editar",exact:true}).click();
+ assert.deepEqual(await ordered(),desktopOrder);
+ // Touch dragging across several rows must not scroll or pan the page sideways.
+ await page.setViewportSize({width:390,height:900});
+ await row("condition").locator(".pf-sort-caption").click();
+ const cdp=await page.context().newCDPSession(page);
+ const grip=row("beta").locator("[data-pf-drag]");
+ await grip.scrollIntoViewIfNeeded();
+ const start=await grip.boundingBox(),x=start.x+start.width/2,y=start.y+start.height/2;
+ assert.ok(start.width>=44&&start.height>=44);
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y+10}]});
+ await editor.locator(".pf-sorting").waitFor();
+ const target=await row("alpha").locator(".pf-sort-summary").boundingBox();
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:target.y+target.height*.85}]});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+ const touchOrder=["condition","dependent","gamma","delta","alpha","beta"];
+ assert.deepEqual(await ordered(),touchOrder);
+ const pane=await editor.locator(".pf-main").evaluate(el=>({w:el.clientWidth,scroll:el.scrollWidth}));
+ assert.ok(pane.scroll<=pane.w+2,JSON.stringify(pane));
+ assert.equal(await page.evaluate(()=>window.dragWrites.length),1);
+ await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
+ await page.waitForFunction(()=>window.dragWrites.length===2);
+ assert.deepEqual(await page.evaluate(()=>window.dragWrites[1].fields.map(f=>f.id)),touchOrder);
+ // A lengthy model scrolls while the grip is held near an edge; cancelling restores its draft.
+ await page.evaluate(()=>{PintartForms.close();window.dragModel.fields=Array.from({length:24},(_,i)=>({...window.dragModel.fields.at(-1),id:"long-"+i,label:"Pergunta "+(i+1)}));PintartForms.templates(window.dragCtx)});
+ await page.getByRole("button",{name:"Editar",exact:true}).click();
+ await page.setViewportSize({width:390,height:680});
+ await row("long-0").locator(".pf-sort-caption").click();
+ const longGrip=row("long-0").locator("[data-pf-drag]");await longGrip.scrollIntoViewIfNeeded();
+ const longBox=await longGrip.boundingBox(),longX=longBox.x+longBox.width/2,longY=longBox.y+longBox.height/2;
+ const paneBox=await editor.locator(".pf-main").boundingBox();
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:longX,y:longY}]});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:longX,y:longY+10}]});
+ await editor.locator(".pf-sorting").waitFor();
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:longX,y:paneBox.y+paneBox.height-8}]});
+ await page.waitForFunction(()=>document.querySelector("#pintart-forms-dialog .pf-main").scrollTop>350&&[...document.querySelectorAll(".pf-editor-row")].findIndex(r=>r.dataset.fieldId==="long-0")>6,{},{timeout:6000});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+ assert.deepEqual(await ordered(),Array.from({length:24},(_,i)=>"long-"+i));
+ assert.equal(await page.evaluate(()=>window.dragWrites.length),2);
+ await cdp.detach();await page.evaluate(()=>PintartForms.close());
+ console.log("Anamnese: reordenação real por mouse e toque, preservação de rascunho e condições, salvamento da ordem.");
  // Dedicated forms workspace: record selection is tied to the client and only then loads answers.
  await page.evaluate(()=>{
    const root=document.createElement("section");root.id="forms-desk";root.className="forms-desk";document.getElementById("app").replaceChildren(root);
    const question=(id,label,type,more={})=>({id,label,type,section:"Preparação",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
    const tech={id:"tech-model",kind:"technical",title:"Ficha técnica",revision:1,fields:[question("base","Capa base","product",{category:"Capa base",allow_none:true})]};
-   window.deskCalls=[];window.deskWrites=[];
-   const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
+   window.deskCalls=[];window.deskWrites=[];const categories=[{id:"cat-a",title:"Pesquisa A"},{id:"cat-b",title:"Pesquisa B"}];
+   const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-a",category_title:"Pesquisa A",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-b",category_title:"Pesquisa B",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
    const ctx={clients:[{id:"c-a",name:"Cliente A fictícia"},{id:"c-b",name:"Cliente B fictícia"}],appointments:[{id:"a",client:"c-a",service:"svc",date:"2026-12-27",time:"10:00",status:"Concluído"}],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Base teste",brand:"Marca teste",cat:"Capa base"}],api:async(action,args={})=>{
-      window.deskCalls.push({action,args});if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status));return{records:found,total:found.length,limit:30,offset:0}};
+      window.deskCalls.push({action,args});if(action==="categories")return categories;if(action==="category_create"){const category={id:"cat-new",title:args.title};categories.push(category);return category;}if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status)&&(!args.category_id||r.category_id===args.category_id));return{records:found,total:found.length,limit:30,offset:0}};
       if(action==="directory_record"){const r=entries.find(x=>x.id===args.id&&x.client_id===args.client_id);if(!r)throw Error("Wrong client");return{...r,fields:[question("answer","Resposta individual","text")],answers:{answer:r.client_id==="c-a"?"Resposta A privada":"Resposta B privada"},photos:[]};}
       if(action==="templates")return[tech];if(action==="template_save"){window.deskWrites.push(args);return args}throw Error("Ação inesperada: "+action);
    }};
@@ -836,6 +933,10 @@ async function individualFormsInteractions(page){
    assert.ok(geo.scroll<=geo.width+2&&geo.doc<=geo.window+2,JSON.stringify(geo));
  }
  assert.equal(await desk.locator(".pf-directory-record").count(),2);
+ await desk.locator('[name="category_id"]').selectOption("cat-b");
+ await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===1&&document.querySelector("#forms-desk .pf-directory-record")?.textContent.includes("Cliente B fictícia"));
+ await desk.locator('[name="category_id"]').selectOption("");
+ await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===2);
  await desk.locator('[name="search"]').fill("Cliente B");
  await desk.getByRole("button",{name:"Buscar",exact:true}).click();
  await desk.getByText("Cliente B fictícia",{exact:true}).waitFor({state:"visible"});
@@ -858,7 +959,11 @@ async function individualFormsInteractions(page){
  const saved=await page.evaluate(()=>window.deskWrites[0]);
  assert.equal(saved.id,undefined);assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
  await page.evaluate(()=>PintartForms.close());
- console.log("Anamnese e fichas: layout 320–1440, resposta e foto obrigatórias, condição, envio imutável, central individual e edição de modelo.");
+ await desk.getByRole("button",{name:"Nova categoria",exact:true}).click();
+ await page.locator("#pintart-forms-dialog [name='title']").fill("Pesquisa de gostos");
+ await page.getByRole("button",{name:"Criar categoria",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector("#forms-desk [name='model_category']")?.value==="cat-new");
+ console.log("Anamnese e fichas: layout 320–1440, respostas obrigatórias, condição, envio imutável, central individual, categorias e edição de modelo.");
 }
 
 async function main(){
@@ -1107,4 +1212,5 @@ async function main(){
  console.log(JSON.stringify({checks:count,issues:issues.length}));assert.equal(issues.length,0,"Falhas de layout; consulte os resultados do teste.");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
 
