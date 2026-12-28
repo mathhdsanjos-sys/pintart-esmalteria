@@ -799,7 +799,7 @@ async function individualFormsInteractions(page){
  await page.evaluate(()=>{
   window.savedTemplate=null;
   window.formCtx={clients:[],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Capa base",brand:"Marca teste",cat:"Capa base"}],
-   api:async(action,args)=>{if(action==="templates")return [{id:"template-1",revision:1,kind:"anamnesis",title:"Modelo teste",fields:window.formFixture.fields}];if(action==="template_save"){window.savedTemplate=args;return args;}throw Error("Ação inesperada")}};
+   api:async(action,args)=>{if(action==="categories")return [];if(action==="templates")return [{id:"template-1",revision:1,kind:"anamnesis",title:"Modelo teste",fields:window.formFixture.fields}];if(action==="template_save"){window.savedTemplate=args;return args;}throw Error("Ação inesperada")}};
   PintartForms.templates(window.formCtx);
  });
  await page.getByRole("button",{name:"Editar",exact:true}).click();
@@ -819,10 +819,10 @@ async function individualFormsInteractions(page){
    const root=document.createElement("section");root.id="forms-desk";root.className="forms-desk";document.getElementById("app").replaceChildren(root);
    const question=(id,label,type,more={})=>({id,label,type,section:"Preparação",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
    const tech={id:"tech-model",kind:"technical",title:"Ficha técnica",revision:1,fields:[question("base","Capa base","product",{category:"Capa base",allow_none:true})]};
-   window.deskCalls=[];window.deskWrites=[];
-   const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
+   window.deskCalls=[];window.deskWrites=[];const categories=[{id:"cat-a",title:"Pesquisa A"},{id:"cat-b",title:"Pesquisa B"}];
+   const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-a",category_title:"Pesquisa A",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-b",category_title:"Pesquisa B",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
    const ctx={clients:[{id:"c-a",name:"Cliente A fictícia"},{id:"c-b",name:"Cliente B fictícia"}],appointments:[{id:"a",client:"c-a",service:"svc",date:"2026-12-27",time:"10:00",status:"Concluído"}],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Base teste",brand:"Marca teste",cat:"Capa base"}],api:async(action,args={})=>{
-      window.deskCalls.push({action,args});if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status));return{records:found,total:found.length,limit:30,offset:0}};
+      window.deskCalls.push({action,args});if(action==="categories")return categories;if(action==="category_create"){const category={id:"cat-new",title:args.title};categories.push(category);return category;}if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status)&&(!args.category_id||r.category_id===args.category_id));return{records:found,total:found.length,limit:30,offset:0}};
       if(action==="directory_record"){const r=entries.find(x=>x.id===args.id&&x.client_id===args.client_id);if(!r)throw Error("Wrong client");return{...r,fields:[question("answer","Resposta individual","text")],answers:{answer:r.client_id==="c-a"?"Resposta A privada":"Resposta B privada"},photos:[]};}
       if(action==="templates")return[tech];if(action==="template_save"){window.deskWrites.push(args);return args}throw Error("Ação inesperada: "+action);
    }};
@@ -836,6 +836,10 @@ async function individualFormsInteractions(page){
    assert.ok(geo.scroll<=geo.width+2&&geo.doc<=geo.window+2,JSON.stringify(geo));
  }
  assert.equal(await desk.locator(".pf-directory-record").count(),2);
+ await desk.locator('[name="category_id"]').selectOption("cat-b");
+ await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===1&&document.querySelector("#forms-desk .pf-directory-record")?.textContent.includes("Cliente B fictícia"));
+ await desk.locator('[name="category_id"]').selectOption("");
+ await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===2);
  await desk.locator('[name="search"]').fill("Cliente B");
  await desk.getByRole("button",{name:"Buscar",exact:true}).click();
  await desk.getByText("Cliente B fictícia",{exact:true}).waitFor({state:"visible"});
@@ -858,7 +862,11 @@ async function individualFormsInteractions(page){
  const saved=await page.evaluate(()=>window.deskWrites[0]);
  assert.equal(saved.id,undefined);assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
  await page.evaluate(()=>PintartForms.close());
- console.log("Anamnese e fichas: layout 320–1440, resposta e foto obrigatórias, condição, envio imutável, central individual e edição de modelo.");
+ await desk.getByRole("button",{name:"Nova categoria",exact:true}).click();
+ await page.locator("#pintart-forms-dialog [name='title']").fill("Pesquisa de gostos");
+ await page.getByRole("button",{name:"Criar categoria",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector("#forms-desk [name='model_category']")?.value==="cat-new");
+ console.log("Anamnese e fichas: layout 320–1440, respostas obrigatórias, condição, envio imutável, central individual, categorias e edição de modelo.");
 }
 
 async function main(){

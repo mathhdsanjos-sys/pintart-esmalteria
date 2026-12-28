@@ -31,7 +31,7 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 .pf-desk-heading,.pf-group-heading,.pf-directory-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pf-desk-heading h2,.pf-group-heading h3,.pf-desk-body>h2,.pf-desk-body>p{margin:0}
 .pf-desk-actions,.pf-record-actions,.pf-directory-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.pf-desk-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.pf-desk-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
 .pf-desk-filters .pf-label{margin:0}
 .pf-desk-filters input,.pf-desk-filters select{width:100%;max-width:100%;min-height:44px;font-size:16px}
 .pf-desk-filters button{min-height:44px}
@@ -67,7 +67,7 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 }
 @media(max-width:540px){
  .pf-desk-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- .pf-desk-filters label:first-child{grid-column:1/-1}
+ .pf-desk-filters label:first-child,.pf-desk-filters button{grid-column:1/-1}
  .pf-directory-record{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
  .pf-directory-actions,.pf-desk-heading .pf-desk-actions{width:100%}
  .pf-directory-actions>.btn,.pf-desk-heading .pf-desk-actions>.btn{flex:1 1 auto;min-height:44px}

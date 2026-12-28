@@ -9,8 +9,8 @@ test('the switch is opt-in and controls the request for the selected client',()=
   assert.match(markup,/type="checkbox" name="require_before_booking"/);
   assert.doesNotMatch(markup,/ checked/);
   assert.match(markup,/Exigir preenchimento da anamnese antes de novos agendamentos/);
-  assert.match(forms,/require_before_booking:kind==="anamnesis"&&d\.querySelector/);
-  assert.match(forms,/require_before_booking:t\.kind==="anamnesis"&&d\.querySelector/);
+  assert.match(forms,/require_before_booking:isCustomerForm\(kind\)&&d\.querySelector/);
+  assert.match(forms,/require_before_booking:isCustomerForm\(t\.kind\)&&d\.querySelector/);
 });
 test('customer access hides booking and exposes the direct form link, then restores it',()=>{
   const start=portal.indexOf(' function applyCustomerBookingAccess('),end=portal.indexOf(' function startLiveDisplayOrder(',start);
@@ -23,7 +23,7 @@ test('customer access hides booking and exposes the direct form link, then resto
   assert.equal(booking.hidden,false);assert.equal(gate.hidden,true);assert.equal(reschedule.hidden,false);
   env.apply({self_booking_allowed:false,anamnesis_required:false},env.portal);
   assert.equal(booking.hidden,true);assert.equal(note.hidden,false);assert.equal(gate.hidden,true);
-  assert.match(portal,/id="customer-booking-form-link"[^>]*>Preencher anamnese/);
+  assert.match(portal,/id="customer-booking-form-link"[^>]*>Preencher ficha/);
 });
 test('the send dialog passes the checkbox choice to create for each selected customer',async()=>{
   let html,button,client,model,checkbox,payload;
