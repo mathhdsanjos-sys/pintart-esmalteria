@@ -576,13 +576,23 @@
  }
  let formsPendingCount=0,relationshipUnreadCount=0;
  function noticeDestination(n){
-   const publication={publication_forms:['forms','Ver minhas fichas'],publication_agenda:['booking','Ir à agenda'],publication_rules:['rules','Ver regras do estúdio'],publication_prices:['services','Ver serviços e preços'],publication_products:['products','Ver vitrine'],publication_gallery:['inspirations','Ver inspirações'],publication_services:['services','Ver serviços'],publication_studio:['about','Sobre o estúdio']};
-   if(n.kind==='wait_offer')return ['appointments','Meus agendamentos'];
+   const publication={publication_forms:['anamnesis','Abrir minha anamnese'],publication_agenda:['booking','Ir à agenda'],publication_exception:['booking','Ver horário excepcional'],publication_hours:['booking','Ver agenda'],publication_rules:['rules','Ver regras do estúdio'],publication_prices:['services','Ver serviços e preços'],publication_products:['products','Ver vitrine'],publication_gallery:['inspirations','Ver inspirações'],publication_services:['services','Ver serviços'],publication_studio:['about','Sobre o estúdio']};
+   if(n.kind==='wait_offer')return ['appointments','Ver e responder à oferta'];
+   if(n.kind==='slot_available')return ['booking','Consultar esta vaga'];
+   if(n.kind==='form_request')return ['forms','Preencher ficha'];
    return publication[n.kind]||(n.tab==='booking'?['booking','Ir à agenda']:['overview','Voltar ao menu principal']);
  }
  function relationshipMarkup(data){
    const rows=Array.isArray(data.rows)?data.rows:[];
-   return '<div class="actions overview-head"><h2>Suas notificações</h2><button type="button" class="btn smallbtn" data-notice-refresh>Atualizar</button>'+(data.unread?'<button class="btn smallbtn" data-notice-read-all>Marcar todas como lidas</button>':'')+'</div><p class="small muted">Mensagens do estúdio para o seu perfil. Ofertas de encaixe têm prazo de resposta; abrir um aviso não confirma um agendamento.</p><div class="customer-list">'+(rows.length?rows.map(n=>'<article class="customer-record"><div><strong>'+e(n.title)+'</strong>'+(n.read_at?'':' <span class="status amber">Nova</span>')+'<p>'+e(n.message)+'</p>'+(n.kind==='wait_offer'?'<p class="small muted">Responder até '+e(new Date(n.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</p>':'')+'<div class="actions"><button type="button" class="btn smallbtn" data-notice-tab="'+e(noticeDestination(n)[0])+'">'+e(noticeDestination(n)[1])+'</button>'+(!n.read_at?'<button type="button" class="btn smallbtn" data-notice-read="'+e(n.id)+'">Marcar como lida</button>':'')+'</div></div></article>').join(""):'<p class="muted">Não há notificações ativas.</p>')+'</div>';
+   const noticeCard=n=>{
+    const needs=n.requires_ack===true&&!n.acknowledged_at,confirmed=n.acknowledged_at;
+    const label=confirmed?'<span class="status green">Ciência confirmada</span>':needs?'<span class="status amber">Confirmação pendente</span>':!n.read_at?'<span class="status amber">Nova</span>':'';
+    const target=noticeDestination(n);
+    const ack=needs?'<div class="field" style="margin-top:12px"><label class="customer-consent" style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-notice-check style="width:auto;flex-shrink:0"><span>Li este aviso e estou ciente.</span></label><button type="button" class="btn primary" data-notice-ack="'+e(n.id)+'" disabled>Confirmar ciência</button></div>':confirmed?'<p class="small muted">Confirmada em '+e(new Date(confirmed).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</p>':'';
+    return '<article class="customer-record" data-notice-card><div><strong>'+e(n.title)+'</strong> '+label+'<p style="white-space:pre-line;overflow-wrap:anywhere">'+e(n.message)+'</p>'+(n.kind==='wait_offer'?'<p class="small muted">Responder até '+e(new Date(n.expires_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+'</p>':'')+
+     '<div class="actions"><button type="button" class="btn smallbtn" data-notice-tab="'+e(target[0])+'"'+(n.booking_date?' data-notice-date="'+e(n.booking_date)+'"':'')+(n.booking_time?' data-notice-time="'+e(n.booking_time)+'"':'')+'>'+e(target[1])+'</button>'+(!n.requires_ack&&!n.read_at?'<button type="button" class="btn smallbtn" data-notice-read="'+e(n.id)+'">Marcar como lida</button>':'')+'</div>'+ack+'</div></article>';
+   };
+   return '<div class="actions overview-head"><h2>Suas notificações</h2><button type="button" class="btn smallbtn" data-notice-refresh>Atualizar</button></div><p class="small muted">Leia os avisos e confirme a ciência individualmente. A confirmação de leitura não reserva um horário e não substitui o preenchimento de fichas.</p><div class="customer-list">'+(rows.length?rows.map(noticeCard).join(""):'<p class="muted">Não há notificações ativas.</p>')+'</div>';
  }
  function customerNoticeBadge(result){
    relationshipUnreadCount=Math.max(0,Number(result.unread)||0);
@@ -598,9 +608,24 @@
      const data=await api.relationship(action,args);if(!target.isConnected)return;
      await refreshFormsBadge();if(!target.isConnected)return;customerNoticeBadge(data);target.innerHTML=relationshipMarkup(data)+(formsPendingCount?'<div class="callout"><strong>Nova ficha disponível</strong><p>Preencha a ficha solicitada pela Raquel.</p><button type="button" class="btn primary" data-notice-tab="forms">Preencher ficha</button></div>':"");
      target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();
-     const all=target.querySelector('[data-notice-read-all]');if(all)all.onclick=()=>loadCustomerNotices('read_all');
      target.querySelectorAll('[data-notice-read]').forEach(b=>b.onclick=()=>{b.disabled=true;loadCustomerNotices('read',{id:b.dataset.noticeRead})});
-     target.querySelectorAll('[data-notice-tab]').forEach(b=>b.onclick=()=>{const dest=root.querySelector('[data-customer-tab="'+b.dataset.noticeTab+'"]');(dest&&!dest.hidden?dest:root.querySelector('[data-customer-tab="overview"]'))?.click()});
+      target.querySelectorAll('[data-notice-card]').forEach(card=>{
+       const check=card.querySelector('[data-notice-check]'),ack=card.querySelector('[data-notice-ack]');
+       if(!check||!ack)return;check.onchange=()=>{ack.disabled=!check.checked;};
+       ack.onclick=()=>{if(!check.checked)return;ack.disabled=true;check.disabled=true;loadCustomerNotices('ack',{id:ack.dataset.noticeAck,confirmed:true});};
+      });
+      target.querySelectorAll('[data-notice-tab]').forEach(b=>b.onclick=()=>{
+       if(busy)return;const dest=root.querySelector('[data-customer-tab="'+b.dataset.noticeTab+'"]');
+       (dest&&!dest.hidden?dest:root.querySelector('[data-customer-tab="overview"]'))?.click();
+       const bookingDate=b.dataset.noticeDate,bookingTime=b.dataset.noticeTime;
+       if(b.dataset.noticeTab==='booking'&&bookingDate){
+        const input=root.querySelector('#customer-booking input[name="date"]');
+        if(input&&!input.closest('form')?.hidden&&bookingDate>=input.min&&(!input.max||bookingDate<=input.max)){
+         input.value=bookingDate;input.dispatchEvent(new Event('change',{bubbles:true}));
+         if(bookingTime)msg('Horário divulgado: '+date(bookingDate)+' às '+bookingTime+'. Selecione seu procedimento e confira se a vaga permanece disponível.');
+        }
+       }
+      });
    }catch(err){if(target.isConnected){target.innerHTML='<p>'+e(err.message)+'</p><button class="btn smallbtn" data-notice-refresh>Tentar novamente</button>';target.querySelector('[data-notice-refresh]').onclick=()=>loadCustomerNotices();msg(err.message)}}
  }
  function overviewIcon(name){

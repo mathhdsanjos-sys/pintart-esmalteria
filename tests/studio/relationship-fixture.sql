@@ -31,7 +31,9 @@ begin
  q:=public.pintart_relationship_customer(t1,'list','{}');
  if not exists(select 1 from jsonb_array_elements(q->'rows') n where n->>'id'=rid::text and n->>'read_at' is null) then raise exception 'Cross-customer read';end if;
  q:=public.pintart_relationship_customer(t1,'read_all','{}');
- if (q->>'unread')::int<>0 then raise exception 'Mark all read failed';end if;
+ if not exists(select 1 from jsonb_array_elements(q->'rows') n where n->>'id'=rid::text and n->>'acknowledged_at' is null) then raise exception 'Bulk read must not acknowledge a notice';end if;
+ q:=public.pintart_relationship_customer(t1,'ack',jsonb_build_object('id',rid,'confirmed',true));
+ if not exists(select 1 from jsonb_array_elements(q->'rows') n where n->>'id'=rid::text and n->>'acknowledged_at' is not null) then raise exception 'Individual confirmation failed';end if;
  if public.pintart_relationship_customer('bad','list','{}')->>'session_expired' is distinct from 'true' then raise exception 'Invalid session accepted';end if;
  execute 'reset role';execute 'set local role authenticated';perform set_config('request.jwt.claims',claims,true);
  q:=public.pintart_relationship_admin('preview',jsonb_build_object('id',rid));

@@ -80,7 +80,7 @@
  }
  async function relationship(action,args={}){
    if(!phoneToken)throw Error("Entre com seu CPF e senha.");
-   if(!["list","read","read_all"].includes(action))throw Error("Operação inválida.");
+   if(!["list","read","read_all","ack"].includes(action))throw Error("Operação inválida.");
    const result=await http("/rest/v1/rpc/pintart_relationship_customer",{token:phoneToken,action,args});
    if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.");}
    return result;
