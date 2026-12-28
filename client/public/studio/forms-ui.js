@@ -5,7 +5,18 @@
   const types={yesno:"Sim ou não",single:"Seleção única",multi:"Seleção múltipla",text:"Texto livre",product:"Produto do estoque",photo:"Somente foto"};
   const kinds={anamnesis:"Anamnese",customer_form:"Ficha personalizada",technical:"Ficha técnica",photos:"Fotos"};
   const isCustomerForm=k=>k==="anamnesis"||k==="customer_form";
-  const activeValue=(f,a,ids)=>!f.when||(ids.has(f.when.field)&&a[f.when.field]===f.when.equals);
+  const activeValue=(f,a,ids)=>!f.when||(ids.has(f.when.field)&&(f.when.operator==="includes"?Array.isArray(a[f.when.field])&&a[f.when.field].includes(f.when.equals):a[f.when.field]===f.when.equals));
+  const branchChoices=f=>f?.type==="yesno"?["Sim","Não"]:["single","multi"].includes(f?.type)?f.options||[]:null;
+  const branchParents=(fields,i,current)=>[["","Sempre mostrar"],...fields.slice(0,i).filter(x=>branchChoices(x)!==null||x.id===current).map(x=>[x.id,x.label||"Pergunta sem título"])];
+  const branchValueHTML=(parent,value)=>{const choices=branchChoices(parent);return !parent?'<select name="when_value" disabled><option value="">Escolha uma pergunta</option></select>':choices===null?txt("when_value",value||""):select("when_value",[["","Selecione a resposta…"],...choices,...(value&&!choices.includes(value)?[[value,value+" (opção não encontrada)"]]:[])],value)};
+  function validateBranch(f,previous){
+    if(!f.when)return;
+    const p=previous.find(x=>x.id===f.when.field),value=f.when.equals;
+    if(!p)throw Error("A ramificação de "+f.label+" deve apontar para uma pergunta anterior.");
+    const choices=branchChoices(p);
+    if(!value||p.type==="photo"||choices!==null&&!choices.includes(value))throw Error("Escolha uma resposta válida para a ramificação de "+f.label+".");
+    if(p.type==="multi"&&f.when.operator!=="includes")throw Error("Revise a ramificação de "+f.label+".");
+  }
   function dialog(title,markup,actions=""){
     document.querySelector("#pintart-forms-dialog")?.remove();
     const d=document.createElement("dialog");d.id="pintart-forms-dialog";d.className="pintart-forms-dialog";d.setAttribute("aria-labelledby","pintart-forms-title");
@@ -34,12 +45,12 @@
     const photo=f.photo||f.type==="photo",required=f.required||f.photo_required;
     return '<div class="pf-question" data-pf-field="'+name+'"><div class="pf-question-label">'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</div>'+body+(photo?'<label class="pf-label pf-photo-input"><span>'+h(f.photo_label||"Adicionar foto")+(f.photo_required||f.type==="photo"&&f.required?" *":"")+'</span><input type="file" accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo><small>Até '+f.photo_max+' foto(s) · compressão automática</small></label>':"")+'</div>';
   }
-  function questionRows(fields){let prev="";return fields.map((f,i)=>{const header=f.section!==prev?section(f.section):"";prev=f.section;return header+fieldHTML(f,i)}).join("")}
+  function questionRows(fields){let prev=null,markup="";fields.forEach((f,i)=>{if(f.section!==prev){if(prev!==null)markup+="</section>";markup+='<section class="pf-question-section" data-pf-section>'+section(f.section);prev=f.section;}markup+=fieldHTML(f,i)});return markup+(prev===null?"":"</section>")}
   function getAnswers(d,fields,validate=false){
-    let answers={},ids=new Set();
+    let answers=Object.create(null),ids=new Set();
     for(const f of fields){
       const q=d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"]');if(!q)continue;
-      const visible=activeValue(f,answers,ids);q.hidden=!visible;if(!visible)continue;ids.add(f.id);
+      const visible=activeValue(f,answers,ids);q.hidden=!visible;if(!visible){q.querySelectorAll('[name="answer"],[data-pf-photo]').forEach(input=>{if(input.type==="checkbox")input.checked=false;else input.value="";});continue;}ids.add(f.id);
       let val=f.type==="multi"?[...q.querySelectorAll('input[name="answer"]:checked')].map(x=>x.value):q.querySelector('[name="answer"]')?.value?.trim()||"";
       if(f.type!=="photo"&&(Array.isArray(val)?val.length:val))answers[f.id]=val;
       if(validate&&f.required&&f.type!=="photo"&&!(f.id in answers))throw Error("Responda: "+f.label);
@@ -47,6 +58,7 @@
       if(validate&&((f.photo_required)||(f.type==="photo"&&f.required))&&!files?.length)throw Error("Adicione a foto obrigatória: "+f.label);
       if(validate&&files?.length>f.photo_max)throw Error("Quantidade de fotos excedida: "+f.label);
     }
+    d.querySelectorAll("[data-pf-section]").forEach(s=>s.hidden=!s.querySelector(".pf-question:not([hidden])"));
     return {answers,ids};
   }
   async function jpeg(file){
@@ -67,7 +79,7 @@
   }
   function fillRecord(r,api,admin,onBack){
     const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">'+(isCustomerForm(r.kind)?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(isCustomerForm(r.kind)?"Enviar ficha":"Salvar ficha",'data-pf-save',true)+(r.kind==="anamnesis"?btn("Reabrir ficha atualizada",'data-pf-refresh hidden'): ""));
-    d.querySelector(".pf-form").addEventListener("change",()=>getAnswers(d,r.fields));getAnswers(d,r.fields);
+    for(const event of ["input","change"])d.querySelector(".pf-form").addEventListener(event,()=>getAnswers(d,r.fields));getAnswers(d,r.fields);
     const use=d.querySelector("[data-pf-reuse]");if(use)use.onclick=()=>locked(d,async()=>{const a=await api("reuse",{id:r.id});for(const f of r.fields)if(Object.hasOwn(a,f.id))setAnswer(d,f,a[f.id]);getAnswers(d,r.fields);});
     const refreshButton=d.querySelector("[data-pf-refresh]"),saveButton=d.querySelector("[data-pf-save]");
     const stale=()=>{if(!d.isConnected)return;error(d,Error("A ficha foi atualizada ou deixou de estar disponível. Reabra a anamnese antes de enviar. Respostas não enviadas nesta tela precisarão ser revisadas."));if(refreshButton)refreshButton.hidden=false;saveButton.disabled=true;d.dataset.stale="1";};
@@ -112,7 +124,7 @@
       field("Categoria",select("category_id",[["","Sem categoria"],...(ctx.formCategories||[]).map(c=>[c.id,c.title])],draft.category_id||""))+
       (isTech?field("Procedimento ao qual o modelo se aplica",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id))+
       '<p class="pf-muted">Use um modelo próprio para cada procedimento se os produtos forem diferentes. Ao iniciar uma ficha, escolha o atendimento da cliente.</p>':"")+
-      (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+'<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">'+(draft.kind==="anamnesis"?"Alterações salvas atualizam as anamneses pendentes automaticamente. As respostas enviadas permanecem no histórico.":"Alterações valem para as próximas fichas. As anteriores permanecem no histórico.")+'</p>',btn("Salvar modelo",'data-pf-save',true));
+      (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+(sortable?btn("Simular preenchimento",'data-pf-preview'):"")+'<p class="pf-muted">Crie caminhos distintos na ramificação de cada pergunta ou adicione uma pergunta dependente diretamente à resposta.</p><div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">'+(draft.kind==="anamnesis"?"Alterações salvas atualizam as anamneses pendentes automaticamente. As respostas enviadas permanecem no histórico.":"Alterações valem para as próximas fichas. As anteriores permanecem no histórico.")+'</p>',btn("Salvar modelo",'data-pf-save',true));
     const holder=d.querySelector(".pf-template-rows");
     const capture=()=>{
       draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";draft.category_id=d.querySelector('[name="category_id"]').value||null;
@@ -120,9 +132,10 @@
         const old=draft.fields[i],value=k=>el.querySelector('[name="'+k+'"]')?.value??"",checked=k=>!!el.querySelector('[name="'+k+'"]')?.checked;
         const type=value("type"),photo=checked("photo")||type==="photo";
         const f={...old,label:value("label"),section:value("section"),type,required:checked("required"),photo,photo_required:photo&&checked("photo_required"),photo_max:Number(value("photo_max"))||1,photo_label:value("photo_label"),options:value("options").split("\n").map(x=>x.trim()).filter(Boolean),category:value("category"),allow_none:checked("allow_none"),reuse:checked("reuse"),client_visible:checked("client_visible"),product_ids:[...el.querySelectorAll('[name="product_ids"]:checked')].map(x=>x.value)};
-        delete f.when;if(value("when_field")&&value("when_value"))f.when={field:value("when_field"),equals:value("when_value")};
+        delete f.when;if(value("when_field"))f.when={field:value("when_field"),equals:value("when_value")};
         return f;
       });
+      for(const f of draft.fields){if(f.when&&draft.fields.find(p=>p.id===f.when.field)?.type==="multi")f.when.operator="includes";}
     };
     function syncRow(el){
       const type=el.querySelector('[name="type"]').value,photo=el.querySelector('[name="photo"]');
@@ -146,8 +159,9 @@
         (ctx.stock.length?ctx.stock.map(s=>'<label class="pf-check"><input type="checkbox" name="product_ids" value="'+h(s.id)+'"'+((f.product_ids||[]).includes(s.id)?" checked":"")+'><span>'+h([s.name,s.brand,s.cat].filter(Boolean).join(" · "))+'</span></label>').join(""):'<p class="pf-muted">Cadastre produtos em Estoque e insumos.</p>')+'</details>'+check("allow_none","Incluir opção Nenhum",f.allow_none)+'</div>'+
         '<div data-config-sharing>'+check("reuse","Permitir reaproveitar do último atendimento",f.reuse)+check("client_visible","Campo compartilhável se a ficha for liberada",f.client_visible)+'</div>':"")+
         check("photo","Solicitar foto",f.photo||f.type==="photo")+'<div data-config-photo>'+check("photo_required","Foto obrigatória",f.photo_required)+field("Identificação da foto",txt("photo_label",f.photo_label,140))+field("Quantidade máxima de fotos",select("photo_max",[1,2,3,4,5,6],f.photo_max||1))+'</div>'+
-        '<details class="pf-optional-settings" '+(f.when?"open":"")+'><summary>Condição de exibição (opcional)</summary>'+field("Mostrar somente se a pergunta anterior for",select("when_field",[["","Sempre mostrar"],...draft.fields.slice(0,i).filter(x=>!["multi","photo"].includes(x.type)||x.id===f.when?.field).map(x=>[x.id,x.label||"Pergunta anterior"])],f.when?.field))+field("Resposta necessária para mostrar",txt("when_value",f.when?.equals||""))+'</details>'+
-        '<div class="pf-editor-actions">'+(sortable?"":btn("Subir",'data-move="-1" '+(i===0?'disabled':'') )+btn("Descer",'data-move="1" '+(i===draft.fields.length-1?'disabled':'')))+btn("Excluir pergunta",'data-remove')+'</div></div></details>').join("");
+        '<details class="pf-optional-settings pf-branch-settings" '+(f.when?"open":"")+'><summary>Ramificação da pergunta'+(f.when?" · "+h(f.when.equals||"Configurar"):" (opcional)")+'</summary>'+field("Mostrar esta pergunta de acordo com",select("when_field",branchParents(draft.fields,i,f.when?.field),f.when?.field))+'<div data-branch-answer>'+field(draft.fields.find(x=>x.id===f.when?.field)?.type==="multi"?"Quando a resposta incluir":"Quando a resposta for",branchValueHTML(draft.fields.find(x=>x.id===f.when?.field),f.when?.equals))+'</div><small class="pf-muted">A pergunta e suas obrigatoriedades só aparecem no caminho escolhido.</small></details>'+
+        '<div class="pf-branch-add" data-branch-add '+(branchChoices(f)===null?"hidden":"")+'>'+field("Criar nova pergunta se a resposta for",select("new_branch_value",[["","Selecione…"],...(branchChoices(f)||[])],""))+btn("Adicionar pergunta dependente",'data-add-branch')+'</div>'+
+        '<div class="pf-editor-actions">'+(sortable?"":btn("Subir",'data-move="-1" '+(i===0?'disabled':'') )+btn("Descer",'data-move="1" '+(i===draft.fields.length-1?'disabled':'')))+btn("Adicionar outra pergunta neste caminho",'data-copy-branch '+(f.when?"":"hidden"))+btn("Excluir pergunta",'data-remove')+'</div></div></details>').join("");
       holder.querySelectorAll(".pf-editor-row").forEach(syncRow);
     };
     render();
@@ -233,11 +247,34 @@
       d.addEventListener("keydown",ev=>{if(drag&&ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();finish(false)}},true);
       d.addEventListener("close",()=>{if(drag){cancelAnimationFrame(drag.frame);drag=null}});
     }
-    holder.addEventListener("change",ev=>{const el=ev.target.closest(".pf-editor-row");if(el)syncRow(el)});
+    holder.addEventListener("change",ev=>{
+      const el=ev.target.closest(".pf-editor-row");if(!el)return;syncRow(el);
+      if(ev.target.name==="new_branch_value")return;
+      if(ev.target.name==="when_field"){const answer=el.querySelector('[name="when_value"]');if(answer)answer.value="";}
+      capture();
+      holder.querySelectorAll(".pf-editor-row").forEach((row,i)=>{
+        const f=draft.fields[i],p=draft.fields.find(x=>x.id===f.when?.field),parent=row.querySelector('[name="when_field"]'),answer=row.querySelector("[data-branch-answer]");
+        parent.innerHTML=options(branchParents(draft.fields,i,f.when?.field),f.when?.field);
+        answer.innerHTML=field(p?.type==="multi"?"Quando a resposta incluir":"Quando a resposta for",branchValueHTML(p,f.when?.equals));
+        const add=row.querySelector("[data-branch-add]"),choice=add.querySelector('[name="new_branch_value"]'),selected=choice.value,choices=branchChoices(f);
+        add.hidden=choices===null;choice.innerHTML=options([["","Selecione…"],...(choices||[])],selected);
+        row.querySelector("[data-copy-branch]").hidden=!f.when;
+        row.querySelector(".pf-branch-settings>summary").textContent="Ramificação da pergunta"+(f.when?" · "+(f.when.equals||"Configurar"):" (opcional)");
+        row.querySelector("summary strong").textContent=f.label||"Nova pergunta";
+      });
+    });
     holder.onclick=ev=>{
       const b=ev.target.closest("button");if(!b||b.disabled||drag?.active)return;const el=b.closest(".pf-editor-row");if(!el)return;
       const i=[...holder.children].indexOf(el);capture();
-      if(b.hasAttribute("data-remove")){
+      if(b.hasAttribute("data-add-branch")||b.hasAttribute("data-copy-branch")){
+        if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));
+        const source=draft.fields[i],choice=el.querySelector('[name="new_branch_value"]')?.value;
+        if(b.hasAttribute("data-copy-branch")&&!source.when)return error(d,Error("Configure a ramificação primeiro."));
+        if(b.hasAttribute("data-add-branch")&&(!choice||!branchChoices(source)?.includes(choice)))return error(d,Error("Selecione a resposta que vai abrir o novo caminho."));
+        const f={...blankQuestion(),section:source.section,when:b.hasAttribute("data-copy-branch")?structuredClone(source.when):{field:source.id,equals:choice,...(source.type==="multi"?{operator:"includes"}:{})}};
+        const opened=new Set([...holder.querySelectorAll(".pf-editor-row[open]")].map(r=>r.dataset.fieldId));opened.add(f.id);
+        draft.fields.splice(i+1,0,f);render(i+1,opened);holder.children[i+1].scrollIntoView({block:"nearest"});holder.children[i+1].querySelector('[name="label"]').focus();
+      }else if(b.hasAttribute("data-remove")){
         if(draft.fields.length<=1)return error(d,Error("Mantenha pelo menos uma pergunta."));
         const removed=draft.fields[i];if(draft.fields.some(f=>f.when?.field===removed.id))return error(d,Error("Retire a condição que depende desta pergunta antes de excluí-la."));
         draft.fields.splice(i,1);render(Math.min(i,draft.fields.length-1));
@@ -253,17 +290,34 @@
       }
     };
     d.querySelector("[data-pf-add]").onclick=()=>{if(drag?.active)return;capture();if(draft.fields.length>=70)return error(d,Error("Até 70 perguntas."));draft.fields.push(blankQuestion());render(draft.fields.length-1);holder.lastElementChild.scrollIntoView({block:"nearest"})};
-    d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
-      if(drag?.active)return;capture();const seen=new Set();
+    function validateDraft(){
+      const previous=[];
       for(const f of draft.fields){
         if(!f.label.trim()||!f.section.trim())throw Error("Preencha a pergunta e a seção de cada campo.");
         if(["single","multi"].includes(f.type)&&!f.options.length)throw Error("Adicione opções em "+f.label);
         if(!["single","multi"].includes(f.type))f.options=[];
         if(f.type!=="product"){delete f.product_ids;delete f.category;delete f.allow_none;}
         if(!["yesno","single","multi","product"].includes(f.type)){f.client_visible=false;f.reuse=false;}
-        if(f.when&&!seen.has(f.when.field))throw Error("A condição de "+f.label+" deve apontar para uma pergunta anterior.");
-        seen.add(f.id);
+        validateBranch(f,previous);
+        previous.push(f);
       }
+    }
+    const previewButton=d.querySelector("[data-pf-preview]");if(previewButton)previewButton.onclick=()=>{
+      if(drag?.active)return;
+      try{
+        capture();validateDraft();
+        const fields=structuredClone(draft.fields),p=document.createElement("dialog");p.className="pintart-forms-dialog pf-preview-dialog";p.setAttribute("aria-label","Simulação do preenchimento");
+        p.innerHTML='<div class="pf-shell"><header><h2>Prévia da ficha</h2>'+btn("Fechar",'data-preview-close')+'</header><div class="pf-main"><p class="pf-muted">Teste as respostas de cada caminho. Nada será enviado ou salvo.</p><div class="pf-form">'+questionRows(fields)+'</div><p data-preview-status role="status" class="pf-muted"></p></div><footer>'+btn("Recomeçar",'data-preview-reset')+btn("Testar conclusão",'data-preview-check',true)+'</footer></div>';
+        document.body.append(p);p.addEventListener("close",()=>p.remove());p.querySelector('[data-preview-close]').onclick=()=>p.close();
+        const status=p.querySelector("[data-preview-status]"),form=p.querySelector(".pf-form"),refresh=()=>{const {ids}=getAnswers(form,fields);status.textContent=ids.size+" pergunta(s) neste caminho.";};
+        for(const event of ["input","change"])form.addEventListener(event,refresh);
+        p.querySelector('[data-preview-reset]').onclick=()=>{form.querySelectorAll('input,select,textarea').forEach(x=>{if(x.type==="checkbox")x.checked=false;else x.value="";});refresh();};
+        p.querySelector('[data-preview-check]').onclick=()=>{try{getAnswers(form,fields,true);status.textContent="Caminho completo. Nenhuma resposta foi enviada.";}catch(err){status.textContent=err.message;}status.scrollIntoView({block:"nearest"});};
+        refresh();p.showModal();
+      }catch(err){error(d,err);}
+    };
+    d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
+      if(drag?.active)return;capture();validateDraft();
       await ctx.api("template_save",draft);d.close();await onBack();
     });
   }

@@ -93,3 +93,13 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 .pintart-forms-dialog .pf-sorting .pf-editor-row.pf-dragging{background:#e4edf0;outline:2px solid #24455c;outline-offset:-2px;border-radius:10px}
 .pintart-forms-dialog .pf-sort-tip{margin:12px 0 4px}
 
+
+/* Conditional question paths and preview */
+.pintart-forms-dialog .pf-question-section{display:block;margin:20px 0 0;padding:0;background:transparent;border:0;box-shadow:none}
+.pintart-forms-dialog .pf-question-section:first-child{margin-top:0}
+.pintart-forms-dialog .pf-branch-settings,.pintart-forms-dialog .pf-branch-add{margin:12px 0;padding:12px;background:#f3f0ec;border:1px solid #ded8d2;border-radius:12px}
+.pintart-forms-dialog .pf-branch-settings>summary{cursor:pointer;color:#24455c;font-weight:700}
+.pintart-forms-dialog .pf-branch-add>.btn{width:100%}
+.pintart-forms-dialog .pf-branch-add .pf-label{margin-top:0}
+.pintart-forms-dialog .pf-preview-dialog{max-width:100%}
+.pintart-forms-dialog [data-preview-status]{padding:10px;background:#f3f0ec;border-radius:9px}
