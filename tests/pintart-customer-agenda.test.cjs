@@ -14,7 +14,7 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.setContent('<main id="customer-app"></main>');
   for(const name of ["style.css","cliente.css","design-system.css"])await page.addStyleTag({path:path.join(dir,name)});
   for(const name of ["phone.js","rules.js"])await page.addScriptTag({path:path.join(dir,name)});
-  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async()=>({pending:0}),relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
+  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async()=>({pending:0}),relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day"&&!fixture.open_months.includes(args.date.slice(0,7)))return {date:args.date,released:false,periods:[],blocks:[],now:"09:15"};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
   await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.applyFixtureBookingAccess=(allowed)=>applyCustomerBookingAccess({self_booking_allowed:allowed,booking_form_required:!allowed},document.querySelector(".customer-portal"));})();'});
   await page.evaluate(()=>openFixture());
   await page.locator('[data-customer-tab="booking"]').click();
@@ -24,6 +24,24 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.match(await page.locator("#agenda-day-timeline").innerText(),/Manutenção/);
   assert.match(await page.locator("#agenda-day-timeline").innerText(),/Em atendimento/);
   assert.match(await page.locator("#agenda-day-timeline").innerText(),/08:00/);
+  // Month navigation works without a service selected and respects the existing two-year date horizon.
+  assert.equal(await page.locator("#agenda-month").inputValue(),"2026-12");
+  assert.equal(await page.locator('[data-agenda-month-step="-1"]').isDisabled(),true);
+  await page.locator('[data-agenda-month-step="1"]').click();
+  await page.locator(".agenda-time-row").first().waitFor();
+  assert.equal(await page.locator("#agenda-month").inputValue(),"2027-01");
+  assert.equal(await page.locator("#date").inputValue(),"2027-01-01");
+  await page.locator("#agenda-month").selectOption("2027-02");
+  await page.getByText("Este mês ainda não foi liberado para agendamentos.",{exact:true}).waitFor();
+  assert.equal(await page.locator("#date").inputValue(),"2027-02-01");
+  assert.equal(await page.locator(".agenda-time-row").count(),0);
+  const lastMonth=await page.locator("#agenda-month option").last().getAttribute("value");
+  await page.locator("#agenda-month").selectOption(lastMonth);
+  assert.equal(await page.locator('[data-agenda-month-step="1"]').isDisabled(),true);
+  await page.locator("#agenda-month").selectOption("2026-12");
+  await page.locator(".agenda-time-row").first().waitFor();
+  assert.equal(await page.locator("#date").inputValue(),"2026-12-28");
+
   await page.evaluate(()=>blockState="overrun");
   await page.locator("#agenda-day-refresh").click();
   await page.getByText("Em atendimento · previsão ultrapassada").waitFor();
@@ -47,6 +65,28 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await page.locator('#customer-request .agenda-time-row:not(.agenda-state-free) input[name=time]').count(),0);
   assert.equal(await page.locator('#customer-request input[value="10:00"]').count(),0);
   assert.match(await page.locator('#customer-request .agenda-state-free').filter({has:page.locator('input[value="09:30"]')}).innerText(),/até 10:50/);
+  // Future month selection recomputes the same service and add-ons and clears the previous time.
+  await page.locator('[data-agenda-date="2027-01-01"]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').waitFor();
+  assert.equal(await page.locator("#agenda-month").inputValue(),"2027-01");
+  assert.equal(await page.locator("#date").inputValue(),"2027-01-01");
+  assert.equal(await page.locator("#qty-r").inputValue(),"2");
+  assert.equal(await page.locator('#customer-request input[name=time]:checked').count(),0);
+  assert.equal(await page.locator('#customer-request input[value="10:00"]').count(),0);
+  await page.locator("#agenda-month").selectOption("2027-02");
+  await page.getByText("Este mês ainda não foi liberado para agendamentos.",{exact:true}).waitFor();
+  await page.locator('#customer-slots .callout').filter({hasText:"não está disponível"}).waitFor();
+  assert.equal(await page.locator('#customer-request').count(),0);
+  assert.equal(await page.locator('#customer-agenda-day input[name=time]').count(),0);
+  assert.equal(await page.locator("#qty-r").inputValue(),"2");
+  await page.locator('[data-agenda-month-step="-1"]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').waitFor();
+  assert.equal(await page.locator("#agenda-month").inputValue(),"2027-01");
+  await page.locator('[data-agenda-month-step="-1"]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').waitFor();
+  assert.equal(await page.locator("#agenda-month").inputValue(),"2026-12");
+  assert.equal(await page.locator("#date").inputValue(),"2026-12-28");
+
   await page.locator('#customer-request [data-agenda-date="2026-12-30"]').click();
   await page.locator('#customer-slots .callout').filter({hasText:"não está disponível"}).waitFor();
   assert.equal(await page.locator('#date').inputValue(),"2026-12-30");
@@ -73,12 +113,14 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await page.locator('#customer-request input[value="09:30"]').count(),0);
   assert.equal(await page.locator("#customer-special").isVisible(),false);
   await page.evaluate(()=>race=false);
-  await page.locator('#customer-request input[value="13:30"]').check();
+  await page.locator('[data-agenda-month-step="1"]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="13:30"]').check();
   await page.locator('[name="booking_rules_ack"]').check();
   await page.locator("#customer-request button[type=submit]").click();
   await page.getByText("Agendamento confirmado!",{exact:true}).first().waitFor();
   assert.equal(await page.evaluate(()=>specialCount),0);
   assert.equal(await page.evaluate(()=>saved.time),"13:30");
+  assert.equal(await page.evaluate(()=>saved.date),"2027-01-01");
   assert.equal(await page.evaluate(()=>saved.addons[0].qty),2);
   // Special requests are explicit and preserve the service/add-on choices when returning.
   await page.locator('[data-booking-jump="customer-special"]').click();
@@ -102,7 +144,7 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.locator('#customer-special [data-booking-jump="customer-booking-panel"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,"px: agenda integrada à seleção, datas sincronizadas, status, reserva sem pedido especial, conflito, adicionais, alternativas e formulário independente");
+  console.log("PASS",width,"px: agenda integrada à seleção, mudança de mês/ano, mês fechado, reserva futura, datas sincronizadas, status, reserva sem pedido especial, conflito, adicionais, alternativas e formulário independente");
   await page.close();
  }
  }finally{await browser.close()}
