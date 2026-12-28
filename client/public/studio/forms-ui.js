@@ -115,7 +115,7 @@
     }
     const render=(focus=-1,opened=null)=>{
       holder.innerHTML=draft.fields.map((f,i)=>
-        '<details class="pf-editor-row" data-field-id="'+h(f.id)+'" '+( (opened?opened.has(f.id):i===focus||!f.label||focus<0&&i===0)?"open":"")+'><summary'+(sortable?' class="pf-sort-summary"':'')+'>'+(sortable?'<span class="pf-sort-caption">':"")+'<strong>'+h(f.label||"Nova pergunta")+'</strong><small class="pf-editor-type">'+h(types[f.type])+'</small>'+(sortable?'</span><button type="button" class="btn pf-sort-handle" data-pf-drag aria-label="Arrastar pergunta: '+h(f.label||"Nova pergunta")+'" title="Arrastar para reorganizar"><span aria-hidden="true">⠿</span></button>':"")+'</summary><div class="pf-editor-body">'+
+        '<details class="pf-editor-row" data-field-id="'+h(f.id)+'" '+( (opened?opened.has(f.id):i===focus||!f.label||focus<0&&i===0)?"open":"")+'><summary'+(sortable?' class="pf-sort-summary"':'')+'>'+(sortable?'<span class="pf-sort-caption">':"")+'<strong>'+h(f.label||"Nova pergunta")+'</strong><small class="pf-editor-type">'+h(types[f.type])+'</small>'+(sortable?'</span><button type="button" class="btn pf-sort-handle" data-pf-drag aria-label="Arrastar pergunta: '+h(f.label||"Nova pergunta")+'" title="Arrastar para reorganizar ou usar as setas do teclado" aria-keyshortcuts="ArrowUp ArrowDown"><span aria-hidden="true">⠿</span></button>':"")+'</summary><div class="pf-editor-body">'+
         field("Pergunta / título do campo",txt("label",f.label))+field("Seção",txt("section",f.section,100))+
         field("Tipo de resposta",select("type",Object.entries(types).filter(([k])=>isTech||k!=="product"),f.type))+
         check("required","Resposta obrigatória",f.required)+
@@ -126,7 +126,7 @@
         '<div data-config-sharing>'+check("reuse","Permitir reaproveitar do último atendimento",f.reuse)+check("client_visible","Campo compartilhável se a ficha for liberada",f.client_visible)+'</div>':"")+
         check("photo","Solicitar foto",f.photo||f.type==="photo")+'<div data-config-photo>'+check("photo_required","Foto obrigatória",f.photo_required)+field("Identificação da foto",txt("photo_label",f.photo_label,140))+field("Quantidade máxima de fotos",select("photo_max",[1,2,3,4,5,6],f.photo_max||1))+'</div>'+
         '<details class="pf-optional-settings" '+(f.when?"open":"")+'><summary>Condição de exibição (opcional)</summary>'+field("Mostrar somente se a pergunta anterior for",select("when_field",[["","Sempre mostrar"],...draft.fields.slice(0,i).filter(x=>!["multi","photo"].includes(x.type)||x.id===f.when?.field).map(x=>[x.id,x.label||"Pergunta anterior"])],f.when?.field))+field("Resposta necessária para mostrar",txt("when_value",f.when?.equals||""))+'</details>'+
-        '<div class="pf-editor-actions">'+btn("Subir",'data-move="-1" '+(i===0?'disabled':'') )+btn("Descer",'data-move="1" '+(i===draft.fields.length-1?'disabled':''))+btn("Excluir pergunta",'data-remove')+'</div></div></details>').join("");
+        '<div class="pf-editor-actions">'+(sortable?"":btn("Subir",'data-move="-1" '+(i===0?'disabled':'') )+btn("Descer",'data-move="1" '+(i===draft.fields.length-1?'disabled':'')))+btn("Excluir pergunta",'data-remove')+'</div></div></details>').join("");
       holder.querySelectorAll(".pf-editor-row").forEach(syncRow);
     };
     render();
@@ -194,6 +194,21 @@
       holder.addEventListener("pointercancel",ev=>{if(drag&&ev.pointerId===drag.pointerId)finish(false)});
       holder.addEventListener("lostpointercapture",ev=>{if(drag&&ev.pointerId===drag.pointerId)finish(false)});
       holder.addEventListener("click",ev=>{if(ev.target.closest("[data-pf-drag]")){ev.preventDefault();ev.stopPropagation()}},true);
+      holder.addEventListener("keydown",ev=>{
+        const handle=ev.target.closest("[data-pf-drag]");
+        if(!handle||drag||handle.disabled||!["ArrowUp","ArrowDown"].includes(ev.key))return;
+        ev.preventDefault();ev.stopPropagation();
+        const id=handle.closest(".pf-editor-row").dataset.fieldId;
+        const opened=new Set(rows().filter(r=>r.open).map(r=>r.dataset.fieldId));
+        capture();
+        const i=draft.fields.findIndex(f=>f.id===id),j=i+(ev.key==="ArrowUp"?-1:1);
+        if(j<0||j>=draft.fields.length)return;
+        const ordered=[...draft.fields];[ordered[i],ordered[j]]=[ordered[j],ordered[i]];
+        if(ordered.some((f,k)=>f.when&&!ordered.slice(0,k).some(p=>p.id===f.when.field)))return error(d,Error("Mantenha a pergunta de condição antes dos campos que dependem dela."));
+        draft.fields=ordered;render(-1,opened);
+        const moved=holder.querySelector('[data-field-id="'+CSS.escape(id)+'"] [data-pf-drag]');
+        moved?.focus({preventScroll:true});moved?.scrollIntoView({block:"nearest"});
+      });
       d.addEventListener("keydown",ev=>{if(drag&&ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();finish(false)}},true);
       d.addEventListener("close",()=>{if(drag){cancelAnimationFrame(drag.frame);drag=null}});
     }

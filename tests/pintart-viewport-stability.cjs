@@ -829,7 +829,16 @@ async function individualFormsInteractions(page){
  const original=["condition","dependent","alpha","beta","gamma","delta"];
  assert.deepEqual(await ordered(),original);
  assert.equal(await editor.locator("[data-pf-drag]").count(),6);
+ assert.equal(await editor.locator("[data-move]").count(),0);
+ assert.equal(await editor.locator("[data-remove]").count(),6);
+ // Keyboard alternatives use the same grip; there are no extra buttons.
  await row("condition").locator(".pf-sort-caption").click();
+ await row("beta").locator("[data-pf-drag]").focus();
+ await row("beta").locator("[data-pf-drag]").press("ArrowUp");
+ assert.deepEqual(await ordered(),["condition","dependent","beta","alpha","gamma","delta"]);
+ await row("beta").locator("[data-pf-drag]").press("ArrowDown");
+ assert.deepEqual(await ordered(),original);
+
  await row("alpha").locator(".pf-sort-caption").click();
  await row("alpha").locator('[name="label"]').fill("Pergunta A revisada");
  await row("alpha").locator('[name="type"]').selectOption("single");
@@ -841,7 +850,7 @@ async function individualFormsInteractions(page){
   const start=await grip.boundingBox();const x=start.x+start.width/2,y=start.y+start.height/2;
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+8);
   await editor.locator(".pf-sorting").waitFor();
-  const target=await row(to).locator("summary").boundingBox();await page.mouse.move(x,target.y+target.height*(after ? .85 : .15),{steps:12});await page.mouse.up();
+  const target=await row(to).locator(".pf-sort-summary").boundingBox();await page.mouse.move(x,target.y+target.height*(after ? .85 : .15),{steps:12});await page.mouse.up();
  }
  await mouseDrag("alpha","delta");
  const desktopOrder=["condition","dependent","beta","gamma","delta","alpha"];
@@ -873,7 +882,7 @@ async function individualFormsInteractions(page){
  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:y+10}]});
  await editor.locator(".pf-sorting").waitFor();
- const target=await row("alpha").locator("summary").boundingBox();
+ const target=await row("alpha").locator(".pf-sort-summary").boundingBox();
  await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x,y:target.y+target.height*.85}]});
  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
  const touchOrder=["condition","dependent","gamma","delta","alpha","beta"];
@@ -884,6 +893,22 @@ async function individualFormsInteractions(page){
  await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
  await page.waitForFunction(()=>window.dragWrites.length===2);
  assert.deepEqual(await page.evaluate(()=>window.dragWrites[1].fields.map(f=>f.id)),touchOrder);
+ // A lengthy model scrolls while the grip is held near an edge; cancelling restores its draft.
+ await page.evaluate(()=>{PintartForms.close();window.dragModel.fields=Array.from({length:24},(_,i)=>({...window.dragModel.fields.at(-1),id:"long-"+i,label:"Pergunta "+(i+1)}));PintartForms.templates(window.dragCtx)});
+ await page.getByRole("button",{name:"Editar",exact:true}).click();
+ await page.setViewportSize({width:390,height:680});
+ await row("long-0").locator(".pf-sort-caption").click();
+ const longGrip=row("long-0").locator("[data-pf-drag]");await longGrip.scrollIntoViewIfNeeded();
+ const longBox=await longGrip.boundingBox(),longX=longBox.x+longBox.width/2,longY=longBox.y+longBox.height/2;
+ const paneBox=await editor.locator(".pf-main").boundingBox();
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:longX,y:longY}]});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:longX,y:longY+10}]});
+ await editor.locator(".pf-sorting").waitFor();
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:longX,y:paneBox.y+paneBox.height-8}]});
+ await page.waitForFunction(()=>document.querySelector("#pintart-forms-dialog .pf-main").scrollTop>350&&[...document.querySelectorAll(".pf-editor-row")].findIndex(r=>r.dataset.fieldId==="long-0")>6,{},{timeout:6000});
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+ assert.deepEqual(await ordered(),Array.from({length:24},(_,i)=>"long-"+i));
+ assert.equal(await page.evaluate(()=>window.dragWrites.length),2);
  await cdp.detach();await page.evaluate(()=>PintartForms.close());
  console.log("Anamnese: reordenação real por mouse e toque, preservação de rascunho e condições, salvamento da ordem.");
  // Dedicated forms workspace: record selection is tied to the client and only then loads answers.
