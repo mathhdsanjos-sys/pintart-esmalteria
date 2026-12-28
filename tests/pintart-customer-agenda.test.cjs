@@ -12,9 +12,9 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.route("**/*",r=>r.fulfill({status:404,body:""}));
   await page.setContent('<main id="customer-app"></main>');
-  for(const name of ["style.css","cliente.css","design-system.css"])await page.addStyleTag({path:path.join(dir,name)});
-  for(const name of ["phone.js","rules.js"])await page.addScriptTag({path:path.join(dir,name)});
-  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async()=>({pending:0}),relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day"&&!fixture.open_months.includes(args.date.slice(0,7)))return {date:args.date,released:false,periods:[],blocks:[],now:"09:15"};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
+  for(const name of ["style.css","cliente.css","design-system.css","forms-ui.css"])await page.addStyleTag({path:path.join(dir,name)});
+  for(const name of ["phone.js","rules.js","forms-ui.js"])await page.addScriptTag({path:path.join(dir,name)});
+  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.formRecords=[{id:"anam",kind:"anamnesis",title:"Anamnese de teste",status:"pending",created_at:"2026-12-28",fields:[{id:"q1",label:"Resposta de teste",type:"text",section:"Geral",required:true}]},{id:"survey",kind:"customer_form",title:"Pesquisa privada de teste",status:"pending",created_at:"2026-12-28",fields:[]}];window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async(a,args)=>{if(a==="status")return {pending:formRecords.filter(r=>r.status==="pending").length};if(a==="list")return formRecords;if(a==="submit"){const r=formRecords.find(x=>x.id===args.id);if(!r||r.status!=="pending")throw Error("Invalid form");r.status="submitted";r.answers=args.answers;window.formSubmission=args;return {ok:true}};throw Error("Unexpected form action "+a)},relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day"&&!fixture.open_months.includes(args.date.slice(0,7)))return {date:args.date,released:false,periods:[],blocks:[],now:"09:15"};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
   await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.applyFixtureBookingAccess=(allowed)=>applyCustomerBookingAccess({self_booking_allowed:allowed,booking_form_required:!allowed},document.querySelector(".customer-portal"));})();'});
   await page.evaluate(()=>openFixture());
   await page.locator('[data-customer-tab="booking"]').click();
@@ -142,9 +142,37 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.locator("[data-alternative-special]").click();
   assert.equal(await page.locator('#special-booking input[name=date]').inputValue(),"2026-12-30");
   await page.locator('#customer-special [data-booking-jump="customer-booking-panel"]').click();
+  // Dedicated anamnesis card opens only the client's anamnesis and returns to that scope after filling it.
+  await page.locator(".customer-menu-return").click();
+  await page.locator('[data-customer-tab="anamnesis"]').click();
+  const forms=page.locator("#pintart-forms-dialog");
+  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  assert.equal(await forms.getByText("Pesquisa privada de teste").count(),0);
+  await forms.locator('[data-record-id="anam"]').click();
+  await forms.getByRole("heading",{name:"Anamnese de teste",exact:true}).waitFor();
+  await forms.locator("textarea").fill("Resposta fictícia");
+  page.once("dialog",d=>d.accept());
+  await forms.getByRole("button",{name:"Enviar ficha"}).click();
+  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  assert.equal(await forms.locator('[data-record-id="anam"]').innerText(),"Consultar");
+  assert.deepEqual(await page.evaluate(()=>formSubmission),{id:"anam",answers:{q1:"Resposta fictícia"},photos:{}});
+  await forms.locator('[data-record-id="anam"]').click();
+  await forms.getByText("Resposta fictícia",{exact:true}).waitFor();
+  await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
+  await page.locator(".customer-menu-return").click();
+  await page.locator('[data-customer-tab="forms"]').click();
+  await forms.getByRole("heading",{name:"Minhas fichas e fotos",exact:true}).waitFor();
+  assert.equal(await forms.locator('[data-record-id="survey"]').innerText(),"Preencher");
+  assert.equal(await forms.locator('[data-record-id="anam"]').innerText(),"Consultar");
+  await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
+  await page.locator(".customer-menu-return").click();
+  await page.evaluate(()=>formRecords=formRecords.filter(r=>r.kind!=="anamnesis"));
+  await page.locator('[data-customer-tab="anamnesis"]').click();
+  await forms.getByText("Nenhuma anamnese disponível.",{exact:false}).waitFor();
+  await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,"px: agenda integrada à seleção, mudança de mês/ano, mês fechado, reserva futura, datas sincronizadas, status, reserva sem pedido especial, conflito, adicionais, alternativas e formulário independente");
+  console.log("PASS",width,"px: agenda integrada à seleção, mudança de mês/ano, mês fechado, reserva futura, datas sincronizadas, status, reserva sem pedido especial, conflito, adicionais, alternativas, formulário independente e anamnese dedicada");
   await page.close();
  }
  }finally{await browser.close()}
