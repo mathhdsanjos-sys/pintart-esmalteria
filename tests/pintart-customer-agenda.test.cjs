@@ -15,7 +15,7 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   for(const name of ["style.css","cliente.css","design-system.css"])await page.addStyleTag({path:path.join(dir,name)});
   for(const name of ["phone.js","rules.js"])await page.addScriptTag({path:path.join(dir,name)});
   await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async()=>({pending:0}),relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
-  await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};})();'});
+  await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.applyFixtureBookingAccess=(allowed)=>applyCustomerBookingAccess({self_booking_allowed:allowed,booking_form_required:!allowed},document.querySelector(".customer-portal"));})();'});
   await page.evaluate(()=>openFixture());
   await page.locator('[data-customer-tab="booking"]').click();
   await page.locator(".agenda-time-row").first().waitFor();
@@ -41,6 +41,30 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await page.locator('[data-week-special="2026-12-30"]').count(),1);
   await page.locator('[data-week-day="2026-12-29"][data-week-time="09:30"]').click();
   await page.locator('#customer-request input[value="09:30"]:checked').waitFor({state:"attached"});
+  // The calendar is now the actual slot selector, placed after price/deposit and before the confirmation rules.
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').waitFor();
+  assert.equal(await page.locator('#customer-request #customer-agenda-day').count(),1);
+  assert.equal(await page.locator('#customer-request .agenda-time-row:not(.agenda-state-free) input[name=time]').count(),0);
+  assert.equal(await page.locator('#customer-request input[value="10:00"]').count(),0);
+  assert.match(await page.locator('#customer-request .agenda-state-free').filter({has:page.locator('input[value="09:30"]')}).innerText(),/até 10:50/);
+  await page.locator('#customer-request [data-agenda-date="2026-12-30"]').click();
+  await page.locator('#customer-slots .callout').filter({hasText:"não está disponível"}).waitFor();
+  assert.equal(await page.locator('#date').inputValue(),"2026-12-30");
+  assert.equal(await page.locator('#qty-r').inputValue(),"2");
+  assert.equal(await page.locator('#customer-agenda-day').count(),1);
+  await page.locator('[data-agenda-date="2026-12-29"]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').check();
+  assert.equal(await page.locator('#date').inputValue(),"2026-12-29");
+  await page.evaluate(()=>applyFixtureBookingAccess(false));
+  assert.equal(await page.locator('#customer-booking').isVisible(),false);
+  assert.equal(await page.locator('#customer-request').count(),0);
+  assert.equal(await page.locator('#customer-agenda-day').isVisible(),true);
+  assert.equal(await page.locator('#customer-agenda-day input[name=time]').count(),0);
+  await page.evaluate(()=>applyFixtureBookingAccess(true));
+  await page.locator('#customer-booking button[type=submit]').click();
+  await page.locator('#customer-request .agenda-state-free input[value="09:30"]').check();
+
+
   assert.equal(await page.locator("#qty-r").inputValue(),"2");
   await page.locator('[name="booking_rules_ack"]').check();
   await page.evaluate(()=>race=true);
@@ -78,7 +102,7 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.locator('#customer-special [data-booking-jump="customer-booking-panel"]').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,"px: agenda, status, reserva sem pedido especial, conflito, adicionais, alternativas e formulário independente");
+  console.log("PASS",width,"px: agenda integrada à seleção, datas sincronizadas, status, reserva sem pedido especial, conflito, adicionais, alternativas e formulário independente");
   await page.close();
  }
  }finally{await browser.close()}
