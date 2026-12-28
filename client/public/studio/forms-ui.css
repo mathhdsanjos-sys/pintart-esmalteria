@@ -124,3 +124,10 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 body:has(.pintart-forms-dialog[open]){overflow:hidden}
 
 .pintart-forms-dialog [data-delete-template],.forms-desk [data-delete-template]{color:#923c40;border-color:#ddbbb9}
+
+/* Inline validation: keep the question visible inside the fixed dialog. */
+.pintart-forms-dialog .pf-question.pf-invalid{border:1px solid #ad4d40;border-radius:10px;background:#fff5f1;padding:12px;scroll-margin-top:12px}
+.pintart-forms-dialog .pf-question.pf-invalid .pf-question-label{color:#91372b}
+.pintart-forms-dialog .pf-question.pf-invalid [aria-invalid="true"]{outline:2px solid #ad4d40;outline-offset:-1px}
+.pintart-forms-dialog .pf-question-error{margin:9px 0 0;color:#91372b;font-size:14px;font-weight:650}
+.pintart-forms-dialog .pf-question:focus{outline:none}
