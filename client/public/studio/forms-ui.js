@@ -24,7 +24,13 @@
     document.body.append(d);d.addEventListener("close",()=>d.remove());d.querySelector(".pf-close").onclick=d.querySelector(".pf-back").onclick=()=>d.close();d.showModal();return d;
   }
   const error=(d,err)=>{if(!d.isConnected)return;const p=d.querySelector(".pf-error");if(!p)return;p.hidden=false;p.textContent=err?.message||"Não foi possível concluir.";p.scrollIntoView({block:"nearest"});};
-  async function locked(d,fn){if(d.dataset.busy==="1")return;d.dataset.busy="1";let buttons=[...d.querySelectorAll("button")].filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);try{await fn()}catch(err){error(d,err)}finally{if(d.isConnected){buttons.forEach(b=>b.disabled=d.dataset.stale==="1"&&b.hasAttribute("data-pf-save"));delete d.dataset.busy}}}
+  async function locked(d,fn,freezeInputs=false){
+    if(d.dataset.busy==="1")return;d.dataset.busy="1";
+    const buttons=[...d.querySelectorAll("button")].filter(b=>!b.disabled);
+    const inputs=freezeInputs?[...d.querySelectorAll("input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")]:[];
+    buttons.forEach(b=>b.disabled=true);inputs.forEach(x=>x.disabled=true);
+    try{await fn()}catch(err){error(d,err)}finally{if(d.isConnected){inputs.forEach(x=>x.disabled=false);buttons.forEach(b=>b.disabled=d.dataset.stale==="1"&&b.hasAttribute("data-pf-save"));delete d.dataset.busy}}
+  }
   const btn=(label,attr="",primary=false)=>'<button type="button" class="btn '+(primary?"primary":"")+'" '+attr+'>'+h(label)+'</button>';
   const options=(arr,value)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+h(v)+'"'+(String(v)===String(value??"")?" selected":"")+'>'+h(l)+'</option>'}).join("");
   const check=(name,label,on)=>'<label class="pf-check"><input type="checkbox" name="'+h(name)+'"'+(on?" checked":"")+'><span>'+h(label)+'</span></label>';
@@ -35,15 +41,17 @@
   const select=(name,arr,val)=>'<select name="'+h(name)+'">'+options(arr,val)+'</select>';
   const section=(t)=>'<h3 class="pf-section">'+h(t)+'</h3>';
   function fieldHTML(f,i){
-    const id="pf-answer-"+i, name=h(f.id);let body="";
-    if(f.type==="text")body='<textarea name="answer" id="'+id+'" maxlength="3000" rows="3"></textarea>';
+    const id="pf-answer-"+i, titleId="pf-question-title-"+i, name=h(f.id);let body="";
+    const a11y=' aria-labelledby="'+titleId+'"'+(f.required?' aria-required="true"':"");
+    if(f.type==="text")body='<textarea name="answer" id="'+id+'"'+a11y+' maxlength="3000" rows="3"></textarea>';
     if(f.type==="yesno"||f.type==="single"||f.type==="product"){
       const choices=f.type==="yesno"?["Sim","Não"]:f.type==="product"?(f.product_options||[]).map(x=>[x.id,x.label]):f.options;
-      body='<select name="answer" id="'+id+'">'+options([["","Selecione…"],...choices],"")+'</select>'+(f.type==="product"&&!choices.length?'<small>Cadastre ou vincule produtos ao modelo.</small>':"");
+      body='<select name="answer" id="'+id+'"'+a11y+'>'+options([["","Selecione…"],...choices],"")+'</select>'+(f.type==="product"&&!choices.length?'<small>Cadastre ou vincule produtos ao modelo.</small>':"");
     }
-    if(f.type==="multi")body='<div class="pf-options">'+f.options.map((o,j)=>'<label class="pf-check"><input type="checkbox" name="answer" value="'+h(o)+'"><span>'+h(o)+'</span></label>').join("")+'</div>';
+    if(f.type==="multi")body='<div class="pf-options" role="group" aria-labelledby="'+titleId+'">'+f.options.map((o,j)=>'<label class="pf-check"><input type="checkbox" name="answer" value="'+h(o)+'"><span>'+h(o)+'</span></label>').join("")+'</div>';
     const photo=f.photo||f.type==="photo",required=f.required||f.photo_required;
-    return '<div class="pf-question" data-pf-field="'+name+'"><div class="pf-question-label">'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</div>'+body+(photo?'<label class="pf-label pf-photo-input"><span>'+h(f.photo_label||"Adicionar foto")+(f.photo_required||f.type==="photo"&&f.required?" *":"")+'</span><input type="file" accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo><small>Até '+f.photo_max+' foto(s) · compressão automática</small></label>':"")+'</div>';
+    const directLabel=["text","yesno","single","product"].includes(f.type),questionTag=directLabel?"label":"div";
+    return '<div class="pf-question" data-pf-field="'+name+'"><'+questionTag+' class="pf-question-label" id="'+titleId+'"'+(directLabel?' for="'+id+'"':"")+'>'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</'+questionTag+'>'+body+(photo?'<label class="pf-label pf-photo-input"><span id="pf-photo-label-'+i+'">'+h(f.photo_label||"Adicionar foto")+(f.photo_required||f.type==="photo"&&f.required?" *":"")+'</span><input type="file" aria-labelledby="'+titleId+' pf-photo-label-'+i+'"'+(f.photo_required||f.type==="photo"&&f.required?' aria-required="true"':"")+' accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo><small>Até '+f.photo_max+' foto(s) · compressão automática</small></label>':"")+'</div>';
   }
   function questionRows(fields){let prev=null,markup="";fields.forEach((f,i)=>{if(f.section!==prev){if(prev!==null)markup+="</section>";markup+='<section class="pf-question-section" data-pf-section>'+section(f.section);prev=f.section;}markup+=fieldHTML(f,i)});return markup+(prev===null?"":"</section>")}
   function getAnswers(d,fields,validate=false){
@@ -79,8 +87,8 @@
   }
   function fillRecord(r,api,admin,onBack){
     const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">'+(isCustomerForm(r.kind)?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(isCustomerForm(r.kind)?"Enviar ficha":"Salvar ficha",'data-pf-save',true)+(r.kind==="anamnesis"?btn("Reabrir ficha atualizada",'data-pf-refresh hidden'): ""));
-    for(const event of ["input","change"])d.querySelector(".pf-form").addEventListener(event,()=>getAnswers(d,r.fields));getAnswers(d,r.fields);
-    const use=d.querySelector("[data-pf-reuse]");if(use)use.onclick=()=>locked(d,async()=>{const a=await api("reuse",{id:r.id});for(const f of r.fields)if(Object.hasOwn(a,f.id))setAnswer(d,f,a[f.id]);getAnswers(d,r.fields);});
+    for(const event of ["input","change"])d.querySelector(".pf-form").addEventListener(event,()=>{getAnswers(d,r.fields);if(d.dataset.stale!=="1")d.querySelector(".pf-error").hidden=true;});getAnswers(d,r.fields);
+    const use=d.querySelector("[data-pf-reuse]");if(use)use.onclick=()=>locked(d,async()=>{const a=await api("reuse",{id:r.id});for(const f of r.fields)if(Object.hasOwn(a,f.id))setAnswer(d,f,a[f.id]);getAnswers(d,r.fields);},true);
     const refreshButton=d.querySelector("[data-pf-refresh]"),saveButton=d.querySelector("[data-pf-save]");
     const stale=()=>{if(!d.isConnected)return;error(d,Error("A ficha foi atualizada ou deixou de estar disponível. Reabra a anamnese antes de enviar. Respostas não enviadas nesta tela precisarão ser revisadas."));if(refreshButton)refreshButton.hidden=false;saveButton.disabled=true;d.dataset.stale="1";};
     if(refreshButton)refreshButton.onclick=()=>{if(!confirm("Reabrir a ficha? As respostas ainda não enviadas nesta tela não serão salvas."))return;d.close();Promise.resolve(onBack()).catch(err=>console.error(err.message));};
@@ -93,7 +101,7 @@
       try{await api("submit",{id:r.id,answers,photos,...(r.kind==="anamnesis"&&Number.isInteger(r.template_revision)?{template_revision:r.template_revision}:{})});}
       catch(err){if(r.kind==="anamnesis"&&/anamnese foi atualizada|ficha indisponível/i.test(err.message||"")){stale();return;}throw err;}
       d.close();await onBack();
-    });
+    },true);
     return d;
   }
   function answerLabel(f,v){if(v==null)return "Não informado";if(f.type==="product")return (f.product_options||[]).find(o=>o.id===v)?.label||"Produto registrado";return Array.isArray(v)?v.join(" · "):String(v)}
@@ -294,7 +302,11 @@
       const previous=[];
       for(const f of draft.fields){
         if(!f.label.trim()||!f.section.trim())throw Error("Preencha a pergunta e a seção de cada campo.");
-        if(["single","multi"].includes(f.type)&&!f.options.length)throw Error("Adicione opções em "+f.label);
+        if(["single","multi"].includes(f.type)){
+          if(!f.options.length)throw Error("Adicione opções em "+f.label);
+          if(f.options.length>100||f.options.some(x=>x.length>150))throw Error("Em "+f.label+", use até 100 opções, com até 150 caracteres cada.");
+          if(new Set(f.options).size!==f.options.length)throw Error("Remova as opções repetidas em "+f.label+".");
+        }
         if(!["single","multi"].includes(f.type))f.options=[];
         if(f.type!=="product"){delete f.product_ids;delete f.category;delete f.allow_none;}
         if(!["yesno","single","multi","product"].includes(f.type)){f.client_visible=false;f.reuse=false;}
@@ -319,7 +331,7 @@
     d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
       if(drag?.active)return;capture();validateDraft();
       await ctx.api("template_save",draft);d.close();await onBack();
-    });
+    },true);
   }
   function templateList(rows,ctx){
     const groups=["anamnesis","customer_form","technical","photos"];

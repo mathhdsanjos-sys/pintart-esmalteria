@@ -9,7 +9,7 @@
 .pintart-forms-dialog *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}.pintart-forms-dialog [hidden]{display:none!important}
 .pintart-forms-dialog .pf-section{font-size:14px;font-weight:750;color:#536371;border-bottom:1px solid #ded8d2;margin:20px 0 3px;padding:0 0 7px}
 .pintart-forms-dialog .pf-section:first-child{margin-top:0}
-.pintart-forms-dialog .pf-question{padding:12px 0;border-bottom:1px solid #e6e0db}.pf-question-label{font-size:14px;font-weight:700;margin-bottom:8px}.pf-required{color:#9a473d}
+.pintart-forms-dialog .pf-question{padding:12px 0;border-bottom:1px solid #e6e0db} .pf-question-label{display:block;font-size:14px;font-weight:700;margin-bottom:8px}.pf-required{color:#9a473d}
 .pintart-forms-dialog input:not([type=checkbox]),.pintart-forms-dialog select,.pintart-forms-dialog textarea{max-width:100%;width:100%;min-height:42px;font:inherit;font-size:16px;padding:9px 10px;background:#fff;border:1px solid #d8d2cb;border-radius:9px;color:#14283d}
 .pintart-forms-dialog input[type=file]{font-size:13px}.pintart-forms-dialog textarea{resize:vertical;min-height:72px}.pf-label{display:grid;gap:5px;margin:10px 0;font-weight:650;font-size:13px}.pf-photo-input{margin-top:12px}
 .pf-check{display:flex;align-items:center;gap:9px;min-height:34px;margin:4px 0;font-size:14px;font-weight:500}.pf-check input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#24455c;margin:0}
@@ -101,5 +101,7 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 .pintart-forms-dialog .pf-branch-settings>summary{cursor:pointer;color:#24455c;font-weight:700}
 .pintart-forms-dialog .pf-branch-add>.btn{width:100%}
 .pintart-forms-dialog .pf-branch-add .pf-label{margin-top:0}
-.pintart-forms-dialog .pf-preview-dialog{max-width:100%}
 .pintart-forms-dialog [data-preview-status]{padding:10px;background:#f3f0ec;border-radius:9px}
+
+/* Prevent editing an in-flight submission without shifting its layout. */
+.pintart-forms-dialog[data-busy="1"] .pf-form input:disabled,.pintart-forms-dialog[data-busy="1"] .pf-form textarea:disabled,.pintart-forms-dialog[data-busy="1"] .pf-form select:disabled{opacity:.8;cursor:wait}
