@@ -425,6 +425,13 @@ async function profileInteractions(page){
    const layout=await measure(page,"normal");assert.ok(!layout.overlap.length&&!layout.overflow.length&&layout.body<=layout.viewport+2,JSON.stringify(layout));
    const tableSize=await page.locator(".client-list-table .tablewrap").evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
    assert.ok(tableSize.scroll<=tableSize.width+2,JSON.stringify(tableSize));
+   const records=await page.locator(".client-list-table tbody tr").evaluateAll(rows=>rows.map(row=>{
+     const name=row.querySelector(".client-name-link"),flag=row.querySelector("[data-client-flag]"),active=row.querySelector("[data-client-active]");
+     const n=name.getBoundingClientRect(),f=flag.getBoundingClientRect(),a=active.getBoundingClientRect();
+     return {color:getComputedStyle(row).backgroundColor,below:f.top>=n.bottom,sameRow:Math.abs(f.top-a.top)<2,sameCell:name.closest("td")===flag.closest("td"),vertical:getComputedStyle(name.closest("td")).verticalAlign};
+   }));
+   assert.notEqual(records[0].color,records[1].color);
+   for(const row of records)assert.ok(row.below&&row.sameRow&&row.sameCell&&row.vertical==="top",JSON.stringify(row));
  }
  await flag.selectOption("yellow");await page.waitForFunction(()=>state.clients[0].paymentFlag==="yellow"&&!masterBusy);
  assert.equal(await page.evaluate(()=>state.clients[0].paymentAdvancePercent),50);

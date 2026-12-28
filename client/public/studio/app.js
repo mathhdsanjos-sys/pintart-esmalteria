@@ -460,15 +460,15 @@ function clientDirectoryResults(data,asOf){
  const key=Object.prototype.hasOwnProperty.call(clientDirectoryLabels,tab)?tab:'all',view=data[key],visible=view.filter(r=>match(r.client));
  const showBirth=key==='birthdays',showRegistration=key==='new';
  const rows=visible.map(r=>{const c=r.client;return [
- '<div class="client-list-identity"><span class="avatar">'+e(String(c.name||'').split(' ').map(x=>x[0]).slice(0,2).join(''))+'</span><div><button type="button" class="client-name-link" data-act="clientProfile:'+e(c.id)+'">'+e(c.name)+'</button><small>'+e(actualEmail(c.email)||'Sem e-mail')+'</small></div></div>',
- clientListStatus(c),e(PintartPhone.displayPhone(c.phone)||'—'),
+ '<div class="client-list-identity"><span class="avatar">'+e(String(c.name||'').split(' ').map(x=>x[0]).slice(0,2).join(''))+'</span><div><button type="button" class="client-name-link" data-act="clientProfile:'+e(c.id)+'">'+e(c.name)+'</button><small>'+e(actualEmail(c.email)||'Sem e-mail')+'</small>'+clientListStatus(c)+'</div></div>',
+ e(PintartPhone.displayPhone(c.phone)||'—'),
  ...(showBirth?[e(r.birthday.split('-').reverse().join('/'))]:showRegistration?[e(fmt(r.registered,{day:'2-digit',month:'2-digit',year:'numeric'}))]:[e(fmt(c.last))]),
  r.maintenance?status(r.maintenance<asOf?'Atrasado':'Em dia')+' <small>'+e(fmt(r.maintenance))+'</small>':'—',
  btn('Perfil','clientProfile:'+c.id,'smallbtn')+btn('Pagamentos','clientAccount:'+c.id,'smallbtn','cash')+archiveButton('clients',c.id)]});
  const heading=key==='all'?'Todas as clientes':clientDirectoryLabels[key];
  const unknown=showRegistration&&data.unknownRegistration?(clientRegistrationFailed?'<p class="small muted">Não foi possível consultar todas as datas. '+btn('Tentar novamente','clientRegistrationRefresh','smallbtn')+'</p>':clientRegistrationDates===null?'<p class="small muted" role="status">Consultando as datas de cadastro registradas no histórico…</p>':'<p class="small muted">'+e(data.unknownRegistration)+' '+(data.unknownRegistration===1?'cadastro sem data registrada não entra':'cadastros sem data registrada não entram')+' nesta contagem.</p>'):'';
  return '<div class="client-directory-heading"><div><h2 id="client-directory-heading" tabindex="-1">'+e(heading)+'</h2><p class="small muted">'+visible.length+' de '+view.length+' '+(view.length===1?'cliente':'clientes')+'</p></div>'+(key!=='all'?'<button type="button" class="btn smallbtn" data-tab="">Ver todas as clientes</button>':'')+'</div>'+unknown+
- table(['Cliente','Situação e acesso','WhatsApp',showBirth?'Aniversário':showRegistration?'Cadastro':'Última visita','Manutenção',''],rows,btn(key==='all'?'Exportar':'Exportar todas','export:clients','','download')).replace('class="card tablecard','class="card tablecard client-list-table');
+ table(['Cliente','WhatsApp',showBirth?'Aniversário':showRegistration?'Cadastro':'Última visita','Manutenção',''],rows,btn(key==='all'?'Exportar':'Exportar todas','export:clients','','download')).replace('class="card tablecard','class="card tablecard client-list-table');
 }
 function clients(){
  const asOf=clientDirectoryDate(),data=clientDirectoryData(asOf);
