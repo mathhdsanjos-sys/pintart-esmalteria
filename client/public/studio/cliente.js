@@ -52,6 +52,13 @@
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Confirme o e-mail no primeiro acesso ou quando for necessária uma validação de segurança.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+'</div>'+(receiptKey?'':'<div class="auth-shortcuts"><button class="btn" id="student-entry" type="button">Área da aluna</button>'+customerInstallButton()+'</div>')+'</section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
+   if(window.PintartPasskeys?.supported()){
+     const button=document.createElement("button");button.type="button";button.className="btn customer-passkey-login";button.textContent="Entrar com "+window.PintartPasskeys.label();button.id="customer-passkey-login";form.after(button);
+     button.onclick=async()=>{
+       if(busy)return;busy=true;button.disabled=true;
+       try{catalog=await window.PintartPasskeys.login();await showPage()}catch(err){msg(window.PintartPasskeys.friendly(err))}finally{busy=false;if(button.isConnected)button.disabled=false;}
+     };
+   }
    const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      catalog=await api.loginPhone(f.get("cpf"),birthValue(f),f.get("pin"));await showPage()
@@ -598,6 +605,7 @@
    const target=root.querySelector("#customer-profile");if(!target)return;
    const data=await loadWorkspaceSection(target,"profile","seu perfil",loadProfile);if(!target.isConnected)return;
    target.innerHTML=profileMarkup(data);const f=target.querySelector("form");phoneInput(f);
+   if(window.PintartPasskeys?.supported()){const section=document.createElement("section");section.className="customer-passkey-settings";target.append(section);window.PintartPasskeys.mount(section);}
    f.elements.emergency_phone.addEventListener("blur",()=>{try{if(f.elements.emergency_phone.value)f.elements.emergency_phone.value=window.PintartPhone.displayPhone(f.elements.emergency_phone.value)}catch{}});
    f.onsubmit=ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(f));lock(f,async()=>{payload.phone=window.PintartPhone.normalize(payload.phone,true);if(payload.emergency_phone)payload.emergency_phone=window.PintartPhone.normalize(payload.emergency_phone,true);const result=await api.workspace("profile_save",payload);await loadProfile();msg(result.pending?"Perfil salvo. As alterações de identificação aguardam aprovação.":"Perfil atualizado.")})};
  }

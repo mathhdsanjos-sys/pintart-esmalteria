@@ -24,11 +24,15 @@ jobs:
           node-version: '22'
       - name: Install browser
         run: |
-          npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2
+          npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2 @simplewebauthn/server@13.3.3
           "$RUNNER_TEMP/pintart-deps/node_modules/.bin/playwright" install --with-deps chromium webkit
           echo "NODE_PATH=$RUNNER_TEMP/pintart-deps/node_modules" >> "$GITHUB_ENV"
       - name: Validate both portals, populated installments and horizontal page stability
         run: node tests/pintart-viewport-stability.cjs
+      - name: Validate business rules, passkey protocol and private forms
+        run: node --test tests/pintart-*.test.*
+      - name: Verify real WebAuthn signatures with Chromium virtual authenticator
+        run: node tests/pintart-passkeys-webauthn.cjs
       - name: Summary
         if: always()
         run: |

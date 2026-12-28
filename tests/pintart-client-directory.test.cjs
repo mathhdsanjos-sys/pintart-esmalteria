@@ -1,6 +1,8 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict');
-const R=require('../client/public/studio/rules.js');
+const fs=require('node:fs'),path=require('node:path'),scope={};
+new Function('window','module','require',fs.readFileSync(path.join(__dirname,'../client/public/studio/rules.js'),'utf8'))(scope,undefined,undefined);
+const R=scope.StudioRules;
 const asOf='2026-12-31';
 const clients=[
  {id:'a',name:'Ana',birth:'2001-12-09',registeredAt:'2026-12-02T12:00:00Z',clientActive:true},

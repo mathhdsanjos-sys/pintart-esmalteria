@@ -505,3 +505,11 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
  #customer-app .customer-portal .customer-header-actions{grid-column:2;grid-row:2;gap:7px}
  #customer-app .customer-portal .customer-header-actions #customer-logout{min-width:60px;padding:10px 12px}
 }
+
+/* Optional, platform-owned passkey access. */
+.customer-passkey-login{width:100%;min-height:48px;margin-top:12px;white-space:normal}
+.customer-passkey-settings{margin-top:20px;padding:16px;border:1px solid var(--line);border-radius:14px;display:grid;gap:10px;min-width:0}
+.customer-passkey-settings h3,.customer-passkey-settings p{margin:0}
+.customer-passkey-settings [hidden]{display:none!important}
+.customer-passkey-settings .actions{flex-wrap:wrap;gap:10px}
+.customer-passkey-settings button{min-height:44px;white-space:normal;max-width:100%}
