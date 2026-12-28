@@ -552,8 +552,10 @@ async function customerMenuInteractions(page){
  assert.equal(await grid.count(),1);
  assert.equal(await page.locator(".overview-shortcut-grid").count(),1);
  await grid.locator('[data-customer-tab="academy"]').waitFor({state:"visible"});
- assert.equal(await grid.locator("[data-customer-tab]:visible").count(),12);
- assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),12);
+ assert.equal(await grid.locator("[data-customer-tab]:visible").count(),13);
+ assert.equal(await grid.locator('[data-customer-tab="anamnesis"]').getByText("Minha anamnese",{exact:true}).count(),1);
+ assert.equal(await grid.locator('[data-customer-tab="anamnesis"] + [data-customer-tab="forms"]').count(),1);
+ assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),13);
  assert.ok(await back.isHidden());
  await grid.locator('[data-customer-tab="notifications"] [data-menu-badge]').waitFor({state:"visible"});
  assert.match(await grid.locator('[data-customer-tab="notifications"]').innerText(),/Notificações.*1 novo/s);
@@ -581,7 +583,7 @@ async function customerMenuInteractions(page){
  assert.ok(await menu.isVisible()&&await back.isHidden());
  assert.deepEqual(await grid.locator("[data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.dataset.customerTab)),["finance","appointments","booking"]);
  await page.evaluate(()=>{delete window.fixture.content.tab_order;window.testPortalOrder(window.fixture.content)});
- console.log("Menu único: 12 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
+ console.log("Menu único: 13 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 
 
