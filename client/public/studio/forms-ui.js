@@ -51,7 +51,13 @@
     if(f.type==="multi")body='<div class="pf-options" role="group" aria-labelledby="'+titleId+'">'+f.options.map((o,j)=>'<label class="pf-check"><input type="checkbox" name="answer" value="'+h(o)+'"><span>'+h(o)+'</span></label>').join("")+'</div>';
     const photo=f.photo||f.type==="photo",required=f.required||f.photo_required;
     const directLabel=["text","yesno","single","product"].includes(f.type),questionTag=directLabel?"label":"div";
-    return '<div class="pf-question" tabindex="-1" aria-labelledby="'+titleId+'" data-pf-field="'+name+'"><'+questionTag+' class="pf-question-label" id="'+titleId+'"'+(directLabel?' for="'+id+'"':"")+'>'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</'+questionTag+'>'+body+(photo?'<label class="pf-label pf-photo-input"><span id="pf-photo-label-'+i+'">'+h(f.photo_label||"Adicionar foto")+(f.photo_required||f.type==="photo"&&f.required?" *":"")+'</span><input type="file" aria-labelledby="'+titleId+' pf-photo-label-'+i+'"'+(f.photo_required||f.type==="photo"&&f.required?' aria-required="true"':"")+' accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo><small>Até '+f.photo_max+' foto(s) · compressão automática</small></label>':"")+'<p class="pf-question-error" id="pf-question-error-'+i+'" role="alert" hidden></p></div>';
+    const photoRequired=f.photo_required||f.type==="photo"&&f.required;
+    const photoLabel=String(f.photo_label||"").trim(),sameLabel=photoLabel.toLocaleLowerCase("pt-BR")===String(f.label||"").trim().toLocaleLowerCase("pt-BR");
+    // Reuse the question heading when the upload label would duplicate it.
+    const showPhotoLabel=!!photoLabel&&!sameLabel;
+    const photoTitle=showPhotoLabel?' pf-photo-label-'+i:"";
+    const photoMarkup=photo?'<label class="pf-photo-input">'+(showPhotoLabel?'<span class="pf-photo-label" id="pf-photo-label-'+i+'">'+h(photoLabel)+(photoRequired?'<span class="pf-required"> *</span>':"")+'</span>':"")+'<span class="pf-photo-picker"><span class="pf-photo-action">'+(f.photo_max>1?"Adicionar fotos":"Adicionar foto")+'</span><span class="pf-photo-status" data-pf-photo-status aria-live="polite">Nenhuma foto adicionada</span><input type="file" aria-labelledby="'+titleId+photoTitle+'"'+(photoRequired?' aria-required="true"':"")+' aria-describedby="pf-photo-help-'+i+'" accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo></span><small class="pf-photo-help" id="pf-photo-help-'+i+'">Até '+f.photo_max+' '+(f.photo_max===1?"foto":"fotos")+' · compressão automática'+(photoRequired&&f.type!=="photo"&&!showPhotoLabel?' · foto obrigatória':"")+'</small></label>':"";
+    return '<div class="pf-question" tabindex="-1" aria-labelledby="'+titleId+'" data-pf-field="'+name+'"><'+questionTag+' class="pf-question-label" id="'+titleId+'"'+(directLabel?' for="'+id+'"':"")+'>'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</'+questionTag+'><p class="pf-question-error" id="pf-question-error-'+i+'" role="alert" hidden></p>'+body+photoMarkup+'</div>';
   }
   function questionRows(fields){let prev=null,markup="";fields.forEach((f,i)=>{if(f.section!==prev){if(prev!==null)markup+="</section>";markup+='<section class="pf-question-section" data-pf-section>'+section(f.section);prev=f.section;}markup+=fieldHTML(f,i)});return markup+(prev===null?"":"</section>")}
   function clearQuestionError(q){
@@ -90,6 +96,11 @@
       if(f.type!=="photo"&&(Array.isArray(val)?val.length:val))answers[f.id]=val;
       if(f.required&&f.type!=="photo"&&!(f.id in answers))addIssue(q,"answer","Responda: "+f.label);
       const files=q.querySelector("[data-pf-photo]")?.files;
+      if(files){
+        const status=q.querySelector("[data-pf-photo-status]");
+        const count=files.length;
+        if(status){const label=count===0?"Nenhuma foto adicionada":count===1?"1 foto selecionada":count+" fotos selecionadas";if(status.textContent!==label)status.textContent=label;}
+      }
       if((f.photo_required||f.type==="photo"&&f.required)&&!files?.length)addIssue(q,"photo","Adicione a foto obrigatória: "+f.label);
       if(files?.length>f.photo_max)addIssue(q,"photo","Quantidade de fotos excedida: "+f.label);
     }
@@ -558,4 +569,5 @@
   }
   window.PintartForms=Object.freeze({openCustomer,adminClient,templates,due,mountDesk,resetDesk,close:()=>document.querySelector("#pintart-forms-dialog")?.close()});
 })();
+
 
