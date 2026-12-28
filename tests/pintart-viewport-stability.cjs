@@ -541,7 +541,7 @@ async function customerMenuInteractions(page){
  assert.equal(await grid.count(),1);
  assert.equal(await page.locator(".overview-shortcut-grid").count(),1);
  await grid.locator('[data-customer-tab="academy"]').waitFor({state:"visible"});
- assert.equal(await grid.locator("[data-customer-tab]:visible").count(),11);
+ assert.equal(await grid.locator("[data-customer-tab]:visible").count(),12);
  assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),11);
  assert.ok(await back.isHidden());
  await grid.locator('[data-customer-tab="notifications"] [data-menu-badge]').waitFor({state:"visible"});
@@ -745,6 +745,67 @@ async function appointmentCenterInteractions(page){
  await page.waitForFunction(()=>!centerLoading);await page.evaluate(()=>close());
 }
 
+async function individualFormsInteractions(page){
+ await page.goto("https://pintart.invalid/studio/admin-fixture");
+ await page.addStyleTag({content:read("forms-ui.css")});
+ await page.addScriptTag({content:read("forms-ui.js")});
+ await page.evaluate(()=>{
+   const question=(id,label,type,more={})=>({id,label,type,section:"Anamnese",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
+   const fields=[question("required","Pergunta obrigatória","yesno",{required:true}),question("conditional","Explique","text",{required:true,when:{field:"required",equals:"Sim"}}),question("photo","Polegar da mão esquerda","photo",{required:true,photo:true,photo_required:true,photo_label:"Polegar esquerdo"})];
+   window.formFixture={id:"form-1",kind:"anamnesis",title:"Anamnese fictícia",status:"pending",created_at:"2026-12-27T12:00:00Z",fields,answers:{},photos:[]};window.formWrites=[];
+   window.formApi=async(action,args={})=>{if(action==="list")return [structuredClone(window.formFixture)];if(action==="submit"){window.formWrites.push(args);window.formFixture.status="submitted";window.formFixture.answers=args.answers;return {ok:true};}throw Error("Ação inesperada")};
+   window.openForms=()=>PintartForms.openCustomer(window.formApi);window.openForms();
+ });
+ await page.locator("#pintart-forms-dialog").waitFor({state:"visible"});
+ await page.getByRole("button",{name:"Preencher",exact:true}).click();
+ for(const width of [320,390,430,768,1280,1440]){
+  await page.setViewportSize({width,height:750});
+  const geo=await page.locator("#pintart-forms-dialog").evaluate(d=>{const body=d.querySelector(".pf-main"),head=d.querySelector("header"),footer=d.querySelector("footer"),r=d.getBoundingClientRect();return {width:innerWidth,left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:innerHeight,body:body.clientWidth,scroll:body.scrollWidth,head:head.getBoundingClientRect().bottom,foot:footer.getBoundingClientRect().top}});
+  assert.ok(geo.left>=-1&&geo.right<=width+1&&geo.top>=-1&&geo.bottom<=geo.height+1&&geo.scroll<=geo.body+2&&geo.head<=geo.foot,JSON.stringify(geo));
+ }
+ await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
+ await page.getByRole("alert").filter({hasText:"Responda:"}).waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>window.formWrites.length),0);
+ await page.locator('[data-pf-field="required"] select').selectOption("Sim");
+ await page.locator('[data-pf-field="conditional"]').waitFor({state:"visible"});
+ await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
+ await page.getByRole("alert").filter({hasText:"Explique"}).waitFor({state:"visible"});
+ await page.locator('[data-pf-field="required"] select').selectOption("Não");
+ await page.locator('[data-pf-field="conditional"]').waitFor({state:"hidden"});
+ await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
+ await page.getByRole("alert").filter({hasText:"foto obrigatória"}).waitFor({state:"visible"});
+ const png=Buffer.from(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=8;const x=c.getContext("2d");x.fillStyle="#edccae";x.fillRect(0,0,8,8);return c.toDataURL("image/png").split(",")[1]}),"base64");
+ await page.locator("[data-pf-photo]").setInputFiles({name:"teste.png",mimeType:"image/png",buffer:png});
+ page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
+ await page.waitForFunction(()=>window.formWrites.length===1);
+ assert.deepEqual(await page.evaluate(()=>window.formWrites[0].answers),{required:"Não"});
+ assert.equal(await page.evaluate(()=>window.formWrites[0].photos.photo.length),1);
+ await page.getByRole("button",{name:"Consultar",exact:true}).click();
+ assert.equal(await page.getByRole("button",{name:"Enviar ficha",exact:true}).count(),0);
+ assert.match(await page.locator("#pintart-forms-dialog").innerText(),/Não/);
+ await page.evaluate(()=>PintartForms.close());
+ // Admin template editor: add a field, set required + photo, save, and validate compact geometry.
+ await page.evaluate(()=>{
+  window.savedTemplate=null;
+  window.formCtx={clients:[],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Capa base",brand:"Marca teste",cat:"Capa base"}],
+   api:async(action,args)=>{if(action==="templates")return [{id:"template-1",revision:1,kind:"anamnesis",title:"Modelo teste",fields:window.formFixture.fields}];if(action==="template_save"){window.savedTemplate=args;return args;}throw Error("Ação inesperada")}};
+  PintartForms.templates(window.formCtx);
+ });
+ await page.getByRole("button",{name:"Editar",exact:true}).click();
+ await page.getByRole("button",{name:"Adicionar pergunta",exact:true}).click();
+ const field=page.locator(".pf-editor-row").last();await field.locator('[name="label"]').fill("Foto da mão direita");
+ await field.locator('[name="type"]').selectOption("photo");
+ await field.locator('[name="required"]').check();
+ await field.locator('[name="photo_required"]').check();
+ await field.locator('[name="photo_label"]').fill("Mão direita");
+ await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
+ await page.waitForFunction(()=>window.savedTemplate!==null);
+ assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_required),true);
+ assert.equal(await page.evaluate(()=>window.savedTemplate.fields.at(-1).photo_label),"Mão direita");
+ await page.evaluate(()=>PintartForms.close());
+ console.log("Anamnese e fichas: layout 320–1440, resposta e foto obrigatórias, condição, envio imutável e edição de modelo.");
+}
+
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
@@ -755,6 +816,7 @@ async function main(){
   const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.rootShift>1||result.dialogOverflow>2||result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
   await mobileDialogGestures(browser,fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
+  await individualFormsInteractions(page);
   await serviceInteractions(page);
   await clientDirectoryPairInteractions(page);
   await profileInteractions(page);

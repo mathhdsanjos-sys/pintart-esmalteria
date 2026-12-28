@@ -481,6 +481,11 @@
    portalBusy=true;
    try{await validateSession();return await http("/rest/v1/rpc/pintart_register_client_contact",{method:"POST",body:JSON.stringify({args})},true)}finally{portalBusy=false}
  }
+ async function forms(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   portalBusy=true;
+   try{await validateSession();return await http("/rest/v1/rpc/pintart_forms_admin",{method:"POST",body:JSON.stringify({action,args})},true)}finally{portalBusy=false}
+ }
  async function customerWorkspace(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
    if(!["admin_balances","admin_balance","admin_balance_add","admin_pending","admin_profile","admin_details_save","admin_approve_profile","admin_reject_profile","admin_inspirations","admin_image","admin_publish","admin_special_list","admin_special_reply"].includes(action))throw Error("Ação inválida.");
@@ -527,8 +532,8 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8,9,10].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
-     if(result.schemaVersion>=9){
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8,9,10,11,12].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if((result.schemaVersion===12?result.baseSchemaVersion:result.schemaVersion)>=9){
        const rows=result.records.finance_evidence,A=window.StudioAccounting;
        if(!Array.isArray(rows))throw Error("Inventário de comprovantes inválido.");
        for(const row of rows){
@@ -666,7 +671,7 @@
    if(!Array.isArray(rows)||rows.length!==1)throw Error("A bio foi alterada em outra sessão ou sua conta não possui autorização. Reabra a edição.");
    return rows[0];
  }
- window.StudioCloud=Object.freeze({push,publicBio,emailTransport,relationship,appointmentCenter,clientRegistrationDates,clientHistory,registerClientContact,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,syncDisplayOrder,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({forms,push,publicBio,emailTransport,relationship,appointmentCenter,clientRegistrationDates,clientHistory,registerClientContact,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,syncDisplayOrder,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalEvents,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
 

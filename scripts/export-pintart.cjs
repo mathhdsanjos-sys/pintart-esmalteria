@@ -31,6 +31,8 @@ const files = [
   "finance-xlsx.js",
   "fiscal.js",
   "fonts.css",
+  "forms-ui.js",
+  "forms-ui.css",
   "fonts/Ballet-OFL.txt",
   "fonts/Ballet-Variable.ttf",
   "fonts/Lato-Bold.ttf",
@@ -95,7 +97,9 @@ const mimeRoutes = {
   '/studio/push-settings.css': 'text/css; charset=utf-8',
   '/studio/addon-admin.css': 'text/css; charset=utf-8',
   '/studio/push-settings.js': 'application/javascript; charset=utf-8',
-  '/studio/push-sw.js': 'application/javascript; charset=utf-8'
+  '/studio/push-sw.js': 'application/javascript; charset=utf-8',
+  '/studio/forms-ui.js': 'application/javascript; charset=utf-8',
+  '/studio/forms-ui.css': 'text/css; charset=utf-8'
 };
 fs.appendFileSync(out+'/_headers',Object.entries(mimeRoutes).map(([route,type])=>route+'\n  Content-Type: '+type+'\n').join(''));
 
