@@ -34,5 +34,5 @@ test('decorations share automatically, replacements and corners have independent
  assert.equal(A.shared({...unit,applicationKind:'repair'}),false);
 });
 test('standalone and embedded billing helpers agree',()=>{
- const standalone=require('../client/public/studio/addon-rules.js');for(const a of opts)for(const key of ['shared','maxBills','configMax','limitHint','limitLabel'])assert.equal(standalone[key](a),A[key](a));
+ const browserScope={};new Function('window','module','require',fs.readFileSync(path.join(__dirname,'../client/public/studio/addon-rules.js'),'utf8'))(browserScope,undefined,undefined);const standalone=browserScope.PintartAddons;for(const a of opts)for(const key of ['shared','maxBills','configMax','limitHint','limitLabel'])assert.equal(standalone[key](a),A[key](a));
 });
