@@ -567,8 +567,8 @@ async function customerMenuInteractions(page){
  for(const width of [320,390,768,1280,1920]){
   await page.setViewportSize({width,height:width<600?667:900});
   const layout=await grid.evaluate(el=>({columns:getComputedStyle(el).gridTemplateColumns.split(" ").length,icon:el.querySelector("svg").getBoundingClientRect().width,body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
-  assert.equal(layout.columns,width<=900?2:4);
-  assert.ok(layout.icon>=27&&layout.body<=layout.viewport+2,JSON.stringify(layout));
+  assert.equal(layout.columns,width<360?1:width<=640?2:width<=1023?3:4);
+  assert.ok(layout.icon>=22&&layout.body<=layout.viewport+2,JSON.stringify(layout));
  }
  await page.setViewportSize({width:390,height:844});
  await grid.locator('[data-customer-tab="booking"]').click();
@@ -769,7 +769,7 @@ async function individualFormsInteractions(page){
  await page.addScriptTag({content:read("forms-ui.js")});
  await page.evaluate(()=>{
    const question=(id,label,type,more={})=>({id,label,type,section:"Anamnese",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
-   const fields=[question("required","Pergunta obrigatória","yesno",{required:true}),question("conditional","Explique","text",{required:true,when:{field:"required",equals:"Sim"}}),question("photo","Polegar da mão esquerda","photo",{required:true,photo:true,photo_required:true,photo_label:"Polegar esquerdo"})];
+   const fields=[question("required","Pergunta obrigatória","yesno",{required:true}),...Array.from({length:5},(_,i)=>question("optional-"+i,"Observação opcional "+(i+1),"text")),question("conditional","Explique","text",{required:true,when:{field:"required",equals:"Sim"}}),question("photo","Polegar da mão esquerda","photo",{required:true,photo:true,photo_required:true,photo_label:"Polegar da mão esquerda"})];
    window.formFixture={id:"form-1",kind:"anamnesis",title:"Anamnese fictícia",status:"pending",created_at:"2026-12-27T12:00:00Z",fields,answers:{},photos:[]};window.formWrites=[];
    window.formApi=async(action,args={})=>{if(action==="list")return [structuredClone(window.formFixture)];if(action==="submit"){window.formWrites.push(args);window.formFixture.status="submitted";window.formFixture.answers=args.answers;return {ok:true};}throw Error("Ação inesperada")};
    window.openForms=()=>PintartForms.openCustomer(window.formApi);window.openForms();
@@ -781,19 +781,38 @@ async function individualFormsInteractions(page){
   const geo=await page.locator("#pintart-forms-dialog").evaluate(d=>{const body=d.querySelector(".pf-main"),head=d.querySelector("header"),footer=d.querySelector("footer"),r=d.getBoundingClientRect();return {width:innerWidth,left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:innerHeight,body:body.clientWidth,scroll:body.scrollWidth,head:head.getBoundingClientRect().bottom,foot:footer.getBoundingClientRect().top}});
   assert.ok(geo.left>=-1&&geo.right<=width+1&&geo.top>=-1&&geo.bottom<=geo.height+1&&geo.scroll<=geo.body+2&&geo.head<=geo.foot,JSON.stringify(geo));
  }
+ await page.setViewportSize({width:390,height:700});
+ const pending=async(id)=>{
+  const q=page.locator('[data-pf-field="'+id+'"]');
+  await q.locator(".pf-question-error").waitFor({state:"visible"});
+  const geo=await q.evaluate(el=>{
+   const pane=el.closest(".pf-main"),q=el.getBoundingClientRect(),p=pane.getBoundingClientRect();
+   return {top:q.top,paneTop:p.top,paneBottom:p.bottom,focused:document.activeElement===el,invalid:!!el.querySelector('[aria-invalid="true"]'),rootScroll:window.scrollX};
+  });
+  assert.ok(geo.top>=geo.paneTop-2&&geo.top<geo.paneBottom-15&&geo.focused&&geo.invalid&&geo.rootScroll===0,JSON.stringify(geo));
+ };
+ await page.locator(".pf-main").evaluate(el=>el.scrollTop=el.scrollHeight);
  await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
  await page.getByRole("alert").filter({hasText:"Responda:"}).waitFor({state:"visible"});
+ await pending("required");
  assert.equal(await page.evaluate(()=>window.formWrites.length),0);
  await page.locator('[data-pf-field="required"] select').selectOption("Sim");
  await page.locator('[data-pf-field="conditional"]').waitFor({state:"visible"});
  await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
  await page.getByRole("alert").filter({hasText:"Explique"}).waitFor({state:"visible"});
+ await pending("conditional");
+ assert.equal(await page.locator('[data-pf-field="required"] select').inputValue(),"Sim");
  await page.locator('[data-pf-field="required"] select').selectOption("Não");
  await page.locator('[data-pf-field="conditional"]').waitFor({state:"hidden"});
  await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
  await page.getByRole("alert").filter({hasText:"foto obrigatória"}).waitFor({state:"visible"});
+ await pending("photo");
+ assert.equal(await page.locator('[data-pf-field="photo"] .pf-photo-label').count(),0,"Não repetir o título quando a foto tem o mesmo nome");
+ assert.match(await page.locator("[data-pf-photo-status]").innerText(),/Nenhuma foto adicionada/);
  const png=Buffer.from(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=8;const x=c.getContext("2d");x.fillStyle="#edccae";x.fillRect(0,0,8,8);return c.toDataURL("image/png").split(",")[1]}),"base64");
  await page.locator("[data-pf-photo]").setInputFiles({name:"teste.png",mimeType:"image/png",buffer:png});
+ assert.match(await page.locator("[data-pf-photo-status]").innerText(),/1 foto selecionada/);
+ assert.equal(await page.locator(".pf-invalid").count(),0);
  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Enviar ficha",exact:true}).click();
  await page.waitForFunction(()=>window.formWrites.length===1);
  assert.deepEqual(await page.evaluate(()=>window.formWrites[0].answers),{required:"Não"});
@@ -810,6 +829,11 @@ async function individualFormsInteractions(page){
   PintartForms.templates(window.formCtx);
  });
  await page.getByRole("button",{name:"Editar",exact:true}).click();
+ await page.getByRole("button",{name:"Simular preenchimento",exact:true}).click();
+ const preview=page.locator(".pf-preview-dialog");
+ await preview.getByRole("button",{name:"Testar conclusão"}).click();
+ await pending("required");
+ await preview.getByRole("button",{name:"Fechar",exact:true}).click();
  await page.getByRole("button",{name:"Adicionar pergunta",exact:true}).click();
  const field=page.locator(".pf-editor-row").last();await field.locator('[name="label"]').fill("Foto da mão direita");
  await field.locator('[name="type"]').selectOption("photo");

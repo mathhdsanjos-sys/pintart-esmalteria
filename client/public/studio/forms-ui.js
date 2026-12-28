@@ -51,22 +51,65 @@
     if(f.type==="multi")body='<div class="pf-options" role="group" aria-labelledby="'+titleId+'">'+f.options.map((o,j)=>'<label class="pf-check"><input type="checkbox" name="answer" value="'+h(o)+'"><span>'+h(o)+'</span></label>').join("")+'</div>';
     const photo=f.photo||f.type==="photo",required=f.required||f.photo_required;
     const directLabel=["text","yesno","single","product"].includes(f.type),questionTag=directLabel?"label":"div";
-    return '<div class="pf-question" data-pf-field="'+name+'"><'+questionTag+' class="pf-question-label" id="'+titleId+'"'+(directLabel?' for="'+id+'"':"")+'>'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</'+questionTag+'>'+body+(photo?'<label class="pf-label pf-photo-input"><span id="pf-photo-label-'+i+'">'+h(f.photo_label||"Adicionar foto")+(f.photo_required||f.type==="photo"&&f.required?" *":"")+'</span><input type="file" aria-labelledby="'+titleId+' pf-photo-label-'+i+'"'+(f.photo_required||f.type==="photo"&&f.required?' aria-required="true"':"")+' accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo><small>Até '+f.photo_max+' foto(s) · compressão automática</small></label>':"")+'</div>';
+    const photoRequired=f.photo_required||f.type==="photo"&&f.required;
+    const photoLabel=String(f.photo_label||"").trim(),sameLabel=photoLabel.toLocaleLowerCase("pt-BR")===String(f.label||"").trim().toLocaleLowerCase("pt-BR");
+    // Reuse the question heading when the upload label would duplicate it.
+    const showPhotoLabel=!!photoLabel&&!sameLabel;
+    const photoTitle=showPhotoLabel?' pf-photo-label-'+i:"";
+    const photoMarkup=photo?'<label class="pf-photo-input">'+(showPhotoLabel?'<span class="pf-photo-label" id="pf-photo-label-'+i+'">'+h(photoLabel)+(photoRequired?'<span class="pf-required"> *</span>':"")+'</span>':"")+'<span class="pf-photo-picker"><span class="pf-photo-action">'+(f.photo_max>1?"Adicionar fotos":"Adicionar foto")+'</span><span class="pf-photo-status" data-pf-photo-status aria-live="polite">Nenhuma foto adicionada</span><input type="file" aria-labelledby="'+titleId+photoTitle+'"'+(photoRequired?' aria-required="true"':"")+' aria-describedby="pf-photo-help-'+i+'" accept="image/jpeg,image/png,image/webp" '+(f.photo_max>1?"multiple":"")+' data-pf-photo></span><small class="pf-photo-help" id="pf-photo-help-'+i+'">Até '+f.photo_max+' '+(f.photo_max===1?"foto":"fotos")+' · compressão automática'+(photoRequired&&f.type!=="photo"&&!showPhotoLabel?' · foto obrigatória':"")+'</small></label>':"";
+    return '<div class="pf-question" tabindex="-1" aria-labelledby="'+titleId+'" data-pf-field="'+name+'"><'+questionTag+' class="pf-question-label" id="'+titleId+'"'+(directLabel?' for="'+id+'"':"")+'>'+h(f.label)+(required?'<span class="pf-required"> *</span>':"")+'</'+questionTag+'><p class="pf-question-error" id="pf-question-error-'+i+'" role="alert" hidden></p>'+body+photoMarkup+'</div>';
   }
   function questionRows(fields){let prev=null,markup="";fields.forEach((f,i)=>{if(f.section!==prev){if(prev!==null)markup+="</section>";markup+='<section class="pf-question-section" data-pf-section>'+section(f.section);prev=f.section;}markup+=fieldHTML(f,i)});return markup+(prev===null?"":"</section>")}
+  function clearQuestionError(q){
+    q.classList.remove("pf-invalid");
+    const note=q.querySelector(".pf-question-error");
+    if(note){note.hidden=true;note.textContent="";}
+    q.querySelectorAll('[aria-invalid="true"]').forEach(input=>{
+      input.removeAttribute("aria-invalid");
+      const ids=(input.getAttribute("aria-describedby")||"").split(/\s+/).filter(id=>id&&id!==note?.id);
+      if(ids.length)input.setAttribute("aria-describedby",ids.join(" "));else input.removeAttribute("aria-describedby");
+    });
+  }
+  function showQuestionError(d,err){
+    const q=err.question;if(!q||!d.contains(q)||q.hidden)return false;
+    d.querySelectorAll(".pf-invalid").forEach(clearQuestionError);
+    const note=q.querySelector(".pf-question-error");
+    note.textContent=err.message;note.hidden=false;q.classList.add("pf-invalid");
+    const controls=err.control==="photo"?q.querySelectorAll("[data-pf-photo]"):q.querySelectorAll('[name="answer"]');
+    controls.forEach(input=>{
+      input.setAttribute("aria-invalid","true");
+      input.setAttribute("aria-describedby",[...new Set((input.getAttribute("aria-describedby")||"").split(/\s+/).filter(Boolean).concat(note.id))].join(" "));
+    });
+    const generic=d.querySelector(".pf-error");if(generic)generic.hidden=true;
+    const pane=q.closest(".pf-main");
+    q.focus({preventScroll:true}); // Do not summon the mobile keyboard or move the page behind the dialog.
+    if(pane)pane.scrollTop+=q.getBoundingClientRect().top-pane.getBoundingClientRect().top-12;
+    return true;
+  }
   function getAnswers(d,fields,validate=false){
-    let answers=Object.create(null),ids=new Set();
+    let answers=Object.create(null),ids=new Set(),issues=[];
+    const addIssue=(q,control,message)=>issues.push(Object.assign(Error(message),{question:q,control}));
     for(const f of fields){
       const q=d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"]');if(!q)continue;
       const visible=activeValue(f,answers,ids);q.hidden=!visible;if(!visible){q.querySelectorAll('[name="answer"],[data-pf-photo]').forEach(input=>{if(input.type==="checkbox")input.checked=false;else input.value="";});continue;}ids.add(f.id);
       let val=f.type==="multi"?[...q.querySelectorAll('input[name="answer"]:checked')].map(x=>x.value):q.querySelector('[name="answer"]')?.value?.trim()||"";
       if(f.type!=="photo"&&(Array.isArray(val)?val.length:val))answers[f.id]=val;
-      if(validate&&f.required&&f.type!=="photo"&&!(f.id in answers))throw Error("Responda: "+f.label);
+      if(f.required&&f.type!=="photo"&&!(f.id in answers))addIssue(q,"answer","Responda: "+f.label);
       const files=q.querySelector("[data-pf-photo]")?.files;
-      if(validate&&((f.photo_required)||(f.type==="photo"&&f.required))&&!files?.length)throw Error("Adicione a foto obrigatória: "+f.label);
-      if(validate&&files?.length>f.photo_max)throw Error("Quantidade de fotos excedida: "+f.label);
+      if(files){
+        const status=q.querySelector("[data-pf-photo-status]");
+        const count=files.length;
+        if(status){const label=count===0?"Nenhuma foto adicionada":count===1?"1 foto selecionada":count+" fotos selecionadas";if(status.textContent!==label)status.textContent=label;}
+      }
+      if((f.photo_required||f.type==="photo"&&f.required)&&!files?.length)addIssue(q,"photo","Adicione a foto obrigatória: "+f.label);
+      if(files?.length>f.photo_max)addIssue(q,"photo","Quantidade de fotos excedida: "+f.label);
     }
     d.querySelectorAll("[data-pf-section]").forEach(s=>s.hidden=!s.querySelector(".pf-question:not([hidden])"));
+    d.querySelectorAll(".pf-invalid").forEach(q=>{
+      const note=q.querySelector(".pf-question-error");
+      if(!issues.some(err=>err.question===q&&err.message===note?.textContent))clearQuestionError(q);
+    });
+    if(validate&&issues.length)throw issues[0];
     return {answers,ids};
   }
   async function jpeg(file){
@@ -93,15 +136,20 @@
     const stale=()=>{if(!d.isConnected)return;error(d,Error("A ficha foi atualizada ou deixou de estar disponível. Reabra a anamnese antes de enviar. Respostas não enviadas nesta tela precisarão ser revisadas."));if(refreshButton)refreshButton.hidden=false;saveButton.disabled=true;d.dataset.stale="1";};
     if(refreshButton)refreshButton.onclick=()=>{if(!confirm("Reabrir a ficha? As respostas ainda não enviadas nesta tela não serão salvas."))return;d.close();Promise.resolve(onBack()).catch(err=>console.error(err.message));};
     if(!admin&&r.kind==="anamnesis"&&Number.isInteger(r.template_revision))watchDialog(d,async()=>{if(d.dataset.stale)return;const current=await api("record_revision",{id:r.id});if(current.status!=="pending"||current.template_revision!==r.template_revision)stale();});
-    saveButton.onclick=()=>locked(d,async()=>{
-      if(d.dataset.stale)return;
-      const {answers,ids}=getAnswers(d,r.fields,true),photos={};let n=0;
+    saveButton.onclick=()=>{
+      if(d.dataset.stale||d.dataset.busy==="1")return;
+      let validated;
+      try{validated=getAnswers(d,r.fields,true);}catch(err){if(!showQuestionError(d,err))error(d,err);return;}
+      return locked(d,async()=>{
+      const {answers,ids}=validated,photos={};let n=0;
       for(const f of r.fields){if(!ids.has(f.id))continue;const files=[...(d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"] [data-pf-photo]')?.files||[])];if(!files.length)continue;n+=files.length;if(n>10)throw Error("Até 10 fotos por ficha.");photos[f.id]=[];for(const file of files)photos[f.id].push(await jpeg(file));}
       if(isCustomerForm(r.kind)&&!confirm("Enviar e finalizar a ficha? As respostas ficarão registradas sem alterações."))return;
       try{await api("submit",{id:r.id,answers,photos,...(r.kind==="anamnesis"&&Number.isInteger(r.template_revision)?{template_revision:r.template_revision}:{})});}
       catch(err){if(r.kind==="anamnesis"&&/anamnese foi atualizada|ficha indisponível/i.test(err.message||"")){stale();return;}throw err;}
       d.close();await onBack();
-    },true);
+      },true);
+    };
+    d.querySelector(".pf-form").onsubmit=ev=>{ev.preventDefault();saveButton.click();};
     return d;
   }
   function answerLabel(f,v){if(v==null)return "Não informado";if(f.type==="product")return (f.product_options||[]).find(o=>o.id===v)?.label||"Produto registrado";return Array.isArray(v)?v.join(" · "):String(v)}
@@ -344,7 +392,7 @@
         const status=p.querySelector("[data-preview-status]"),form=p.querySelector(".pf-form"),refresh=()=>{const {ids}=getAnswers(form,fields);status.textContent=ids.size+" pergunta(s) neste caminho.";};
         for(const event of ["input","change"])form.addEventListener(event,refresh);
         p.querySelector('[data-preview-reset]').onclick=()=>{form.querySelectorAll('input,select,textarea').forEach(x=>{if(x.type==="checkbox")x.checked=false;else x.value="";});refresh();};
-        p.querySelector('[data-preview-check]').onclick=()=>{try{getAnswers(form,fields,true);status.textContent="Caminho completo. Nenhuma resposta foi enviada.";}catch(err){status.textContent=err.message;}status.scrollIntoView({block:"nearest"});};
+        p.querySelector('[data-preview-check]').onclick=()=>{try{getAnswers(form,fields,true);status.textContent="Caminho completo. Nenhuma resposta foi enviada.";status.scrollIntoView({block:"nearest"});}catch(err){status.textContent=err.message;if(!showQuestionError(p,err))status.scrollIntoView({block:"nearest"});}};
         refresh();p.showModal();
       }catch(err){error(d,err);}
     };
@@ -521,4 +569,5 @@
   }
   window.PintartForms=Object.freeze({openCustomer,adminClient,templates,due,mountDesk,resetDesk,close:()=>document.querySelector("#pintart-forms-dialog")?.close()});
 })();
+
 
