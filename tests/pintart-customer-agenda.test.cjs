@@ -14,8 +14,8 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.setContent('<main id="customer-app"></main>');
   for(const name of ["style.css","cliente.css","design-system.css","forms-ui.css"])await page.addStyleTag({path:path.join(dir,name)});
   for(const name of ["phone.js","rules.js","forms-ui.js"])await page.addScriptTag({path:path.join(dir,name)});
-  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.formRecords=[{id:"anam",kind:"anamnesis",title:"Anamnese de teste",status:"pending",created_at:"2026-12-28",fields:[{id:"q1",label:"Resposta de teste",type:"text",section:"Geral",required:true}]},{id:"survey",kind:"customer_form",title:"Pesquisa privada de teste",status:"pending",created_at:"2026-12-28",fields:[]}];window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async(a,args)=>{if(a==="status")return {pending:formRecords.filter(r=>r.status==="pending").length};if(a==="list")return formRecords;if(a==="submit"){const r=formRecords.find(x=>x.id===args.id);if(!r||r.status!=="pending")throw Error("Invalid form");r.status="submitted";r.answers=args.answers;window.formSubmission=args;return {ok:true}};throw Error("Unexpected form action "+a)},relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day"&&!fixture.open_months.includes(args.date.slice(0,7)))return {date:args.date,released:false,periods:[],blocks:[],now:"09:15"};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
-  await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.applyFixtureBookingAccess=(allowed)=>applyCustomerBookingAccess({self_booking_allowed:allowed,booking_form_required:!allowed},document.querySelector(".customer-portal"));})();'});
+  await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.formRecords=[{id:"anam",kind:"anamnesis",title:"Anamnese de teste",template_revision:1,status:"pending",created_at:"2026-12-28",fields:[{id:"q1",label:"Resposta de teste",type:"text",section:"Geral",required:true}]},{id:"survey",kind:"customer_form",title:"Pesquisa privada de teste",status:"pending",created_at:"2026-12-28",fields:[]}];window.calls=[];window.taken=false;window.empty=false;window.specialCount=0;window.blockState="in_progress";window.race=false;window.PintartPortal={hasSession:()=>true,academy:async()=>[],forms:async(a,args)=>{if(a==="status")return {pending:formRecords.filter(r=>r.status==="pending").length};if(a==="list")return structuredClone(formRecords);if(a==="record_revision"){const r=formRecords.find(x=>x.id===args.id);return {status:r.status,template_revision:r.template_revision}};if(a==="submit"){const r=formRecords.find(x=>x.id===args.id);if(!r||r.status!=="pending")throw Error("Invalid form");if(r.kind==="anamnesis"&&r.template_revision!==args.template_revision)throw Error("A anamnese foi atualizada. Reabra a ficha.");r.status="submitted";r.answers=args.answers;window.formSubmission=args;if(r.kind==="anamnesis"){fixture.anamnesis_required=false;fixture.booking_form_required=false;fixture.anamnesis_available=false;fixture.self_booking_allowed=true;fixture.open=true;}return {ok:true}};throw Error("Unexpected form action "+a)},relationship:async()=>({unread:0,rows:[]}),workspace:async(a,args)=>{calls.push([a,args]);if(a==="special_list")return [];if(a==="special_submit"){specialCount++;return {ok:true}};if(a==="agenda_day"&&!fixture.open_months.includes(args.date.slice(0,7)))return {date:args.date,released:false,periods:[],blocks:[],now:"09:15"};if(a==="agenda_day")return {date:args.date,released:true,now:"09:15",periods:[{start:"07:00",end:"12:00"},{start:"13:30",end:"18:00"}],blocks:[{start:"08:00",end:"09:30",procedure:"Manutenção",state:blockState},{start:"11:00",end:"12:00",procedure:"Alongamento",state:"scheduled"}]};return {appointments:[],requests:[],waitlist:[]}},rpc:async(a,args)=>{calls.push([a,args]);if(a==="catalog")return fixture;if(a==="mine")return {appointments:[],requests:[],waitlist:[]};if(a==="slots"){const slots=empty||args.date==="2026-12-30"?[]:taken?["13:30"]:((args.addons?.[0]?.qty||0)>0?["09:30","13:30"]:["09:30","10:00","13:30"]);return {slots,price:120+(args.addons?.[0]?.qty||0)*10,duration:60+(args.addons?.[0]?.qty||0)*10};}if(a==="request"){if(race){taken=true;throw Error("Horário indisponível. Atualize as vagas.")}window.saved=args;return {confirmed:true,appointment_id:"test"};}throw Error("Unexpected "+a)}};`});
+  await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.applyFixtureBookingAccess=(allowed)=>applyCustomerBookingAccess({self_booking_allowed:allowed,booking_form_required:!allowed},document.querySelector(".customer-portal"));window.applyFixtureAnamnesisAccess=(available)=>{Object.assign(fixture,{anamnesis_required:true,booking_form_required:true,self_booking_allowed:false,anamnesis_available:available,open:false});applyCustomerBookingAccess(fixture,document.querySelector(".customer-portal"));};})();'});
   await page.evaluate(()=>openFixture());
   await page.locator('[data-customer-tab="booking"]').click();
   await page.locator(".agenda-time-row").first().waitFor();
@@ -142,6 +142,19 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.locator("[data-alternative-special]").click();
   assert.equal(await page.locator('#special-booking input[name=date]').inputValue(),"2026-12-30");
   await page.locator('#customer-special [data-booking-jump="customer-booking-panel"]').click();
+  // Before publication, bookings and special requests are blocked with a clear explanation.
+  await page.evaluate(()=>applyFixtureAnamnesisAccess(false));
+  assert.match(await page.locator("#anamnesis-booking-note").innerText(),/aguarda publicação da Raquel/);
+  assert.equal(await page.locator("#customer-booking").isVisible(),false);
+  assert.equal(await page.locator("#customer-booking-form-link").isVisible(),false);
+  assert.equal(await page.locator(".booking-paths").isVisible(),false);
+  // Publication makes the mandatory form available; normal booking stays blocked until submission.
+  await page.evaluate(()=>applyFixtureAnamnesisAccess(true));
+  assert.equal(await page.locator("#customer-booking-form-link").isVisible(),true);
+  assert.equal(await page.locator("#customer-booking").isVisible(),false);
+  await page.locator("#customer-booking-form-link").click();
+  await page.locator("#pintart-forms-dialog").getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  await page.locator("#pintart-forms-dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
   // Dedicated anamnesis card opens only the client's anamnesis and returns to that scope after filling it.
   await page.locator(".customer-menu-return").click();
   await page.locator('[data-customer-tab="anamnesis"]').click();
@@ -150,15 +163,31 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await forms.getByText("Pesquisa privada de teste").count(),0);
   await forms.locator('[data-record-id="anam"]').click();
   await forms.getByRole("heading",{name:"Anamnese de teste",exact:true}).waitFor();
+  await forms.locator("textarea").fill("Resposta antiga");
+  // A concurrent model edit invalidates the open version and protects the unsubmitted answers.
+  await page.evaluate(()=>{const r=formRecords.find(x=>x.id==="anam");r.template_revision=2;r.fields[0].label="Pergunta atualizada";});
+  page.once("dialog",d=>d.accept());
+  await forms.getByRole("button",{name:"Enviar ficha"}).click();
+  await forms.getByText("A ficha foi atualizada ou deixou de estar disponível",{exact:false}).waitFor();
+  assert.equal(await forms.getByRole("button",{name:"Enviar ficha"}).isDisabled(),true);
+  page.once("dialog",d=>d.accept());
+  await forms.getByRole("button",{name:"Reabrir ficha atualizada"}).click();
+  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  await forms.locator('[data-record-id="anam"]').click();
+  await forms.getByText("Pergunta atualizada",{exact:false}).waitFor();
   await forms.locator("textarea").fill("Resposta fictícia");
   page.once("dialog",d=>d.accept());
   await forms.getByRole("button",{name:"Enviar ficha"}).click();
   await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
   assert.equal(await forms.locator('[data-record-id="anam"]').innerText(),"Consultar");
-  assert.deepEqual(await page.evaluate(()=>formSubmission),{id:"anam",answers:{q1:"Resposta fictícia"},photos:{}});
+  assert.deepEqual(await page.evaluate(()=>formSubmission),{id:"anam",answers:{q1:"Resposta fictícia"},photos:{},template_revision:2});
   await forms.locator('[data-record-id="anam"]').click();
   await forms.getByText("Resposta fictícia",{exact:true}).waitFor();
   await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
+  if(await page.locator(".customer-menu-return").isVisible())await page.locator(".customer-menu-return").click();
+  await page.locator('[data-customer-tab="booking"]').click();
+  assert.equal(await page.locator("#customer-booking").isVisible(),true);
+  assert.equal(await page.locator("#anamnesis-booking-note").isVisible(),false);
   await page.locator(".customer-menu-return").click();
   await page.locator('[data-customer-tab="forms"]').click();
   await forms.getByRole("heading",{name:"Minhas fichas e fotos",exact:true}).waitFor();
