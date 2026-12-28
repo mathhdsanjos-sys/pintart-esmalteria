@@ -129,6 +129,21 @@
    phoneToken=result.token;
    try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}
  }
+ async function passkey(action,args={}){
+   const publicActions=["auth_start","auth_verify"],isPublic=publicActions.includes(action);
+   if(!isPublic&&!phoneToken)throw Error("Entre com seu CPF e data de nascimento.");
+   const result=await http("/functions/v1/pintart-passkeys",{...args,action,...(isPublic?{}:{token:phoneToken})});
+   if(result?.ok)return result;
+   if(result?.status==="session_expired"){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.")}
+   const messages={not_eligible:"Para ativar o acesso rápido, confira seus dados de cadastro e confirme seu primeiro acesso com o estúdio.",rate_limited:"Muitas tentativas. Aguarde antes de tentar novamente.",limit:"Limite de acessos rápidos atingido. Desative os anteriores para cadastrar novamente.",email_failed:"Não foi possível enviar o código. Aguarde e tente novamente.",invalid:action==="enroll_code"?"Código incorreto ou expirado.": "Não foi possível confirmar o acesso rápido. Tente novamente ou entre com CPF e data de nascimento."};
+   throw Error(messages[result?.status]||"Acesso rápido indisponível. Entre com CPF e data de nascimento.");
+ }
+ async function loginPasskey(requestId,credential){
+   const result=await passkey("auth_verify",{request_id:requestId,credential});
+   if(!/^[a-f0-9]{64}$/.test(result.token||""))throw Error("Não foi possível entrar com a biometria.");
+   phoneToken=result.token;
+   try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}
+ }
  async function loginStudent(cpf,birth,code,pin){
    const generic="Não foi possível entrar na Área da aluna. Confira o código, o CPF e a data de nascimento cadastrados ou fale com o estúdio.";
    try{
@@ -188,6 +203,6 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({forms,push,resume,relationship,academy,loginPhone,loginStudent,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({forms,push,resume,passkey,loginPasskey,relationship,academy,loginPhone,loginStudent,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
 
