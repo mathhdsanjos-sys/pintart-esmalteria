@@ -230,8 +230,8 @@ begin
  end if;raise exception 'Operação inválida.' using errcode='22023';
 end $$;
 
-create function public.pintart_forms_admin(action text,args jsonb default '{}'::jsonb) returns jsonb language sql set search_path='' as $$select pintart_private.forms_admin(action,args)$$;
-create function public.pintart_forms_customer(token text,action text,args jsonb default '{}'::jsonb) returns jsonb language sql set search_path='' as $$select pintart_private.forms_customer(token,action,args)$$;
+create function public.pintart_forms_admin(action text,args jsonb default '{}'::jsonb) returns jsonb language sql set search_path='' return pintart_private.forms_admin(action,args);
+create function public.pintart_forms_customer(token text,action text,args jsonb default '{}'::jsonb) returns jsonb language sql set search_path='' return pintart_private.forms_customer(token,action,args);
 revoke all on function pintart_private.forms_validate_template(text,jsonb),pintart_private.forms_snapshot(jsonb),pintart_private.forms_visible(jsonb,jsonb,text[]),pintart_private.forms_due(),pintart_private.forms_submit(uuid,text,text,jsonb,jsonb),pintart_private.forms_record_view(pintart_private.form_records,boolean),pintart_private.forms_admin(text,jsonb),pintart_private.forms_customer(text,text,jsonb),public.pintart_forms_admin(text,jsonb),public.pintart_forms_customer(text,text,jsonb) from public,anon,authenticated;
 grant execute on function pintart_private.forms_admin(text,jsonb),public.pintart_forms_admin(text,jsonb) to authenticated;
 grant execute on function pintart_private.forms_customer(text,text,jsonb),public.pintart_forms_customer(text,text,jsonb) to anon,authenticated;

@@ -54,3 +54,15 @@ begin
  if not exists(select 1 from jsonb_array_elements(public.pintart_forms_admin('list','{"client_id":"forms-test-a"}')) j where j->>'id'=tech.id::text and j->'answers'->>'notes'='DADO INTERNO') then raise exception 'Admin lost notes';end if;
  raise notice 'Forms tests passed: mandatory fields, photographs, conditional, immutable submissions, isolation, renewal, sharing, AAL2';
 end $test$;
+-- Use the exact API roles (anon cannot access the private schema directly).
+set local role anon;
+do $$begin
+ if public.pintart_forms_customer(repeat('c',64),'list','{}')<>'{"session_expired":true}' then raise exception 'Invalid session via anon role';end if;
+ if jsonb_array_length(public.pintart_forms_customer(repeat('a',64),'list','{}'))<>3 or jsonb_array_length(public.pintart_forms_customer(repeat('b',64),'list','{}'))<>0 then raise exception 'Client role gateway or isolation invalid';end if;
+end$$;
+reset role;
+set local role authenticated;
+do $$begin
+ if jsonb_array_length(public.pintart_forms_admin('templates','{}'))<>3 then raise exception 'Admin role gateway invalid';end if;
+end$$;
+reset role;
