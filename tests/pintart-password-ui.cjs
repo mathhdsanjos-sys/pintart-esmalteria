@@ -18,13 +18,14 @@ async function assertVisibility(page,id,label,value,autocomplete){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:["--no-sandbox"]});
  for(const width of [320,390,1280]){
   const page=await browser.newPage({viewport:{width,height:850}});
-  let calls=[],errors=[];
+  let calls=[],errors=[],holdLogin=null;
   page.on("pageerror",e=>errors.push(e.message));
   await page.route("**/*",async route=>{
    const u=new URL(route.request().url());
    if(u.hostname==="wjxsjhylpnxxvrtbzkij.supabase.co"){
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST, OPTIONS"}});
     const data=route.request().postDataJSON();calls.push(data);
+    if(data.action==="login"&&holdLogin)await holdLogin;
     const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true}:data.action==="signup"?{ok:false,status:"already_registered"}:{ok:false,status:"invalid_credentials"}):[];
     return route.fulfill({json,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"}});
    }
@@ -37,6 +38,10 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.goto(origin+"/studio/cliente.html");
   await page.locator("#customer-login").waitFor();
   assert.equal(await page.locator('[autocomplete="username"]').count(),1);
+  assert.equal(await page.locator("#customer-login").getAttribute("method"),"post");
+  assert.equal(await page.locator("#customer-login").getAttribute("autocomplete"),"on");
+  assert.equal(await page.locator("#cpf-login").getAttribute("type"),"text");
+  assert.equal(await page.locator("#cpf-login").getAttribute("inputmode"),null);
   assert.equal(await page.locator('[autocomplete="current-password"]').count(),1);
   assert.equal(await page.locator("#birth-day,#customer-passkey-login").count(),0);
   assert.equal(await page.locator('button[type="submit"]').count(),1);
@@ -53,6 +58,24 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.getByText("CPF ou senha incorretos.",{exact:false}).waitFor();
   assert.equal(calls.at(-1).action,"login");assert.equal(calls.at(-1).password,"Senha123");
   assert.equal(calls.at(-1).birth,undefined);
+  // Model password managers that set both values without dispatching input/change.
+  await page.evaluate(()=>{document.querySelector("#cpf-login").value=" 529.982.247-25 ";document.querySelector("#customer-password").value="Senha123"});
+  let release;holdLogin=new Promise(resolve=>release=resolve);
+  const count=calls.length;
+  await page.getByRole("button",{name:"Entrar",exact:true}).click();
+  try{
+   await page.waitForFunction(()=>document.querySelector("#customer-login [type=submit]").disabled);
+   assert.equal(await page.locator("#cpf-login").isEnabled(),true);
+   assert.equal(await page.locator("#customer-password").isEnabled(),true);
+   assert.equal(await page.locator("#cpf-login").inputValue()," 529.982.247-25 ");
+   await page.evaluate(()=>document.querySelector("#customer-login").requestSubmit());
+  }finally{release();holdLogin=null;}
+  await page.waitForFunction(()=>!document.querySelector("#customer-login [type=submit]").disabled);
+  assert.equal(calls.length,count+1);
+  assert.equal(calls.at(-1).cpf,"52998224725");
+  assert.equal(calls.at(-1).password,"Senha123");
+  assert.equal(await page.locator("#cpf-login").inputValue()," 529.982.247-25 ");
+  assert.equal(await page.locator("#customer-password").inputValue(),"Senha123");
   assert.equal(await page.locator("#create-profile").count(),0);
   assert.equal(await page.getByRole("button",{name:"Primeiro acesso ou cadastro"}).count(),1);
   await page.locator("#first-password").click();
@@ -64,6 +87,9 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.locator("#password-code").waitFor();
   assert.equal(calls.at(-1).action,"send");
   assert.equal(await page.locator('[autocomplete="new-password"]').count(),2);
+  assert.equal(await page.locator("#password-flow").getAttribute("method"),"post");
+  assert.equal(await page.locator("#cpf-login").getAttribute("readonly"),null);
+  assert.equal(await page.locator("#cpf-login").getAttribute("autocomplete"),"username");
   await page.locator("#password-code").fill("123456");
   await assertVisibility(page,"customer-password","senha","Senha123","new-password");
   await assertVisibility(page,"confirm-password","confirmação de senha","Outra456","new-password");
@@ -71,6 +97,13 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.getByRole("button",{name:"Salvar senha e entrar"}).click();
   await page.getByText("As senhas não coincidem.").waitFor();
   await page.locator("#confirm-password").fill("Senha123");
+  // A wrong autofill account cannot change the identity bound to the email code.
+  const beforeSwitch=calls.length;
+  await page.locator("#cpf-login").fill("11144477735");
+  await page.getByRole("button",{name:"Salvar senha e entrar"}).click();
+  await page.getByText("O CPF foi alterado.",{exact:false}).waitFor();
+  assert.equal(calls.length,beforeSwitch);
+  await page.locator("#cpf-login").fill("529.982.247-25");
   await page.getByRole("button",{name:"Salvar senha e entrar"}).click();
   await page.getByText("Código inválido ou expirado.",{exact:false}).waitFor();
   assert.equal(calls.at(-1).action,"confirm");assert.equal(calls.at(-1).password,"Senha123");

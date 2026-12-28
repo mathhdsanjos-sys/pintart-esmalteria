@@ -16,7 +16,11 @@
  const msg=s=>{if(catalog&&!api.hasSession()){studentMode?studentLoginPage(s):loginPage(s);return}const m=document.getElementById("customer-message");if(m)m.textContent=s};
  function lock(form,fn){
    if(busy)return;
-   busy=true;const disabledBefore=new Map(Array.from(form.querySelectorAll("button, input, select, textarea"),x=>[x,x.disabled]));disabledBefore.forEach((_,x)=>x.disabled=true);
+   // Keep credential inputs enabled while submitting: disabling them makes them
+   // disappear from the native password manager's view of the successful form.
+   // The busy guard and disabled buttons still prevent duplicate requests.
+   busy=true;const nativeAuth=form.matches("[data-native-auth]");
+   const disabledBefore=new Map(Array.from(form.querySelectorAll(nativeAuth?"button":"button, input, select, textarea"),x=>[x,x.disabled]));disabledBefore.forEach((_,x)=>x.disabled=true);
    Promise.resolve().then(fn).catch(err=>{const box=form.querySelector("#pin-box");if(box){
        if(err.firstAccessPending){box.hidden=false;const label=box.querySelector("label");if(label)label.textContent=err.recovery?"Código de segurança":"Código do primeiro acesso";form.querySelector('[type="submit"]').textContent="Confirmar código";}
        else if(err.accessStatus){box.hidden=true;const input=box.querySelector("input");if(input)input.value="";form.querySelector('[type="submit"]').textContent=form.id==="customer-registration"?"Criar meu perfil":"Entrar";}
@@ -24,7 +28,17 @@
      busy=false;disabledBefore.forEach((wasDisabled,x)=>{if(x.isConnected)x.disabled=wasDisabled});
    });
  }
- function cpfField(){return '<div class="field"><label for="cpf-login">CPF</label><input id="cpf-login" name="cpf" autocomplete="username" autocapitalize="none" spellcheck="false" inputmode="numeric" maxlength="14" pattern="[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}\\x2d[0-9]{2}" placeholder="000.000.000-00" required></div>'}
+ // The CPF is the username, never a contact/telephone field. Leave credential
+ // fields to the browser's normal keyboard/autofill and normalize only at submit.
+ function cpfField(credentials=false){return '<div class="field"><label for="cpf-login">CPF</label><input id="cpf-login" name="cpf" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" '+(credentials?'':'inputmode="numeric" ')+'placeholder="000.000.000-00" required></div>'}
+ function cpfValue(value){
+   const raw=String(value??"").trim();
+   const digits=raw.replace(/[^0-9]/g,"");
+   if(!/^[0-9.\s-]+$/.test(raw)||digits.length!==11)throw Error("Informe um CPF com 11 dígitos.");
+   return digits;
+ }
+ function passwordHelp(){return '<details class="small muted"><summary>Face ID ou senha salva</summary><p>Toque no campo Senha e escolha a conta sugerida ou a opção Senhas do teclado. Se tiver salvo o CPF e a senha, o iPhone poderá preenchê-los após confirmar com Face ID. Se não aparecer, confira Ajustes › Geral › Preenchimento Automático e Senhas. Se estiver dentro do WhatsApp ou Instagram, abra o portal no Safari. Ao entrar manualmente, aceite salvar a senha quando o aparelho oferecer.</p></details>'}
+
  function pinField(){return '<div class="field" id="pin-box" hidden><label for="pin">Código do primeiro acesso</label><input id="pin" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></div>'}
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
  function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.displayPhone(form.elements.phone.value)}catch{}})}
@@ -50,7 +64,7 @@
  // Keep the native password input (including iOS/Android autofill metadata);
  // revealing is local, explicit, and never changes the submitted value.
  function passwordInput(id,name,autocomplete,label){
-   return '<div class="password-control"><input id="'+id+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" minlength="8" maxlength="128" required autocapitalize="none" spellcheck="false"><button type="button" class="password-visibility" data-password-visibility aria-controls="'+id+'" aria-pressed="false" data-password-label="'+label+'" aria-label="Mostrar '+label+'" title="Mostrar '+label+'"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="password-visibility-slash" d="M3 3l18 18"/></svg></button></div>';
+   return '<div class="password-control"><input id="'+id+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" minlength="8" maxlength="128" required autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="password-visibility" data-password-visibility aria-controls="'+id+'" aria-pressed="false" data-password-label="'+label+'" aria-label="Mostrar '+label+'" title="Mostrar '+label+'"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="password-visibility-slash" d="M3 3l18 18"/></svg></button></div>';
  }
  root.addEventListener("click",ev=>{
    const button=ev.target.closest?.("[data-password-visibility]");
@@ -74,35 +88,37 @@
  function loginPage(message=""){
    studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com seu CPF e senha.')+'</p><form id="customer-login">'+cpfField()+passwordField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button><button class="btn" id="forgot-password" type="button">Esqueci minha senha</button><button class="btn" id="first-password" type="button">Primeiro acesso ou cadastro</button><p class="small muted first-access-hint">Crie sua senha ou faça seu cadastro, mesmo sem agendar.</p></form>'+(receiptKey?'':'<div class="auth-shortcuts"><button class="btn" id="student-entry" type="button">Área da aluna</button>'+customerInstallButton()+'</div>')+'</section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com seu CPF e senha.')+'</p><form id="customer-login" method="post" autocomplete="on" data-native-auth>'+cpfField(true)+passwordField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button>'+passwordHelp()+'<button class="btn" id="forgot-password" type="button">Esqueci minha senha</button><button class="btn" id="first-password" type="button">Primeiro acesso ou cadastro</button><p class="small muted first-access-hint">Crie sua senha ou faça seu cadastro, mesmo sem agendar.</p></form>'+(receiptKey?'':'<div class="auth-shortcuts"><button class="btn" id="student-entry" type="button">Área da aluna</button>'+customerInstallButton()+'</div>')+'</section></div>';
    const form=root.querySelector("form");
    root.querySelector("#forgot-password").onclick=()=>passwordPage(true,form.elements.cpf.value);
    root.querySelector("#first-password").onclick=()=>firstAccessPage(form.elements.cpf.value);
    const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
-     catalog=await api.loginPassword(f.get("cpf"),f.get("password"));await showPage()
+     catalog=await api.loginPassword(cpfValue(f.get("cpf")),f.get("password"));await showPage()
    })};
  }
  function firstAccessPage(cpf=""){
    if(busy)return;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Primeiro acesso</h1><p class="muted">Vamos preparar seu acesso à Pintart. Informe seu CPF e escolha a opção que se aplica ao seu cadastro.</p><form id="customer-first-access">'+cpfField()+'<fieldset class="first-access-options"><legend>Você já tem cadastro no estúdio?</legend><label class="first-access-option"><input type="radio" name="access_kind" value="existing" required><span><strong>Já tenho cadastro com a Raquel</strong><small>Mesmo que nunca tenha entrado no portal. Vou criar minha senha.</small></span></label><label class="first-access-option"><input type="radio" name="access_kind" value="new" required><span><strong>Quero fazer meu cadastro</strong><small>Para quem ainda não possui perfil. Se já houver cadastro, vamos orientar você a criar a senha.</small></span></label></fieldset><div id="customer-message" role="status" class="auth-message"></div><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="back-first-access">Voltar</button></form></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Primeiro acesso</h1><p class="muted">Vamos preparar seu acesso à Pintart. Informe seu CPF e escolha a opção que se aplica ao seu cadastro.</p><form id="customer-first-access" method="post" autocomplete="on">'+cpfField()+'<fieldset class="first-access-options"><legend>Você já tem cadastro no estúdio?</legend><label class="first-access-option"><input type="radio" name="access_kind" value="existing" required><span><strong>Já tenho cadastro com a Raquel</strong><small>Mesmo que nunca tenha entrado no portal. Vou criar minha senha.</small></span></label><label class="first-access-option"><input type="radio" name="access_kind" value="new" required><span><strong>Quero fazer meu cadastro</strong><small>Para quem ainda não possui perfil. Se já houver cadastro, vamos orientar você a criar a senha.</small></span></label></fieldset><div id="customer-message" role="status" class="auth-message"></div><button class="btn primary" type="submit">Continuar</button><button class="btn" type="button" id="back-first-access">Voltar</button></form></section></div>';
    const form=root.querySelector("#customer-first-access");form.elements.cpf.value=cpf;
    root.querySelector("#back-first-access").onclick=()=>{if(!busy)loginPage()};
    form.onsubmit=ev=>{
      ev.preventDefault();if(busy||!form.reportValidity())return;
-     const v=new FormData(form),id=v.get("cpf");
+     const v=new FormData(form);let id;try{id=cpfValue(v.get("cpf"))}catch(err){msg(err.message);return}
      if(v.get("access_kind")==="existing")passwordPage(false,id);else if(v.get("access_kind")==="new")void registrationPage(id);
    };
  }
  function passwordPage(recovery,cpf="",sent=false,message="",fromRegistration=false){
    if(busy&&!sent&&!fromRegistration)return;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+(recovery?'Recuperar senha':'Crie sua senha')+'</h1><p class="muted">'+(sent?'Se o CPF estiver cadastrado com um e-mail válido, você receberá um código de seis dígitos. Se não receber, confirme seus dados com a Raquel.':'Informe seu CPF para receber um código no e-mail cadastrado.')+'</p><form id="password-flow">'+cpfField()+(sent?'<div class="field"><label for="password-code">Código de confirmação</label><input id="password-code" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div>'+passwordField(true)+confirmField():'')+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button type="submit" class="btn primary">'+(sent?'Salvar senha e entrar':'Enviar código')+'</button>'+(sent?'<button class="btn" type="button" id="resend-password">Solicitar outro código</button>':'')+'<button class="btn" type="button" id="back-password">Voltar</button></form></section></div>';
-   const form=root.querySelector("form");form.elements.cpf.value=cpf;if(sent)form.elements.cpf.readOnly=true;
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+(recovery?'Recuperar senha':'Crie sua senha')+'</h1><p class="muted">'+(sent?'Se o CPF estiver cadastrado com um e-mail válido, você receberá um código de seis dígitos. Se não receber, confirme seus dados com a Raquel.':'Informe seu CPF para receber um código no e-mail cadastrado.')+'</p><form id="password-flow" method="post" autocomplete="on" data-native-auth>'+(sent?'<div class="field"><label for="password-code">Código de confirmação</label><input id="password-code" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div>'+cpfField(true)+passwordField(true)+confirmField():cpfField())+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button type="submit" class="btn primary">'+(sent?'Salvar senha e entrar':'Enviar código')+'</button>'+(sent?'<button class="btn" type="button" id="resend-password">Solicitar outro código</button>':'')+'<button class="btn" type="button" id="back-password">Voltar</button></form></section></div>';
+   const form=root.querySelector("form");form.elements.cpf.value=cpf;
    root.querySelector("#back-password").onclick=()=>{if(!busy)loginPage()};
-   root.querySelector("#resend-password")?.addEventListener("click",()=>{if(!busy)passwordPage(recovery,cpf,false)});
+   root.querySelector("#resend-password")?.addEventListener("click",()=>{if(!busy)passwordPage(recovery,form.elements.cpf.value,false)});
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
-     if(!sent){await api.sendPasswordCode(f.get("cpf"));passwordPage(recovery,f.get("cpf"),true);return}
-     catalog=await api.confirmPassword(f.get("cpf"),checkPassword(f),f.get("pin"));await showPage();
+     const id=cpfValue(f.get("cpf"));
+     if(!sent){await api.sendPasswordCode(id);passwordPage(recovery,id,true);return}
+     if(id!==cpfValue(cpf))throw Error("O CPF foi alterado. Solicite outro código para este CPF.");
+     catalog=await api.confirmPassword(id,checkPassword(f),f.get("pin"));await showPage();
    })};
  }
 
@@ -114,13 +130,13 @@
  }
  function studentLoginPage(message=""){
    studentMode=true;imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da aluna</h1><p class="muted">Acesse os cursos que a Raquel liberou para você. Use o código de aluna recebido no convite, o CPF e sua senha.</p><form id="student-login"><div class="field"><label for="student-code">Código de aluna</label><input id="student-code" name="code" type="text" placeholder="PTA-…" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" required><small class="muted">Copie o código do convite. Não é o código de validação de certificado.</small></div>'+cpfField()+passwordField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar na Área da aluna</button><button class="btn" type="button" id="student-back">Voltar à área da cliente</button></form></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da aluna</h1><p class="muted">Acesse os cursos que a Raquel liberou para você. Use o código de aluna recebido no convite, o CPF e sua senha.</p><form id="student-login" method="post" autocomplete="on" data-native-auth><div class="field"><label for="student-code">Código de aluna</label><input id="student-code" name="code" type="text" placeholder="PTA-…" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" required><small class="muted">Copie o código do convite. Não é o código de validação de certificado.</small></div>'+cpfField(true)+passwordField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar na Área da aluna</button><button class="btn" type="button" id="student-back">Voltar à área da cliente</button></form></section></div>';
    const form=root.querySelector("#student-login");phoneInput(form);
    root.querySelector("#student-back").onclick=()=>openCustomerLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      const code=String(f.get("code")||"").trim().toUpperCase();
      if(!/^PTA-[0-9A-F]{20}$/.test(code))throw Error("Confira o código de aluna. Copie e cole o código PTA enviado pela Raquel.");
-     catalog=await api.loginStudent(f.get("cpf"),f.get("password"),code);await showPage();
+     catalog=await api.loginStudent(cpfValue(f.get("cpf")),f.get("password"),code);await showPage();
    })};
  }
  const acceptanceItems=items=>(items||[]).map(x=>({kind:x.kind,id:x.id,version:x.version}));
@@ -131,11 +147,11 @@
   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Carregando termo de compromisso…</p></section></div>';
   let terms;
   try{terms=await api.publicTerms();if(!Array.isArray(terms))throw Error("Termo indisponível.")}catch(err){busy=false;loginPage("Não foi possível carregar o termo. Tente novamente.");return}finally{busy=false;}
-  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Confirme seu e-mail uma única vez. Depois, entre com CPF e senha.</p><form id="customer-registration"><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+cpfField()+birthFields()+passwordField(true)+confirmField()+pinField()+'<div class="field"><label for="signup-email">E-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Voltar</button></form></section></div>';
+  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Confirme seu e-mail uma única vez. Depois, entre com CPF e senha.</p><form id="customer-registration" method="post" autocomplete="on" data-native-auth><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+birthFields()+cpfField(true)+passwordField(true)+confirmField()+pinField()+'<div class="field"><label for="signup-email">E-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Voltar</button></form></section></div>';
   const form=root.querySelector("form");form.elements.cpf.value=cpf;phoneInput(form);
   root.querySelector("#back-login").onclick=()=>{if(!busy)firstAccessPage(form.elements.cpf.value)};
   form.onsubmit=ev=>{ev.preventDefault();const v=new FormData(form);lock(form,async()=>{
-    try{catalog=await api.registerPhone({cpf:v.get("cpf"),pin:v.get("pin"),password:checkPassword(v),name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:v.get("email"),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});}
+    try{catalog=await api.registerPhone({cpf:cpfValue(v.get("cpf")),pin:v.get("pin"),password:checkPassword(v),name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:v.get("email"),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});}
     catch(err){
       if(err.accessStatus==="already_registered"){passwordPage(false,v.get("cpf"),false,"Este CPF já possui cadastro. Confirme seu e-mail cadastrado para criar a senha, sem cadastrar outro perfil.",true);return;}
       throw err;
@@ -1583,7 +1599,7 @@ const AlbumTabs=(()=>{
    try{
      await api.beginInvitation(tokens);
      await api.logout();
-     loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu CPF e data de nascimento.");
+     loginPage("E-mail confirmado. Após a liberação pelo estúdio, entre com CPF e senha. Se ainda não criou a senha, use Primeiro acesso ou cadastro.");
    }catch(err){loginPage(err.message)}
  }
  window.addEventListener('pintart-push-open',()=>{if(!busy&&window.PintartPush?.consumeOpen())root.querySelector('[data-customer-tab="notifications"]')?.click();else if(busy)msg('Há um novo aviso. Abra suas notificações quando concluir esta operação.');});
