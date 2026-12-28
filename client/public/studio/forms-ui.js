@@ -13,7 +13,7 @@
     document.body.append(d);d.addEventListener("close",()=>d.remove());d.querySelector(".pf-close").onclick=d.querySelector(".pf-back").onclick=()=>d.close();d.showModal();return d;
   }
   const error=(d,err)=>{if(!d.isConnected)return;const p=d.querySelector(".pf-error");if(!p)return;p.hidden=false;p.textContent=err?.message||"Não foi possível concluir.";p.scrollIntoView({block:"nearest"});};
-  async function locked(d,fn){if(d.dataset.busy==="1")return;d.dataset.busy="1";let buttons=[...d.querySelectorAll("button")].filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);try{await fn()}catch(err){error(d,err)}finally{if(d.isConnected){buttons.forEach(b=>b.disabled=false);delete d.dataset.busy}}}
+  async function locked(d,fn){if(d.dataset.busy==="1")return;d.dataset.busy="1";let buttons=[...d.querySelectorAll("button")].filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);try{await fn()}catch(err){error(d,err)}finally{if(d.isConnected){buttons.forEach(b=>b.disabled=d.dataset.stale==="1"&&b.hasAttribute("data-pf-save"));delete d.dataset.busy}}}
   const btn=(label,attr="",primary=false)=>'<button type="button" class="btn '+(primary?"primary":"")+'" '+attr+'>'+h(label)+'</button>';
   const options=(arr,value)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+h(v)+'"'+(String(v)===String(value??"")?" selected":"")+'>'+h(l)+'</option>'}).join("");
   const check=(name,label,on)=>'<label class="pf-check"><input type="checkbox" name="'+h(name)+'"'+(on?" checked":"")+'><span>'+h(label)+'</span></label>';
@@ -61,15 +61,26 @@
   }
   function setAnswer(d,f,v){const q=d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"]');if(!q)return;if(f.type==="multi")q.querySelectorAll('input[name="answer"]').forEach(x=>x.checked=Array.isArray(v)&&v.includes(x.value));else if(q.querySelector('[name="answer"]'))q.querySelector('[name="answer"]').value=String(v??"")}
   const recordContext=r=>r.service_name||r.appointment_date?'<p class="pf-record-context"><strong>Procedimento:</strong> '+h(r.service_name||"Procedimento anterior")+(r.appointment_date?' · '+day(r.appointment_date):"")+'</p>':"";
+  function watchDialog(d,check){
+    let running=false;const timer=setInterval(async()=>{if(!d.isConnected||!d.open){clearInterval(timer);return;}if(document.hidden||running||d.dataset.busy==="1")return;running=true;try{await check()}catch{}finally{running=false}},15000);
+    d.addEventListener("close",()=>clearInterval(timer),{once:true});
+  }
   function fillRecord(r,api,admin,onBack){
-    const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">'+(isCustomerForm(r.kind)?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(isCustomerForm(r.kind)?"Enviar ficha":"Salvar ficha",'data-pf-save',true));
+    const d=dialog(r.client_name?r.title+" · "+r.client_name:r.title,(admin?recordContext(r):"")+'<p class="pf-muted">'+(isCustomerForm(r.kind)?"Responda e confira antes de enviar. Depois do envio, a ficha não poderá ser alterada.":"Registre somente o que foi realizado neste atendimento.")+'</p>'+ (admin&&r.kind==="technical"?btn("Usar ficha do último atendimento",'data-pf-reuse'):"")+ '<form class="pf-form">'+questionRows(r.fields)+'</form>',btn(isCustomerForm(r.kind)?"Enviar ficha":"Salvar ficha",'data-pf-save',true)+(r.kind==="anamnesis"?btn("Reabrir ficha atualizada",'data-pf-refresh hidden'): ""));
     d.querySelector(".pf-form").addEventListener("change",()=>getAnswers(d,r.fields));getAnswers(d,r.fields);
     const use=d.querySelector("[data-pf-reuse]");if(use)use.onclick=()=>locked(d,async()=>{const a=await api("reuse",{id:r.id});for(const f of r.fields)if(Object.hasOwn(a,f.id))setAnswer(d,f,a[f.id]);getAnswers(d,r.fields);});
-    d.querySelector("[data-pf-save]").onclick=()=>locked(d,async()=>{
+    const refreshButton=d.querySelector("[data-pf-refresh]"),saveButton=d.querySelector("[data-pf-save]");
+    const stale=()=>{if(!d.isConnected)return;error(d,Error("A ficha foi atualizada ou deixou de estar disponível. Reabra a anamnese antes de enviar. Respostas não enviadas nesta tela precisarão ser revisadas."));if(refreshButton)refreshButton.hidden=false;saveButton.disabled=true;d.dataset.stale="1";};
+    if(refreshButton)refreshButton.onclick=()=>{if(!confirm("Reabrir a ficha? As respostas ainda não enviadas nesta tela não serão salvas."))return;d.close();Promise.resolve(onBack()).catch(err=>console.error(err.message));};
+    if(!admin&&r.kind==="anamnesis"&&Number.isInteger(r.template_revision))watchDialog(d,async()=>{if(d.dataset.stale)return;const current=await api("record_revision",{id:r.id});if(current.status!=="pending"||current.template_revision!==r.template_revision)stale();});
+    saveButton.onclick=()=>locked(d,async()=>{
+      if(d.dataset.stale)return;
       const {answers,ids}=getAnswers(d,r.fields,true),photos={};let n=0;
       for(const f of r.fields){if(!ids.has(f.id))continue;const files=[...(d.querySelector('[data-pf-field="'+CSS.escape(f.id)+'"] [data-pf-photo]')?.files||[])];if(!files.length)continue;n+=files.length;if(n>10)throw Error("Até 10 fotos por ficha.");photos[f.id]=[];for(const file of files)photos[f.id].push(await jpeg(file));}
       if(isCustomerForm(r.kind)&&!confirm("Enviar e finalizar a ficha? As respostas ficarão registradas sem alterações."))return;
-      await api("submit",{id:r.id,answers,photos});d.close();await onBack();
+      try{await api("submit",{id:r.id,answers,photos,...(r.kind==="anamnesis"&&Number.isInteger(r.template_revision)?{template_revision:r.template_revision}:{})});}
+      catch(err){if(r.kind==="anamnesis"&&/anamnese foi atualizada|ficha indisponível/i.test(err.message||"")){stale();return;}throw err;}
+      d.close();await onBack();
     });
     return d;
   }
@@ -82,12 +93,15 @@
     d.querySelectorAll("[data-pf-photo-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{const res=await api("photo",{id:r.id,photo_id:b.dataset.pfPhotoId});if(!/^[A-Za-z0-9+/]+={0,2}$/.test(res.base64||""))throw Error("Foto inválida.");const holder=d.querySelector('[data-photo-preview="'+CSS.escape(b.dataset.pfPhotoId)+'"]');holder.innerHTML='<img alt="Registro privado" src="data:image/jpeg;base64,'+res.base64+'">';}));
     const vis=d.querySelector("[data-pf-visibility]");if(vis)vis.onclick=()=>locked(d,async()=>{await api("visibility",{id:r.id,shared:!!d.querySelector('[name="shared"]')?.checked,photos_shared:!!d.querySelector('[name="photos_shared"]')?.checked});d.close();await onBack()});
   }
-  const recordRows=(rows,admin)=>rows.length?rows.map(r=>'<div class="pf-record"><div><strong>'+h(r.title)+'</strong><small>'+day(r.submitted_at||r.created_at)+' · '+(r.status==="pending"?"Aguardando preenchimento":r.status==="cancelled"?"Cancelada":"Finalizada")+(admin&&r.kind==="technical"&&r.status==="submitted"?(r.shared?" · Compartilhada":" · Privada"):"")+'</small></div>'+ (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":"Consultar",'data-record-id="'+h(r.id)+'"',r.status==="pending"):"")+(admin&&r.status==="pending"?btn("Cancelar",'data-cancel-id="'+h(r.id)+'"'):"")+'</div>').join(""):'<p class="pf-muted">Nenhum registro.</p>';
+  const recordRows=(rows,admin)=>rows.length?rows.map(r=>'<div class="pf-record"><div><strong>'+h(r.title)+'</strong><small>'+day(r.submitted_at||r.created_at)+' · '+(r.status==="pending"?"Aguardando preenchimento":r.status==="cancelled"?"Cancelada":"Finalizada")+(admin&&r.kind==="technical"&&r.status==="submitted"?(r.shared?" · Compartilhada":" · Privada"):"")+'</small></div>'+ (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":"Consultar",'data-record-id="'+h(r.id)+'"',r.status==="pending"):"")+(admin&&r.status==="pending"&&!r.portal_publication?btn("Cancelar",'data-cancel-id="'+h(r.id)+'"'):"")+'</div>').join(""):'<p class="pf-muted">Nenhum registro.</p>';
   async function openCustomer(api,refresh=()=>{},scope="all"){
     const all=await api("list"),onlyAnamnesis=scope==="anamnesis";
     const rows=onlyAnamnesis?all.filter(r=>r.kind==="anamnesis").sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending")):all;
-    const markup=onlyAnamnesis?(rows.length?recordRows(rows,false):'<p class="pf-muted">Nenhuma anamnese disponível. Assim que a Raquel disponibilizar sua ficha, ela aparecerá aqui.</p>'):["anamnesis","customer_form","technical","photos"].map(k=>{const a=rows.filter(r=>k==="photos"?r.photos?.length&&!isCustomerForm(r.kind):r.kind===k&&(k!=="technical"||r.shared));return (k==="technical"||k==="customer_form")&&!a.length?"":section(k==="photos"?"Histórico fotográfico":kinds[k])+recordRows(a,false)}).join("");
+    const markup=onlyAnamnesis?(rows.length?recordRows(rows,false):'<p class="pf-muted">Nenhuma anamnese disponível. Aguarde a publicação da Raquel. Para agendar, será necessário preencher e enviar a ficha.</p>'):["anamnesis","customer_form","technical","photos"].map(k=>{const a=rows.filter(r=>k==="photos"?r.photos?.length&&!isCustomerForm(r.kind):r.kind===k&&(k!=="technical"||r.shared));return (k==="technical"||k==="customer_form")&&!a.length?"":section(k==="photos"?"Histórico fotográfico":kinds[k])+recordRows(a,false)}).join("");
     const d=dialog(onlyAnamnesis?"Minha anamnese":"Minhas fichas e fotos",markup);
+    if(onlyAnamnesis){const signature=items=>JSON.stringify(items.filter(r=>r.kind==="anamnesis").map(r=>[r.id,r.status,r.template_revision,r.title]));const current=signature(all);
+      watchDialog(d,async()=>{const updated=await api("list");if(d.isConnected&&d.open&&signature(updated)!==current){await refresh();if(d.isConnected)await openCustomer(api,refresh,scope);}});}
+
     d.querySelectorAll("[data-record-id]").forEach(b=>b.onclick=()=>{const r=rows.find(r=>r.id===b.dataset.recordId);if(!r)return;const back=async()=>{await refresh();await openCustomer(api,refresh,scope)};if(r.status==="pending")fillRecord(r,api,false,back);else recordView(r,api,false,back)});
   }
   const blankQuestion=()=>({id:"q_"+crypto.randomUUID().replaceAll("-",""),label:"",section:"Geral",type:"text",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],category:"",allow_none:false,reuse:false,client_visible:false});
@@ -98,7 +112,7 @@
       field("Categoria",select("category_id",[["","Sem categoria"],...(ctx.formCategories||[]).map(c=>[c.id,c.title])],draft.category_id||""))+
       (isTech?field("Procedimento ao qual o modelo se aplica",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id))+
       '<p class="pf-muted">Use um modelo próprio para cada procedimento se os produtos forem diferentes. Ao iniciar uma ficha, escolha o atendimento da cliente.</p>':"")+
-      (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+'<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">Alterações valem para as próximas fichas. As anteriores permanecem no histórico.</p>',btn("Salvar modelo",'data-pf-save',true));
+      (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+'<div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">'+(draft.kind==="anamnesis"?"Alterações salvas atualizam as anamneses pendentes automaticamente. As respostas enviadas permanecem no histórico.":"Alterações valem para as próximas fichas. As anteriores permanecem no histórico.")+'</p>',btn("Salvar modelo",'data-pf-save',true));
     const holder=d.querySelector(".pf-template-rows");
     const capture=()=>{
       draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";draft.category_id=d.querySelector('[name="category_id"]').value||null;
@@ -257,12 +271,18 @@
     const groups=["anamnesis","customer_form","technical","photos"];
     return groups.map(k=>'<section class="pf-model-group"><div class="pf-group-heading"><h3>'+h(kinds[k])+'</h3>'+btn("Novo modelo",'data-new-kind="'+k+'"')+'</div>'+
       (rows.filter(x=>x.kind===k).map(t=>'<article class="pf-record"><div><strong>'+h(t.title)+'</strong><small>'+t.fields.length+' campos · versão '+t.revision+(t.category_id?' · '+h((ctx.formCategories||[]).find(c=>c.id===t.category_id)?.title||"Categoria"):"")+
-      (t.kind==="technical"?' · '+h(t.service_id?ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento arquivado":"Todos os procedimentos"):"")+'</small></div><div class="pf-record-actions">'+
-      btn("Editar",'data-template="'+h(t.id)+'"')+btn("Duplicar",'data-copy-template="'+h(t.id)+'"')+btn("Arquivar",'data-archive-template="'+h(t.id)+'"')+'</div></article>').join("")||'<p class="pf-muted">Nenhum modelo.</p>')+'</section>').join("");
+      (t.kind==="anamnesis"?' · '+(t.portal_published_at?"Publicada no portal":"Não publicada"):"")+(t.kind==="technical"?' · '+h(t.service_id?ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento arquivado":"Todos os procedimentos"):"")+'</small></div><div class="pf-record-actions">'+
+      btn("Editar",'data-template="'+h(t.id)+'"')+(t.kind==="anamnesis"?btn(t.portal_published_at?"Retirar publicação":"Publicar para clientes",'data-publication-template="'+h(t.id)+'"',!t.portal_published_at):"")+btn("Duplicar",'data-copy-template="'+h(t.id)+'"')+(t.portal_published_at?"":btn("Arquivar",'data-archive-template="'+h(t.id)+'"'))+'</div></article>').join("")||'<p class="pf-muted">Nenhum modelo.</p>')+'</section>').join("");
   }
   function duplicateModel(t){return {kind:t.kind,title:t.title.slice(0,87)+" (cópia)",service_id:t.service_id||"",category_id:t.category_id||"",fields:structuredClone(t.fields)};}
   function bindTemplates(target,rows,ctx,refresh,modal=null){
     target.querySelectorAll("[data-template]").forEach(b=>b.onclick=()=>editor(rows.find(r=>r.id===b.dataset.template),ctx,refresh));
+    target.querySelectorAll("[data-publication-template]").forEach(b=>b.onclick=()=>locked(target,async()=>{
+      const t=rows.find(r=>r.id===b.dataset.publicationTemplate);if(!t||t.kind!=="anamnesis")return;
+      const published=!t.portal_published_at;
+      if(!confirm(published?"Publicar esta anamnese para as clientes que ainda não preencheram? Após o envio, poderão agendar.":"Retirar a publicação? Clientes sem anamnese preenchida continuarão sem poder agendar até que uma ficha esteja disponível."))return;
+      await ctx.api("template_publish",{id:t.id,revision:t.revision,published});modal?.close();await refresh();
+    }));
     target.querySelectorAll("[data-copy-template]").forEach(b=>b.onclick=()=>editor(duplicateModel(rows.find(r=>r.id===b.dataset.copyTemplate)),ctx,refresh));
     target.querySelectorAll("[data-new-kind]").forEach(b=>b.onclick=()=>editor({...blankModel(b.dataset.newKind),category_id:ctx.defaultCategory||""},ctx,refresh));
     target.querySelectorAll("[data-archive-template]").forEach(b=>b.onclick=()=>locked(target,async()=>{if(!confirm("Arquivar o modelo? As fichas anteriores serão mantidas."))return;const t=rows.find(r=>r.id===b.dataset.archiveTemplate);await ctx.api("template_archive",{id:t.id,revision:t.revision});modal?.close();await refresh()}));
@@ -309,7 +329,7 @@
   function directoryRows(data){
     return data.records.length?data.records.map(r=>'<article class="pf-directory-record"><div class="pf-directory-identity"><strong>'+h(r.client_name)+'</strong><div>'+h(r.title)+'</div><small>'+h([r.category_title,r.service_name].filter(Boolean).join(" · "))+(r.appointment_date?" · Atendimento em "+day(r.appointment_date):"")+'</small><small>Registrada em '+day(r.submitted_at||r.created_at)+' · Versão '+h(r.template_revision)+'</small></div><div class="pf-directory-status"><span class="pf-status pf-status-'+h(r.status)+'">'+h(deskStatus[r.status])+'</span>'+(r.kind==="technical"&&r.status==="submitted"?'<small>'+(r.shared?"Compartilhada":"Privada")+'</small>':"")+'</div><div class="pf-directory-actions">'+
       (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":r.kind==="photos"?"Consultar fotos":"Consultar respostas",'data-directory-open="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
-      (r.status==="pending"?btn("Cancelar",'data-directory-cancel="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
+      (r.status==="pending"&&!r.portal_publication?btn("Cancelar",'data-directory-cancel="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
       '</div></article>').join(""):'<p class="pf-muted pf-directory-empty">Nenhuma ficha encontrada.</p>';
   }
   function newRecordTitle(kind){return kind==="anamnesis"?"Solicitar anamnese":kind==="customer_form"?"Solicitar ficha":kind==="technical"?"Nova ficha técnica":"Novo registro fotográfico"}
@@ -370,7 +390,7 @@
       if(!current())return;
       const mine=++generation,kind=deskState.kind,query={kind,search:deskState.search,status:deskState.status,category_id:deskState.category_id,offset:deskState.offset};
       root.querySelectorAll("[data-desk-tab]").forEach(b=>{const on=b.dataset.deskTab===kind;b.setAttribute("aria-pressed",String(on));b.classList.toggle("primary",on)});
-      if(kind==="models")body.innerHTML='<h2>Modelos de fichas</h2>'+field("Categoria",select("model_category",[["","Todas"]],""))+'<p class="pf-muted">Edite perguntas, obrigatoriedade, opções, produtos e fotos. Fichas já registradas não são alteradas.</p><div data-desk-results role="status">Carregando modelos…</div><p class="pf-error" role="alert" hidden></p>';
+      if(kind==="models")body.innerHTML='<h2>Modelos de fichas</h2>'+field("Categoria",select("model_category",[["","Todas"]],""))+'<p class="pf-muted">Publique a anamnese para as clientes. Alterações no modelo atualizam as anamneses pendentes; fichas já enviadas permanecem no histórico.</p><div data-desk-results role="status">Carregando modelos…</div><p class="pf-error" role="alert" hidden></p>';
       else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Primeiro agendamento",'data-desk-first-booking')+btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
         field("Buscar cliente, ficha ou serviço",'<input type="search" name="search" maxlength="120" value="'+h(deskState.search)+'" placeholder="Nome ou procedimento">')+
         field("Situação",select("status",[["","Todas"],...Object.entries(deskStatus)],deskState.status))+field("Categoria",select("category_id",[["","Todas"]],""))+'<button class="btn" type="submit">Buscar</button></form><div data-desk-results role="status">Carregando fichas…</div><p class="pf-error" role="alert" hidden></p>';
