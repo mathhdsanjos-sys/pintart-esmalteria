@@ -22,8 +22,12 @@ Deno.serve(async req=>{
  const sent=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",headers:{"api-key":Deno.env.get("PINTART_BREVO_API_KEY")!,"Content-Type":"application/json"},body:JSON.stringify({sender:{name:"Pintart Esmalteria",email:"pintartesmalteriaa@gmail.com"},to:[{email:r.recipient}],subject:"Pintart | Confirme sua senha",textContent:"Seu código de confirmação é "+r.pin+". Ele vale por 10 minutos. Não compartilhe. Se não fez a solicitação, ignore esta mensagem."}),signal:AbortSignal.timeout(8000)});
  if(!sent.ok)return reply({error:true});
  }
- if((r.pin&&r.recipient)||r.waiting===true)return reply({waiting:true,status:"code_required"});
- const allowed=new Set(["invalid_data","invalid_credentials","not_registered","already_registered","rate_limited","contact_studio","invalid_code","recovery_invalid_code","recovery_invalid_data","weak_password"]);
+ if((r.pin&&r.recipient)||r.waiting===true){
+  // Return only the server-produced masked hint; never return the recipient or code.
+  const hint=typeof r.recipient_hint==="string" && /^[a-z0-9_.+%-]{1,2}•••@[a-z0-9-]•••\.[a-z]{2,}$/.test(r.recipient_hint) ? r.recipient_hint : undefined;
+  return reply({waiting:true,status:"code_required",...(a.action==="send"&&a.recovery===true&&hint?{recipient_hint:hint,cooldown:r.cooldown===true}:{})});
+ }
+ const allowed=new Set(["invalid_data","invalid_credentials","not_registered","already_registered","rate_limited","contact_studio","invalid_code","recovery_invalid_code","recovery_invalid_data","recovery_unconfirmed","weak_password"]);
  return reply({ok:false,status:allowed.has(r.status)?r.status:"invalid_data"});
  }catch{return reply({error:true})}
 });

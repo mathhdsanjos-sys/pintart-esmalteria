@@ -104,7 +104,7 @@
  async function passwordAccess(action,cpf,password="",pin="",extra={}){
    const result=await http("/functions/v1/pintart-password-access",{...extra,action,cpf:String(cpf).replace(/[^0-9]/g,""),password,pin});
    if(result?.waiting){
-     if(action==="send")return true;
+     if(action==="send")return {recipientHint:typeof result.recipient_hint==="string"?result.recipient_hint:"",cooldown:result.cooldown===true};
      const err=Error("Confira seu e-mail e informe o código de confirmação. Ele vale por 10 minutos.");
      err.firstAccessPending=true;throw err;
    }
@@ -112,7 +112,8 @@
    if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token||"")){
      const messages={
        invalid_data:"Confira os dados informados.",
-       invalid_credentials:action==="confirm"?"Código inválido ou expirado. Solicite outro código.":"CPF ou senha incorretos. Se ainda não criou sua senha, use Primeiro acesso.",
+       invalid_credentials:action==="confirm"?"Código inválido ou expirado. Solicite outro código.":action==="send"?"Não foi possível confirmar o cadastro. Confira os dados ou use Primeiro acesso ou cadastro.":"CPF ou senha incorretos. Se ainda não criou sua senha, use Primeiro acesso.",
+       recovery_unconfirmed:"Não foi possível confirmar o cadastro com esses dados. Confira os dados, use outra opção ou faça seu cadastro se ainda não tiver um.",
        already_registered:"Este CPF já possui cadastro. Use Primeiro acesso ou Esqueci minha senha.",
        rate_limited:"Muitas tentativas. Aguarde antes de tentar novamente.",
        contact_studio:"Não foi possível confirmar o cadastro. Fale com o estúdio.",
@@ -125,7 +126,7 @@
    try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}
  }
  async function loginPassword(cpf,password){await logout();return passwordAccess("login",cpf,password)}
- async function sendPasswordCode(cpf){return passwordAccess("send",cpf)}
+ async function sendPasswordCode(cpf,extra={}){return passwordAccess("send",cpf,"","",extra)}
  async function confirmPassword(cpf,password,pin){await logout();return passwordAccess("confirm",cpf,password,pin)}
  async function loginStudent(cpf,password,code){
    const result=await loginPassword(cpf,password);

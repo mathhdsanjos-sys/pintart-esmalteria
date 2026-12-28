@@ -108,15 +108,32 @@
      if(v.get("access_kind")==="existing")passwordPage(false,id);else if(v.get("access_kind")==="new")void registrationPage(id);
    };
  }
- function passwordPage(recovery,cpf="",sent=false,message="",fromRegistration=false){
+ function passwordPage(recovery,cpf="",sent=false,message="",fromRegistration=false,delivery={}){
    if(busy&&!sent&&!fromRegistration)return;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+(recovery?'Recuperar senha':'Crie sua senha')+'</h1><p class="muted">'+(sent?'Se o CPF estiver cadastrado com um e-mail válido, você receberá um código de seis dígitos. Se não receber, confirme seus dados com a Raquel.':'Informe seu CPF para receber um código no e-mail cadastrado.')+'</p><form id="password-flow" method="post" autocomplete="on" data-native-auth>'+(sent?'<div class="field"><label for="password-code">Código de confirmação</label><input id="password-code" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div>'+cpfField(true)+passwordField(true)+confirmField():cpfField())+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button type="submit" class="btn primary">'+(sent?'Salvar senha e entrar':'Enviar código')+'</button>'+(sent?'<button class="btn" type="button" id="resend-password">Solicitar outro código</button>':'')+'<button class="btn" type="button" id="back-password">Voltar</button></form></section></div>';
-   const form=root.querySelector("form");form.elements.cpf.value=cpf;
+   const identity=recovery&&!sent?'<fieldset class="first-access-options"><legend>Como você quer confirmar seu cadastro?</legend><label class="first-access-option"><input type="radio" name="recovery_method" value="email" checked><span><strong>Sei meu e-mail cadastrado</strong><small>Confirme o e-mail para solicitar o código.</small></span></label><label class="first-access-option"><input type="radio" name="recovery_method" value="details"><span><strong>Não lembro meu e-mail</strong><small>Confirme a data de nascimento e o final do celular cadastrado.</small></span></label></fieldset><fieldset id="recovery-email-fields" class="field"><label for="recovery-email">E-mail cadastrado</label><input id="recovery-email" name="recovery_email" type="email" maxlength="254" autocomplete="email" required></fieldset><fieldset id="recovery-details-fields" class="field" hidden disabled>'+birthFields()+'<label for="recovery-phone-last4">Últimos 4 dígitos do celular cadastrado</label><input id="recovery-phone-last4" name="phone_last4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="1234" required></fieldset><p class="small muted">Por segurança, o código de 6 dígitos será enviado apenas ao e-mail registrado no estúdio. Se não tiver mais acesso ao e-mail, fale com a Raquel para atualizar o cadastro.</p>':'';
+   const intro=sent?(delivery.recipientHint?(delivery.cooldown?'Código já solicitado para ':'Enviamos um código de seis dígitos para ')+'<strong>'+e(delivery.recipientHint)+'</strong>. O código vale por 10 minutos. Confira também o spam.':'Se o CPF estiver cadastrado com um e-mail válido, você receberá um código de seis dígitos. Se não receber, confirme seus dados com a Raquel.'):(recovery?'Informe seu CPF e confirme seus dados para recuperar o acesso.':'Informe seu CPF para receber um código no e-mail cadastrado.');
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+(recovery?'Recuperar senha':'Crie sua senha')+'</h1><p class="muted">'+intro+'</p><form id="password-flow" method="post" autocomplete="on" data-native-auth>'+(sent?'<div class="field"><label for="password-code">Código de confirmação</label><input id="password-code" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div>'+cpfField(true)+passwordField(true)+confirmField():cpfField()+identity)+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button type="submit" class="btn primary">'+(sent?'Salvar senha e entrar':'Enviar código por e-mail')+'</button>'+(sent?'<button class="btn" type="button" id="resend-password">Solicitar outro código</button>':'')+(recovery&&!sent?'<button class="btn" type="button" id="create-from-recovery">Ainda não tenho cadastro</button>':'')+'<button class="btn" type="button" id="back-password">Voltar</button></form></section></div>';
+   const form=root.querySelector("#password-flow");form.elements.cpf.value=cpf;
+   if(recovery&&!sent){
+     const email=form.querySelector("#recovery-email-fields"),details=form.querySelector("#recovery-details-fields");
+     const sync=()=>{const byEmail=form.elements.recovery_method.value==="email";email.hidden=email.disabled=!byEmail;details.hidden=details.disabled=byEmail;email.style.display=byEmail?"":"none";details.style.display=byEmail?"none":"";};
+     form.querySelectorAll('[name="recovery_method"]').forEach(el=>el.addEventListener("change",sync));sync();
+     form.querySelector("#create-from-recovery").onclick=()=>{if(!busy)void registrationPage(form.elements.cpf.value)};
+   }
    root.querySelector("#back-password").onclick=()=>{if(!busy)loginPage()};
    root.querySelector("#resend-password")?.addEventListener("click",()=>{if(!busy)passwordPage(recovery,form.elements.cpf.value,false)});
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      const id=cpfValue(f.get("cpf"));
-     if(!sent){await api.sendPasswordCode(id);passwordPage(recovery,id,true);return}
+     if(!sent){
+       let extra={};
+       if(recovery){
+         const method=String(f.get("recovery_method")||"");
+         if(method==="email")extra={recovery:true,recovery_method:"email",recovery_email:String(f.get("recovery_email")||"").trim()};
+         else if(method==="details"){const last4=String(f.get("phone_last4")||"");if(!/^[0-9]{4}$/.test(last4))throw Error("Informe somente os quatro últimos dígitos do celular.");extra={recovery:true,recovery_method:"details",birth:birthValue(f),phone_last4:last4};}
+         else throw Error("Escolha como deseja confirmar seu cadastro.");
+       }
+       const info=await api.sendPasswordCode(id,extra);passwordPage(recovery,id,true,"",false,info||{});return
+     }
      if(id!==cpfValue(cpf))throw Error("O CPF foi alterado. Solicite outro código para este CPF.");
      catalog=await api.confirmPassword(id,checkPassword(f),f.get("pin"));await showPage();
    })};

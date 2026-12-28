@@ -1,0 +1,34 @@
+BEGIN;
+DO $qa$
+DECLARE cid text:='qa-recovery-'||gen_random_uuid()::text; doc text:='52998224725'; missing_doc text:='11144477735'; ph text; em text; a jsonb; r jsonb; previous_code bytea; 
+BEGIN
+ IF exists(select 1 from pintart_private.customer_details where cpf in (doc,missing_doc)) then raise exception 'QA identifier already used';end if;
+ select '+5547'||n::text into ph from generate_series(999900100,999900199) n where not exists(select 1 from pintart_core.clients c where c.phone='+5547'||n::text) limit 1;
+ em:='matheus.qa-'||gen_random_uuid()::text||'@example.com';
+ insert into pintart_core.clients(id,name,email,phone,birth_date,cashback,no_show_count,consent) values(cid,'QA fixture',em,ph,date '1990-04-12',0,0,true);
+ insert into pintart_private.customer_details(client_id,cpf) values(cid,doc);
+ a:=jsonb_build_object('cpf',doc,'action','send','recovery',true,'recovery_method','details','origin_ip','192.0.2.147','birth','1990-04-12','phone_last4',right(ph,4));
+ r:=public.pintart_password_access(a-'birth'-'phone_last4');
+ IF r->>'status' is distinct from 'recovery_unconfirmed' OR r?'recipient_hint' OR r?'pin' THEN raise exception 'Unauthenticated hint exposed';END IF;
+ r:=public.pintart_password_access(a||jsonb_build_object('birth','1991-01-01'));
+ IF r->>'status' is distinct from 'recovery_unconfirmed' OR r?'recipient_hint' OR r?'pin' THEN raise exception 'Wrong birth accepted';END IF;
+ r:=public.pintart_password_access(a||jsonb_build_object('phone_last4','0000'));
+ IF r->>'status' is distinct from 'recovery_unconfirmed' OR r?'recipient_hint' OR r?'pin' THEN raise exception 'Wrong phone accepted';END IF;
+ r:=public.pintart_password_access(a||jsonb_build_object('cpf',missing_doc));
+ IF r->>'status' is distinct from 'recovery_unconfirmed' OR r?'recipient_hint' OR r?'pin' THEN raise exception 'Unknown customer not handled';END IF;
+ r:=public.pintart_password_access(a||jsonb_build_object('recovery_method','email','recovery_email','not-matching@example.com'));
+ IF r->>'status' is distinct from 'recovery_unconfirmed' OR r?'recipient_hint' OR r?'pin' THEN raise exception 'Different email accepted';END IF;
+ r:=public.pintart_password_access(a);
+ IF r->>'recipient_hint' is distinct from 'ma•••@e•••.com' OR r->>'recipient' is distinct from em OR coalesce(r->>'pin','')!~'^[0-9]{6}$' THEN raise exception 'Correct identity recovery failed';END IF;
+ select digest into previous_code from pintart_private.customer_password_codes where client_id=cid;
+ r:=public.pintart_password_access(a);
+ IF r->>'recipient_hint' is distinct from 'ma•••@e•••.com' OR r->'cooldown' is distinct from 'true'::jsonb OR r?'pin' THEN raise exception 'Cooldown should not generate new code';END IF;
+ IF previous_code is distinct from (select digest from pintart_private.customer_password_codes where client_id=cid) THEN raise exception 'Cooldown changed code';END IF;
+ r:=public.pintart_password_access((a-'birth'-'phone_last4')||jsonb_build_object('recovery_method','email','recovery_email',upper(em)));
+ IF r->>'recipient_hint' is distinct from 'ma•••@e•••.com' OR r->'cooldown' is distinct from 'true'::jsonb THEN raise exception 'Matching registered email failed';END IF;
+ r:=public.pintart_password_access(a-'recovery'-'birth'-'phone_last4');
+ IF r->'waiting' is distinct from 'true'::jsonb OR r?'recipient_hint' THEN raise exception 'Legacy first access disclosure';END IF;
+ IF has_function_privilege('anon','public.pintart_password_access(jsonb)','EXECUTE') OR has_function_privilege('authenticated','public.pintart_password_access(jsonb)','EXECUTE') THEN raise exception 'Direct RPC grants exposed';END IF;
+END $qa$;
+SELECT 'Recovery identity matching, masking, cooldown and private RPC checks passed; no email dispatched' result;
+ROLLBACK;
