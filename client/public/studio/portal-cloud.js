@@ -117,7 +117,7 @@
        rate_limited:"Muitas tentativas. Aguarde antes de tentar novamente.",
        contact_studio:"Não foi possível confirmar o cadastro. Fale com o estúdio.",
        invalid_code:"Código incorreto ou expirado. Solicite outro código.",
-       weak_password:"Escolha uma senha de 12 a 128 caracteres que não seja apenas números."
+       weak_password:"Escolha uma senha de 8 a 128 caracteres, incluindo letras."
      };
      const err=Error(messages[result?.status]||"Não foi possível confirmar os dados.");err.accessStatus=result?.status;err.firstAccessPending=action==="signup"&&result?.status==="invalid_code";throw err;
    }

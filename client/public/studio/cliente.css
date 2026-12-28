@@ -513,3 +513,13 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .customer-passkey-settings [hidden]{display:none!important}
 .customer-passkey-settings .actions{flex-wrap:wrap;gap:10px}
 .customer-passkey-settings button{min-height:44px;white-space:normal;max-width:100%}
+
+/* Customer password visibility, with an independent 44px tap target and no layout shift. */
+#customer-app .auth-card .password-control{position:relative;min-width:0;width:100%}
+#customer-app .auth-card .password-control input{width:100%;min-height:50px;padding-right:58px}
+#customer-app .auth-card .password-visibility{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--navy);cursor:pointer;box-shadow:none}
+#customer-app .auth-card .password-visibility:hover{background:var(--bg)}
+#customer-app .auth-card .password-visibility:focus-visible{outline:2px solid var(--pt-focus);outline-offset:-2px}
+#customer-app .auth-card .password-visibility svg{pointer-events:none}
+#customer-app .auth-card .password-visibility-slash{display:none}
+#customer-app .auth-card .password-visibility[aria-pressed="true"] .password-visibility-slash{display:block}

@@ -1,7 +1,7 @@
 begin;
 do $test$
 declare cid text:='password-test-a'; cpf text:='52998224725'; a jsonb; r jsonb; otp text; oldtoken text; token text;
- pw text:='Senha-de-teste-2026'; pw2 text:='Outra-senha-teste-2026';
+ pw text:='Senha123'; pw2 text:='Outra456';
 begin
  if exists(select 1 from pintart_core.clients where id=cid) then raise exception 'Fixture collision';end if;
  if has_function_privilege('anon','public.pintart_password_access(jsonb)','execute') or has_function_privilege('authenticated','public.pintart_password_access(jsonb)','execute') or not has_function_privilege('service_role','public.pintart_password_access(jsonb)','execute') then raise exception 'Permissions';end if;
@@ -13,6 +13,10 @@ begin
  if r?'token' then raise exception 'Login before activation';end if;
  r:=public.pintart_password_access(a||jsonb_build_object('action','send'));
  otp:=r->>'pin';if otp is null or r->>'recipient'<>'password-test@example.com' then raise exception 'Code not issued';end if;
+ r:=public.pintart_password_access(a||jsonb_build_object('action','confirm','password','Senha12','pin',otp));
+ if r->>'status'<>'weak_password' then raise exception 'Seven character password passed';end if;
+ r:=public.pintart_password_access(a||jsonb_build_object('action','confirm','password','12345678','pin',otp));
+ if r->>'status'<>'weak_password' then raise exception 'Numeric-only password passed';end if;
  r:=public.pintart_password_access(a||jsonb_build_object('action','confirm','password',pw,'pin',case when otp='000000' then '999999' else '000000' end));
  if r?'token' then raise exception 'Wrong code accepted';end if;
  r:=public.pintart_password_access(a||jsonb_build_object('action','confirm','password',pw,'pin',otp));
