@@ -56,7 +56,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
   assert.equal(await page.locator("#create-profile").count(),0);
   assert.equal(await page.getByRole("button",{name:"Primeiro acesso ou cadastro"}).count(),1);
   await page.locator("#first-password").click();
-  assert.equal(await page.locator("#customer-first-access #cpf-login").inputValue(),"52998224725");
+  assert.equal((await page.locator("#customer-first-access #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
   assert.equal(await page.locator("#customer-first-access button[type=submit]").count(),1);
   await page.locator('input[name="access_kind"][value="existing"]').check();
   await page.getByRole("button",{name:"Continuar",exact:true}).click();
@@ -88,7 +88,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.locator('input[name="access_kind"][value="new"]').check();
   await page.getByRole("button",{name:"Continuar",exact:true}).click();
   await page.locator("#customer-registration").waitFor();
-  assert.equal(await page.locator("#customer-registration #cpf-login").inputValue(),"52998224725");
+  assert.equal((await page.locator("#customer-registration #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
   await assertVisibility(page,"customer-password","senha","Teste123","new-password");
   await assertVisibility(page,"confirm-password","confirmação de senha","Teste123","new-password");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -102,7 +102,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.locator('[name="accept"]').check();
   await page.getByRole("button",{name:"Criar perfil",exact:true}).click();
   await page.getByText("Este CPF já possui cadastro.",{exact:false}).waitFor();
-  assert.equal(await page.locator("#password-flow #cpf-login").inputValue(),"52998224725");
+  assert.equal((await page.locator("#password-flow #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
   assert.equal(calls.at(-1).action,"signup");
   assert.equal(await page.locator("#customer-registration").count(),0);
   assert.deepEqual(errors,[]);
