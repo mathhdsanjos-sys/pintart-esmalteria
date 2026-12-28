@@ -611,8 +611,8 @@ async function simpleCustomerPushInteractions(page){
      if(action==="subscribe"){st.categories=args.categories;return {ok:true}}
      throw Error("A cliente não deve editar preferências nem disparar testes.");
    };
-   window.PintartPortal.relationship=async action=>{
-     if(action==="read_all")st.unread=0;
+   window.PintartPortal.relationship=async (action,args={})=>{
+     if(action==="read"&&args.id==="n")st.unread=0;
      return {unread:st.unread,rows:[{id:"n",title:"Horário disponível",message:"Aviso fictício",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z",read_at:st.unread?null:"2026-12-27T20:00:00Z"}]};
    };
    window.PINTART_CONFIG={url:location.origin,publishableKey:"fixture"};
@@ -639,7 +639,7 @@ async function simpleCustomerPushInteractions(page){
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.subscriptions),1);
  assert.equal(await push.getByRole("button").count(),1);
- await page.locator("[data-notice-read-all]").click();await badge.waitFor({state:"hidden"});
+ await page.locator('[data-notice-read="n"]').click();await badge.waitFor({state:"hidden"});
  assert.equal(await bell.getAttribute("aria-label"),"Notificações");
  await page.locator(".customer-menu-back button").click();
  assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
