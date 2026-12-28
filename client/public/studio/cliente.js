@@ -775,7 +775,7 @@
    if(booking){
      booking.hidden=!fresh.self_booking_allowed;
      const week=portal.querySelector("#customer-week");if(week)week.hidden=!fresh.self_booking_allowed;
-     if(!fresh.self_booking_allowed){quote=null;const slots=portal.querySelector("#customer-slots");if(slots){slots.dispatchEvent(new Event("pintart-clear-booking-results"));slots.innerHTML="";}}
+     if(!fresh.self_booking_allowed){quote=null;const slots=portal.querySelector("#customer-slots");if(slots){slots.pintartClearBookingResults?.();slots.innerHTML="";}}
    }
    portal.querySelectorAll("[data-reschedule]").forEach(el=>el.hidden=!fresh.self_booking_allowed);
  }
@@ -1324,7 +1324,7 @@ const AlbumTabs=(()=>{
      const bookingStatus=text=>{if(status)status.textContent=text;};
      const setWait=visible=>{if(waitPanel){waitPanel.hidden=!visible;waitPanel.disabled=!visible;}};
      const resetQuote=()=>{quote=null;parkAgenda();slots.innerHTML="";setWait(false);bookingStatus("");};
-     slots.addEventListener("pintart-clear-booking-results",parkAgenda);
+     slots.pintartClearBookingResults=()=>{parkAgenda();setWait(false);bookingStatus("");};
      const week=root.querySelector("#customer-week"),weekDays=week.querySelector("#customer-week-days"),weekStatus=week.querySelector("#customer-week-status");
      let weekAnchor=catalog.today,weekEpoch=0,weekKey="",weekTimer=null,weekChoice=null,weekBusy=false;
      const weekVisible=()=>f.isConnected&&!f.hidden&&!normalPanel.hidden&&!root.querySelector(".customer-grid")?.hidden&&!document.hidden&&api.hasSession();
