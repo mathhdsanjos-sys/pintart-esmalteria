@@ -5,7 +5,7 @@ function helpers(stub,confirm=()=>true){
  const env={window:{stub},Date,Intl,structuredClone,crypto:globalThis.crypto,confirm};
  const src=forms.replace('function dialog(title,markup,actions=""){','function dialog(title,markup,actions=""){return window.stub(title,markup,actions);')
   .replace('async function locked(d,fn){','async function locked(d,fn){return fn();')
-  .replace('window.PintartForms=Object.freeze({','window.testHelpers={startNew,firstBookingSetting,newCategory,categoryOptions,categoryMatches,templateList,bookingRequirement,isCustomerForm,openCustomer};window.PintartForms=Object.freeze({');
+  .replace('window.PintartForms=Object.freeze({','window.testHelpers={startNew,firstBookingSetting,newCategory,categoryOptions,categoryMatches,templateList,bookingRequirement,isCustomerForm,openCustomer,bindTemplates};window.PintartForms=Object.freeze({');
  vm.runInNewContext(src,env);return env.window.testHelpers;
 }
 test('only customer-fillable forms include the optional booking prerequisite',async()=>{
@@ -51,4 +51,27 @@ test('operational backup keeps old inventories valid and includes the new catego
  const old=env.window.testKeys({schemaVersion:12,baseSchemaVersion:11,records:{}});
  const current=env.window.testKeys({schemaVersion:12,baseSchemaVersion:11,records:{form_categories:[],form_first_booking_setting:[]}});
  assert.equal(old.form_categories,undefined);assert.equal(current.form_categories,'id');assert.equal(current.form_first_booking_setting,'id');
+});
+
+test('publication is explicit, reversible, limited to anamnesis and revision scoped',async()=>{
+ const button={dataset:{publicationTemplate:'a'}},calls=[],target={querySelectorAll:q=>q==='[data-publication-template]'?[button]:[]};
+ const h=helpers(()=>{}),row={id:'a',kind:'anamnesis',title:'Anamnese',fields:[],revision:2},ctx={services:[],api:async(action,args)=>calls.push([action,args])};
+ const survey={id:'s',kind:'customer_form',title:'Pesquisa',fields:[],revision:1};
+ assert.match(h.templateList([row,survey],ctx),/Não publicada/);
+ assert.equal((h.templateList([row,survey],ctx).match(/data-publication-template/g)||[]).length,1);
+ h.bindTemplates(target,[row,survey],ctx,async()=>{});
+ await button.onclick();assert.equal(calls[0][0],'template_publish');assert.equal(calls[0][1].id,'a');assert.equal(calls[0][1].revision,2);assert.equal(calls[0][1].published,true);
+ row.portal_published_at='2026-12-28T15:00:00Z';
+ assert.match(h.templateList([row],ctx),/Publicada no portal/);assert.match(h.templateList([row],ctx),/Retirar publicação/);
+ await button.onclick();assert.equal(calls[1][1].published,false);
+});
+test('mandatory anamnesis has distinct waiting-publication and ready-to-fill notices',()=>{
+ const start=portal.indexOf(' function applyCustomerBookingAccess('),end=portal.indexOf(' function startLiveDisplayOrder(',start),description={},link={},gate={querySelector:s=>s==='p'?description:link},booking={},special={hidden:false,querySelector:()=>({})},paths={},normal={hidden:true};
+ const nodes={'#anamnesis-booking-note':gate,'#customer-booking':booking,'.booking-paths':paths,'#customer-special':special,'#customer-booking-panel':normal};
+ const env={catalog:{},quote:{},portal:{querySelector:s=>nodes[s],querySelectorAll:()=>[]}};vm.runInNewContext(portal.slice(start,end)+';this.apply=applyCustomerBookingAccess;',env);
+ env.apply({self_booking_allowed:false,anamnesis_required:true,anamnesis_available:false},env.portal);
+ assert.equal(booking.hidden,true);assert.equal(paths.hidden,true);assert.equal(special.hidden,true);assert.equal(normal.hidden,false);assert.equal(link.hidden,true);assert.match(description.textContent,/aguarda publicação/);
+ env.apply({self_booking_allowed:false,anamnesis_required:true,anamnesis_available:true},env.portal);
+ assert.equal(link.hidden,false);assert.match(link.textContent,/Preencher minha anamnese/);assert.match(description.textContent,/preencher e enviar/);
+ env.apply({self_booking_allowed:true,anamnesis_required:false,anamnesis_available:false},env.portal);assert.equal(booking.hidden,false);assert.equal(gate.hidden,true);assert.equal(paths.hidden,false);
 });
