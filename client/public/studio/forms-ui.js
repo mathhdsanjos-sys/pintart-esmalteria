@@ -16,6 +16,7 @@
   const btn=(label,attr="",primary=false)=>'<button type="button" class="btn '+(primary?"primary":"")+'" '+attr+'>'+h(label)+'</button>';
   const options=(arr,value)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+h(v)+'"'+(String(v)===String(value??"")?" selected":"")+'>'+h(l)+'</option>'}).join("");
   const check=(name,label,on)=>'<label class="pf-check"><input type="checkbox" name="'+h(name)+'"'+(on?" checked":"")+'><span>'+h(label)+'</span></label>';
+  const bookingRequirement=()=>check("require_before_booking","Exigir preenchimento da anamnese antes de novos agendamentos",false);
   const field=(label,content)=>'<label class="pf-label"><span>'+h(label)+'</span>'+content+'</label>';
   const txt=(name,val="",max=150)=>'<input type="text" name="'+h(name)+'" maxlength="'+max+'" value="'+h(val)+'">';
   const select=(name,arr,val)=>'<select name="'+h(name)+'">'+options(arr,val)+'</select>';
@@ -200,11 +201,11 @@
     const chosen=(initial?models.find(t=>t.kind==="technical"&&t.service_id===initial.service):null)||models.find(t=>t.kind===(appointmentId?"technical":"anamnesis")&&!t.service_id)||models[0];
     const latest=rows.find(r=>r.kind==="anamnesis"&&r.status==="submitted"),pending=rows.some(r=>r.kind==="anamnesis"&&r.status==="pending");let due="";
     if(latest){const local=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date(latest.submitted_at)),[y,m,dd]=local.split("-").map(Number),target=new Date(Date.UTC(y,m-1+6,1)),last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();target.setUTCDate(Math.min(dd,last));due=day(target.toISOString().slice(0,10))}
-    const d=dialog("Fichas · "+client.name,'<p class="pf-muted">'+(pending?"Anamnese aguardando preenchimento":latest?"Última anamnese: "+day(latest.submitted_at)+" · renovação: "+due:"Nenhuma anamnese preenchida")+'</p><div class="pf-create">'+field("Modelo",select("template_id",models.map(t=>[t.id,kinds[t.kind]+" · "+t.title]),chosen?.id))+field("Atendimento / procedimento",select("appointment_id",[["","Selecione o atendimento"]],""))+btn("Enviar / iniciar ficha",'data-create',true)+btn("Modelos de fichas",'data-models')+'</div>'+Object.keys(kinds).map(k=>section(kinds[k])+recordRows(rows.filter(r=>r.kind===k),true)).join(""));
+    const d=dialog("Fichas · "+client.name,'<p class="pf-muted">'+(pending?"Anamnese aguardando preenchimento":latest?"Última anamnese: "+day(latest.submitted_at)+" · renovação: "+due:"Nenhuma anamnese preenchida")+'</p><div class="pf-create">'+field("Modelo",select("template_id",models.map(t=>[t.id,kinds[t.kind]+" · "+t.title]),chosen?.id))+'<div data-pf-booking-requirement>'+bookingRequirement()+'</div>'+field("Atendimento / procedimento",select("appointment_id",[["","Selecione o atendimento"]],""))+btn("Enviar / iniciar ficha",'data-create',true)+btn("Modelos de fichas",'data-models')+'</div>'+Object.keys(kinds).map(k=>section(kinds[k])+recordRows(rows.filter(r=>r.kind===k),true)).join(""));
     const template=d.querySelector('[name="template_id"]'),appointment=d.querySelector('[name="appointment_id"]'),create=d.querySelector("[data-create]");
-    function sync(selected=appointment.value){const t=models.find(t=>t.id===template.value);appointment.closest("label").hidden=t?.kind==="anamnesis";appointment.innerHTML=appointmentOptions(ctx,cid,t,selected);create.textContent=t?.kind==="anamnesis"?"Solicitar preenchimento à cliente":"Iniciar ficha";}
+    function sync(selected=appointment.value){const t=models.find(t=>t.id===template.value);appointment.closest("label").hidden=t?.kind==="anamnesis";const gate=d.querySelector("[data-pf-booking-requirement]");gate.hidden=t?.kind!=="anamnesis";if(gate.hidden)gate.querySelector("input").checked=false;appointment.innerHTML=appointmentOptions(ctx,cid,t,selected);create.textContent=t?.kind==="anamnesis"?"Solicitar preenchimento à cliente":"Iniciar ficha";}
     template.onchange=()=>sync();sync(appointmentId);
-    create.onclick=()=>locked(d,async()=>{const t=models.find(t=>t.id===template.value);if(!t)throw Error("Crie um modelo primeiro.");if(t.kind==="anamnesis"&&!confirm("Solicitar o preenchimento de uma nova anamnese a esta cliente?"))return;if(t.kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento compatível.");const r=await api("create",{template_id:template.value,appointment_id:appointment.value});d.close();if(t.kind==="anamnesis")await adminClient(ctx,cid);else fillRecord(withContext(r,ctx,cid),api,true,()=>adminClient(ctx,cid));});
+    create.onclick=()=>locked(d,async()=>{const t=models.find(t=>t.id===template.value);if(!t)throw Error("Crie um modelo primeiro.");if(t.kind==="anamnesis"&&!confirm("Solicitar o preenchimento de uma nova anamnese a esta cliente?"))return;if(t.kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento compatível.");const r=await api("create",{template_id:template.value,appointment_id:appointment.value,require_before_booking:t.kind==="anamnesis"&&d.querySelector('[name="require_before_booking"]').checked});d.close();if(t.kind==="anamnesis")await adminClient(ctx,cid);else fillRecord(withContext(r,ctx,cid),api,true,()=>adminClient(ctx,cid));});
     d.querySelector("[data-models]").onclick=()=>templates(ctx).catch(err=>error(d,err));
     d.querySelectorAll("[data-record-id]").forEach(b=>b.onclick=()=>{const r=withContext(rows.find(r=>r.id===b.dataset.recordId),ctx,cid),back=()=>adminClient(ctx,cid);if(r.status==="pending")fillRecord(r,api,true,back);else recordView(r,api,true,back)});
     d.querySelectorAll("[data-cancel-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{if(!confirm("Cancelar a ficha pendente?"))return;await api("cancel",{id:b.dataset.cancelId});d.close();await adminClient(ctx,cid)}));
@@ -228,7 +229,7 @@
       (!models.length?'<p class="pf-muted">Crie um modelo na área Modelos de fichas antes de continuar.</p>':"")+
       field("Cliente",select("client_id",[["","Selecione a cliente"],...clients.map(c=>[c.id,c.name])],""))+
       field("Modelo",select("template_id",models.map(t=>[t.id,t.title+(t.service_id?" · "+(ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento específico"):"")]),models[0]?.id))+
-      (kind!=="anamnesis"?field("Atendimento / procedimento",select("appointment_id",[["","Selecione a cliente primeiro"]],"")):""),
+      (kind!=="anamnesis"?field("Atendimento / procedimento",select("appointment_id",[["","Selecione a cliente primeiro"]],"")):bookingRequirement()),
       btn(kind==="anamnesis"?"Enviar solicitação":"Iniciar ficha",'data-desk-create '+(!models.length?'disabled':''),true));
     const client=d.querySelector('[name="client_id"]'),model=d.querySelector('[name="template_id"]'),appointment=d.querySelector('[name="appointment_id"]');
     function sync(){if(appointment)appointment.innerHTML=appointmentOptions(ctx,client.value,models.find(t=>t.id===model.value),appointment.value);}
@@ -238,7 +239,7 @@
       const t=models.find(t=>t.id===model.value);if(!t)throw Error("Selecione um modelo.");
       if(kind!=="anamnesis"&&!appointment.value)throw Error("Selecione um atendimento compatível.");
       if(kind==="anamnesis"&&!confirm("Enviar uma nova anamnese para preenchimento por "+clients.find(c=>c.id===cid).name+"?"))return;
-      const api=(action,args={})=>ctx.api(action,{...args,client_id:cid}),r=await api("create",{template_id:t.id,appointment_id:appointment?.value||""});
+      const api=(action,args={})=>ctx.api(action,{...args,client_id:cid}),r=await api("create",{template_id:t.id,appointment_id:appointment?.value||"",require_before_booking:kind==="anamnesis"&&d.querySelector('[name="require_before_booking"]').checked});
       d.close();
       if(kind==="anamnesis")await onChanged();
       else {await onChanged();fillRecord(withContext(r,ctx,cid),api,true,onChanged);}
