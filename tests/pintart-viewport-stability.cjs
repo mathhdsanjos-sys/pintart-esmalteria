@@ -8,7 +8,8 @@ const widths=[320,390,430,768,1280,1440];
 const modules=["rules.js","finance-planning.js","fiscal.js","directory.js","phone.js","recurring.js","care.js","accounting.js","finance-period.js","attendance-report.js","academy.js","receipt.js","pix.js"];
 function adminFixtures(){
  const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",elements:{method:{value:"Pix",addEventListener(){}},status:{value:"A pagar",addEventListener(){}},date:{value:""}},classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []},addEventListener(){}});
- const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null},querySelectorAll(){return []}},location:{hash:"",pathname:"/studio/index.html",href:"https://pintart.invalid/studio/index.html",hostname:"pintart.invalid",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,structuredClone,console};
+ const listeners=new Map();
+ const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn)},querySelector(){return null},querySelectorAll(){return []}},location:{hash:"",pathname:"/studio/index.html",href:"https://pintart.invalid/studio/index.html",hostname:"pintart.invalid",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,structuredClone,console};
  ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
  for(const m of [...modules,"app.js"])vm.runInContext(read(m),ctx);
  const run=s=>vm.runInContext(s,ctx);
@@ -36,12 +37,44 @@ function adminFixtures(){
    const tabs=[...new Set([...base.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]))];
    for(const t of tabs){run(`tab=${JSON.stringify(t)};render()`);out.push({name:screen+"-"+t,html:nodes.get("app").innerHTML})}
  }
+ // Exercise the new directory cards with synthetic registration dates and maintenance history.
+ run('state.clients.push({id:"directory-new",name:"Nova cliente teste",birth:clientDirectoryDate().slice(0,7)+"-15",registeredAt:clientDirectoryDate().slice(0,7)+"-01",last:day(-42,clientDirectoryDate()),clientActive:true,phone:"",email:"",cashback:19,noshow:3},{id:"directory-inactive",name:"Cliente inativa teste",birth:clientDirectoryDate().slice(0,7)+"-21",last:day(-42,clientDirectoryDate()),clientActive:false,phone:"",email:"",cashback:0,noshow:0});page="clients";tab="";filter="";render()');
+ const directoryMain=nodes.get("app").innerHTML;
+ for(const key of ["active","birthdays","new","overdue"])assert.match(directoryMain,new RegExp('data-tab="'+key+'" aria-pressed="false"'));
+ assert.doesNotMatch(directoryMain,/Faltas acumuladas|Saldo de fidelidade|Manutenções próximas/);
+ out.push({name:"clients-directory",html:directoryMain});
+ for(const key of ["active","birthdays","new","overdue"]){
+   const button={dataset:{tab:key}};
+   const delegate=listeners.get("click").find(fn=>String(fn).includes("button[data-act],button[data-page],button[data-tab]"));
+   assert.ok(delegate,"O atalho deve acionar o manipulador de navegação real");
+   delegate({target:{closest:()=>button},preventDefault(){}});
+   const html=nodes.get("app").innerHTML;
+   assert.match(html,new RegExp('data-tab="'+key+'" aria-pressed="true"'));
+   assert.match(html,/Nova cliente teste/);assert.match(html,/Ver todas as clientes/);
+   if(key==="overdue"||key==="active"||key==="new")assert.doesNotMatch(html,/Cliente inativa teste/);
+   if(key==="birthdays")assert.match(html,/Cliente inativa teste/);
+   out.push({name:"clients-directory-"+key,html});
+ }
+ run('clientProfile("directory-new")');
+ assert.match(nodes.get("modal").innerHTML,/Cashback disponível/);assert.match(nodes.get("modal").innerHTML,/Faltas acumuladas/);
+ run('close();state.clients=state.clients.filter(x=>!x.id.startsWith("directory-"));tab="";filter=""');
  run('page="services";tab="";menu=false;serviceOpenCategories.add("Alongamento");serviceOpenCategories.add("Adicionais");render()');out.push({name:"services-expanded",html:nodes.get("app").innerHTML});
  run('page="dashboard";tab="";menu=true;render()');out.push({name:"menu",html:nodes.get("app").innerHTML,menu:true});
  run('page="tax";tab="taxInvoices";taxYear=today.slice(0,4);menu=false;render()');
  for(const [label,code] of [["expediente",'form("Editar expediente",businessHoursFields(state.settings),()=>{})'],["cliente",'clientForm("c")'],["servico",'serviceForm("s")'],["aprovacao","serviceApprovalForm()"],["insumo",'stockForm("p")'],["nfse-preparar",'taxInvoicePrepare("fiscal")'],["nfse-importar",'taxInvoiceImport("fiscal")'],["nfse-conferir",'taxInvoiceReview("fiscal",{key:"1".repeat(50),number:"1",competence:today,gross:150,issuerId:"00000000000000",issuerName:"Empresa fictícia",customerId:"",customerName:"Cliente fictícia"})']]){
   run(code);out.push({name:"modal-"+label,html:nodes.get("app").innerHTML,modal:nodes.get("modal").innerHTML});
  }
+ run('state.services.push({id:"paired-test",name:"Decoração de teste",cat:"Adicionais",price:6,duration:6,active:true,addonOnly:true,billingMode:"pair",addonMax:10,sharedNails:false});state.services.find(x=>x.id==="s").allowedAddons=["paired-test"];serviceForm("paired-test")');
+ const pairModal=nodes.get("modal").innerHTML;
+ assert.match(pairModal,/Máximo de pares por atendimento/);
+ assert.match(pairModal,/id="f_addonMax"[^>]*value="5"[^>]*max="5"[^>]*step="1"/);
+ assert.doesNotMatch(pairModal,/name="sharedNails"|Divide o limite de 10 unhas/);
+ out.push({name:"modal-pair-limit",html:nodes.get("app").innerHTML,modal:pairModal});
+ run('serviceForm("s")');
+ const linkedPairModal=nodes.get("modal").innerHTML;
+ assert.match(linkedPairModal,/id="f_addonLimit[0-9]+"[^>]*value="5"[^>]*max="5"[^>]*step="1"/);
+ out.push({name:"modal-linked-pair-limit",html:nodes.get("app").innerHTML,modal:linkedPairModal});
+ run('state.services=state.services.filter(x=>x.id!=="paired-test");state.services.find(x=>x.id==="s").allowedAddons=[]');
  run('page="finance";tab="installments";installmentOpenGroups.add("test-group");render()');
  assert.match(nodes.get("app").innerHTML,/data-installment-group="test-group" open/);
  assert.equal((nodes.get("app").innerHTML.match(/data-installment-group=/g)||[]).length,2);
@@ -229,6 +262,61 @@ async function serviceInteractions(page){
   assert.deepEqual(result.overflow,[],JSON.stringify({width,result}));
  }
  console.log("Serviços: navegação, busca, categorias, criação, duplicidade, formulário, arquivo, reajustes, catálogo e 19 larguras validados com dados fictícios.");
+}
+async function clientDirectoryPairInteractions(page){
+ // Real click and save interactions, with test-only data and a mocked save.
+ for(const width of [390,1280]){
+  await page.setViewportSize({width,height:844});
+  await page.evaluate(()=>{
+   close();window.savedDraft=null;StudioCloud.save=async draft=>{window.savedDraft=structuredClone(draft)};
+   StudioCloud.clientRegistrationDates=async()=>[{client_id:"history-new",registered_on:clientDirectoryDate().slice(0,7)+"-01"}];
+   clientRegistrationDates=null;clientRegistrationCheckedAt=0;clientRegistrationLoading=false;clientRegistrationFailed=false;
+   const d=clientDirectoryDate(),m=d.slice(0,7);
+   state=hydrate({settings:{professional:"Raquel",studio:"Pintart"},clients:[
+    {id:"manual-new",name:"Nova cliente teste",birth:m+"-15",registeredAt:m+"-01",last:day(-42,d),clientActive:true,phone:"",email:"",cashback:19,noshow:3},
+    {id:"inactive",name:"Cliente inativa teste",birth:m+"-21",last:day(-42,d),clientActive:false,phone:"",email:"",cashback:0,noshow:0},
+    {id:"history-new",name:"Cadastro pelo histórico",birth:"",last:"",phone:"",email:"",cashback:0,noshow:0},
+    {id:"old",name:"Cliente antiga teste",birth:"",registeredAt:day(-70,d),last:d,clientActive:true,phone:"",email:"",cashback:0,noshow:0}
+   ],services:[
+    {id:"primary",name:"Manutenção teste",cat:"Alongamento",price:100,duration:60,maintenance:21,active:true,allowedAddons:["pair"]},
+    {id:"pair",name:"Decoração por par",cat:"Adicionais",price:6,duration:6,active:true,addonOnly:true,billingMode:"pair",addonMax:8,sharedNails:false}
+   ]});
+   page="clients";tab="";filter="";render();
+  });
+  await page.waitForFunction(()=>document.querySelector("[data-client-new-count]")?.textContent==="2");
+  const names=()=>page.locator("#client-directory-results .client-name-link").allTextContents();
+  const expected={active:["Cadastro pelo histórico","Cliente antiga teste","Nova cliente teste"],birthdays:["Nova cliente teste","Cliente inativa teste"],new:["Cadastro pelo histórico","Nova cliente teste"],overdue:["Nova cliente teste"]};
+  for(const key of Object.keys(expected)){
+   await page.locator('.client-directory-card[data-tab="'+key+'"]').click();
+   assert.deepEqual(await names(),expected[key],key+" "+width);
+   assert.equal(await page.locator('.client-directory-card[data-tab="'+key+'"]').getAttribute("aria-pressed"),"true");
+   await page.evaluate(()=>window.scrollTo(0,0));
+   const layout=await measure(page,"normal");
+   assert.ok(layout.body<=layout.viewport+2&&!layout.overflow.length&&!layout.overlap.length,JSON.stringify({width,key,layout}));
+  }
+  await page.locator("#client-directory-results .client-name-link").first().click();
+  assert.match(await page.locator("#modal").innerText(),/Cashback disponível/);assert.match(await page.locator("#modal").innerText(),/Faltas acumuladas/);
+  await page.locator('#modal [aria-label="Fechar"]').click();
+  await page.locator('#client-directory-results [data-tab=""]').click();assert.equal((await names()).length,4);
+  await page.evaluate(()=>{page="services";tab="";render();serviceForm("pair")});
+  const limit=page.locator("#f_addonMax");
+  assert.equal(await limit.inputValue(),"4");assert.equal(await limit.getAttribute("max"),"5");
+  assert.equal(await page.locator('#modal [name="sharedNails"]').count(),0);
+  await limit.fill("6");assert.equal(await limit.evaluate(el=>el.checkValidity()),false);
+  await limit.fill("5");assert.equal(await limit.evaluate(el=>el.checkValidity()),true);
+  await page.locator("#f_billingMode").selectOption("block");assert.ok(await limit.isHidden());
+  await page.locator("#f_billingMode").selectOption("pair");assert.equal(await limit.inputValue(),"5");
+  await page.locator('#modal button[type="submit"]').click();
+  await page.waitForFunction(()=>state.services.find(x=>x.id==="pair")?.addonMax===10);
+  assert.equal(await page.evaluate(()=>window.savedDraft.services.find(x=>x.id==="pair").addonMax),10);
+  await page.evaluate(()=>serviceForm("primary"));
+  const linked=page.locator("#f_addonLimit0");
+  assert.equal(await linked.inputValue(),"5");assert.equal(await linked.getAttribute("max"),"5");
+  await linked.fill("3");await page.locator('#modal button[type="submit"]').click();
+  await page.waitForFunction(()=>state.services.find(x=>x.id==="primary")?.addonRates?.pair?.addonMax===6);
+  assert.equal(await page.evaluate(()=>StudioRules.compatibleAddons(state,"primary").find(x=>x.id==="pair").addonMax),6);
+  console.log("Clientes e adicionais: filtros, perfil, 5 pares salvos, bloco e vínculo individual",width);
+ }
 }
 async function studioRulesInteractions(page){
  await page.setViewportSize({width:390,height:667});
@@ -668,6 +756,7 @@ async function main(){
   await mobileDialogGestures(browser,fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await serviceInteractions(page);
+  await clientDirectoryPairInteractions(page);
   await profileInteractions(page);
   await appointmentCenterInteractions(page);
   await page.evaluate(()=>{close();StudioCloud.save=async()=>{};state=hydrate({settings:{professional:"Raquel",studio:"Pintart",portalTabOrder:["overview","notifications","services","booking","appointments"]},ledger:[]});page="portalShare";tab="tabs";render()});
