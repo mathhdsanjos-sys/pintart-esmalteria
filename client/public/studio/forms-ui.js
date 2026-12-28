@@ -130,10 +130,30 @@
     const draft=structuredClone(model),isTech=draft.kind==="technical",sortable=isCustomerForm(draft.kind);
     const d=dialog("Editar "+kinds[draft.kind].toLowerCase(),field("Nome do modelo",txt("title",draft.title,100))+
       field("Categoria",select("category_id",[["","Sem categoria"],...(ctx.formCategories||[]).map(c=>[c.id,c.title])],draft.category_id||""))+
+      '<div class="pf-category-editor">'+btn("Criar nova categoria",'data-pf-new-category aria-expanded="false"')+'<div class="pf-category-inline" data-pf-category-inline hidden>'+field("Nome da nova categoria",txt("new_category_title","",80))+'<div class="pf-editor-actions">'+btn("Criar categoria",'data-pf-create-category',true)+btn("Cancelar",'data-pf-cancel-category')+'</div><p class="pf-muted" data-pf-category-message role="status"></p></div></div>'+
       (isTech?field("Procedimento ao qual o modelo se aplica",select("service_id",[["","Todos os procedimentos"],...ctx.services.map(s=>[s.id,s.name])],draft.service_id))+
       '<p class="pf-muted">Use um modelo próprio para cada procedimento se os produtos forem diferentes. Ao iniciar uma ficha, escolha o atendimento da cliente.</p>':"")+
       (sortable?'<p class="pf-muted pf-sort-tip">Arraste pelo ícone ao lado da pergunta para mudar a ordem.</p>':"")+(sortable?btn("Simular preenchimento",'data-pf-preview'):"")+'<p class="pf-muted">Crie caminhos distintos na ramificação de cada pergunta ou adicione uma pergunta dependente diretamente à resposta.</p><div class="pf-template-rows"></div>'+btn("Adicionar pergunta",'data-pf-add')+'<p class="pf-muted">'+(draft.kind==="anamnesis"?"Alterações salvas atualizam as anamneses pendentes automaticamente. As respostas enviadas permanecem no histórico.":"Alterações valem para as próximas fichas. As anteriores permanecem no histórico.")+'</p>',btn("Salvar modelo",'data-pf-save',true));
     const holder=d.querySelector(".pf-template-rows");
+    const categorySelect=d.querySelector('[name="category_id"]'),categoryPanel=d.querySelector("[data-pf-category-inline]"),categoryToggle=d.querySelector("[data-pf-new-category]"),categoryName=d.querySelector('[name="new_category_title"]'),categoryMessage=d.querySelector("[data-pf-category-message]");
+    function categoryOpen(open){categoryPanel.hidden=!open;categoryToggle.setAttribute("aria-expanded",String(open));if(open){categoryMessage.textContent="";categoryName.focus({preventScroll:true});}else{categoryName.value="";categoryToggle.focus({preventScroll:true});}}
+    categoryToggle.onclick=()=>categoryOpen(categoryPanel.hidden);
+    d.querySelector("[data-pf-cancel-category]").onclick=()=>categoryOpen(false);
+    const categoryCreate=d.querySelector("[data-pf-create-category]");
+    categoryCreate.onclick=()=>locked(d,async()=>{
+      const title=categoryName.value.trim();categoryMessage.textContent="";
+      if(!title){categoryMessage.textContent="Informe o nome da categoria.";return;}
+      try{
+        const category=await ctx.api("category_create",{title});
+        if(!category?.id||!category.title)throw Error("Não foi possível confirmar a categoria.");
+        if(!d.isConnected)return;
+        const categories=ctx.formCategories||(ctx.formCategories=[]);
+        if(!categories.some(c=>c.id===category.id))categories.push(category);
+        categorySelect.innerHTML=options([["","Sem categoria"],...categories.map(c=>[c.id,c.title])],category.id);
+        draft.category_id=category.id;categoryOpen(false);
+      }catch(err){categoryMessage.textContent=err?.message||"Não foi possível criar a categoria.";}
+    },true);
+    categoryName.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();categoryCreate.click()}});
     const capture=()=>{
       draft.title=d.querySelector('[name="title"]').value;draft.service_id=d.querySelector('[name="service_id"]')?.value||"";draft.category_id=d.querySelector('[name="category_id"]').value||null;
       draft.fields=[...holder.querySelectorAll(".pf-editor-row")].map((el,i)=>{
@@ -338,7 +358,7 @@
     return groups.map(k=>'<section class="pf-model-group"><div class="pf-group-heading"><h3>'+h(kinds[k])+'</h3>'+btn("Novo modelo",'data-new-kind="'+k+'"')+'</div>'+
       (rows.filter(x=>x.kind===k).map(t=>'<article class="pf-record"><div><strong>'+h(t.title)+'</strong><small>'+t.fields.length+' campos · versão '+t.revision+(t.category_id?' · '+h((ctx.formCategories||[]).find(c=>c.id===t.category_id)?.title||"Categoria"):"")+
       (t.kind==="anamnesis"?' · '+(t.portal_published_at?"Publicada no portal":"Não publicada"):"")+(t.kind==="technical"?' · '+h(t.service_id?ctx.services.find(s=>s.id===t.service_id)?.name||"Procedimento arquivado":"Todos os procedimentos"):"")+'</small></div><div class="pf-record-actions">'+
-      btn("Editar",'data-template="'+h(t.id)+'"')+(t.kind==="anamnesis"?btn(t.portal_published_at?"Retirar publicação":"Publicar para clientes",'data-publication-template="'+h(t.id)+'"',!t.portal_published_at):"")+btn("Duplicar",'data-copy-template="'+h(t.id)+'"')+(t.portal_published_at?"":btn("Arquivar",'data-archive-template="'+h(t.id)+'"'))+'</div></article>').join("")||'<p class="pf-muted">Nenhum modelo.</p>')+'</section>').join("");
+      btn("Editar",'data-template="'+h(t.id)+'"')+(t.kind==="anamnesis"?btn(t.portal_published_at?"Retirar publicação":"Publicar para clientes",'data-publication-template="'+h(t.id)+'"',!t.portal_published_at):"")+btn("Duplicar",'data-copy-template="'+h(t.id)+'"')+(t.portal_published_at?"":btn("Arquivar",'data-archive-template="'+h(t.id)+'"')+(t.can_delete===true?btn("Excluir",'data-delete-template="'+h(t.id)+'"'):""))+'</div></article>').join("")||'<p class="pf-muted">Nenhum modelo.</p>')+'</section>').join("");
   }
   function duplicateModel(t){return {kind:t.kind,title:t.title.slice(0,87)+" (cópia)",service_id:t.service_id||"",category_id:t.category_id||"",fields:structuredClone(t.fields)};}
   function bindTemplates(target,rows,ctx,refresh,modal=null){
@@ -351,6 +371,11 @@
     }));
     target.querySelectorAll("[data-copy-template]").forEach(b=>b.onclick=()=>editor(duplicateModel(rows.find(r=>r.id===b.dataset.copyTemplate)),ctx,refresh));
     target.querySelectorAll("[data-new-kind]").forEach(b=>b.onclick=()=>editor({...blankModel(b.dataset.newKind),category_id:ctx.defaultCategory||""},ctx,refresh));
+    target.querySelectorAll("[data-delete-template]").forEach(b=>b.onclick=()=>locked(target,async()=>{
+      const t=rows.find(r=>r.id===b.dataset.deleteTemplate);if(!t||t.can_delete!==true||t.portal_published_at)return;
+      if(!confirm("Excluir definitivamente o modelo “"+t.title+"”? Só modelos sem fichas ou históricos vinculados podem ser excluídos."))return;
+      await ctx.api("template_delete",{id:t.id,revision:t.revision});modal?.close();await refresh();
+    }));
     target.querySelectorAll("[data-archive-template]").forEach(b=>b.onclick=()=>locked(target,async()=>{if(!confirm("Arquivar o modelo? As fichas anteriores serão mantidas."))return;const t=rows.find(r=>r.id===b.dataset.archiveTemplate);await ctx.api("template_archive",{id:t.id,revision:t.revision});modal?.close();await refresh()}));
   }
   async function templates(ctx){
@@ -444,13 +469,14 @@
       const mine=++generation,kind=deskState.kind,query={kind,search:deskState.search,status:deskState.status,category_id:deskState.category_id,offset:deskState.offset};
       root.querySelectorAll("[data-desk-tab]").forEach(b=>{const on=b.dataset.deskTab===kind;b.setAttribute("aria-pressed",String(on));b.classList.toggle("primary",on)});
       if(kind==="models")body.innerHTML='<h2>Modelos de fichas</h2>'+field("Categoria",select("model_category",[["","Todas"]],""))+'<p class="pf-muted">Publique a anamnese para as clientes. Alterações no modelo atualizam as anamneses pendentes; fichas já enviadas permanecem no histórico.</p><div data-desk-results role="status">Carregando modelos…</div><p class="pf-error" role="alert" hidden></p>';
-      else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Publicar anamnese",'data-desk-first-booking')+btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
+      else body.innerHTML='<div class="pf-desk-heading"><h2>'+h(deskTabs[kind])+'</h2><div class="pf-desk-actions">'+(kind==="anamnesis"?btn("Anamneses respondidas",'data-desk-answered aria-pressed="'+(deskState.status==="submitted")+'"',deskState.status==="submitted")+btn("Publicar anamnese",'data-desk-first-booking')+btn("Renovação de anamneses",'data-desk-due'):"")+btn(newRecordTitle(kind),'data-desk-new',true)+'</div></div><form class="pf-desk-filters">'+
         field("Buscar cliente, ficha ou serviço",'<input type="search" name="search" maxlength="120" value="'+h(deskState.search)+'" placeholder="Nome ou procedimento">')+
         field("Situação",select("status",[["","Todas"],...Object.entries(deskStatus)],deskState.status))+field("Categoria",select("category_id",[["","Todas"]],""))+'<button class="btn" type="submit">Buscar</button></form><div data-desk-results role="status">Carregando fichas…</div><p class="pf-error" role="alert" hidden></p>';
       const result=body.querySelector("[data-desk-results]");
       const filterForm=body.querySelector(".pf-desk-filters");
       if(filterForm)filterForm.onsubmit=ev=>{ev.preventDefault();deskState.search=filterForm.elements.search.value.trim();deskState.status=filterForm.elements.status.value;deskState.category_id=filterForm.elements.category_id.value;deskState.offset=0;void refresh()};
       const newButton=body.querySelector("[data-desk-new]");if(newButton)newButton.onclick=()=>locked(body,()=>startNew(ctx,kind,refresh));
+      const answeredButton=body.querySelector("[data-desk-answered]");if(answeredButton)answeredButton.onclick=()=>{deskState.status="submitted";deskState.offset=0;deskState.search="";deskState.category_id="";void refresh()};
       const firstButton=body.querySelector("[data-desk-first-booking]");if(firstButton)firstButton.onclick=()=>locked(body,()=>firstBookingSetting(ctx));
       const dueButton=body.querySelector("[data-desk-due]");if(dueButton)dueButton.onclick=()=>locked(body,()=>due(ctx));
       const request=async()=>{

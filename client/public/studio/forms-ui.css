@@ -105,3 +105,22 @@ body:has(#pintart-forms-dialog[open]){overflow:hidden}
 
 /* Prevent editing an in-flight submission without shifting its layout. */
 .pintart-forms-dialog[data-busy="1"] .pf-form input:disabled,.pintart-forms-dialog[data-busy="1"] .pf-form textarea:disabled,.pintart-forms-dialog[data-busy="1"] .pf-form select:disabled{opacity:.8;cursor:wait}
+
+/* Creating a category inside the model editor must not replace the draft dialog. */
+.pintart-forms-dialog .pf-category-editor{display:grid;gap:10px;margin:0 0 16px;min-width:0}
+.pintart-forms-dialog .pf-category-editor>[data-pf-new-category]{justify-self:start}
+.pintart-forms-dialog .pf-category-inline{display:grid;gap:6px;padding:12px;border:1px solid #ded8d2;border-radius:12px;background:#f3f0ec;min-width:0}
+.pintart-forms-dialog .pf-category-inline .pf-editor-actions{margin:0;gap:10px}
+.pintart-forms-dialog .pf-category-inline [data-pf-category-message]:empty{display:none}
+@media screen and (max-width:900px),screen and (pointer:coarse){
+ .pintart-forms-dialog{width:calc(100% - max(12px,env(safe-area-inset-left,0px)) - max(12px,env(safe-area-inset-right,0px)));max-width:100%;max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)));min-width:0;overflow:hidden;overscroll-behavior:contain;touch-action:pan-y}
+ .pintart-forms-dialog .pf-shell{max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)));min-height:0}
+ .pintart-forms-dialog :is(header,footer){flex-wrap:wrap;min-width:0;max-width:100%}
+ .pintart-forms-dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px!important;min-width:0;max-width:100%}
+ .pintart-forms-dialog .pf-main{min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+ .pintart-forms-dialog .pf-sort-handle{touch-action:none}
+ .pintart-forms-dialog .pf-category-inline .pf-editor-actions>.btn{flex:1 1 120px}
+}
+body:has(.pintart-forms-dialog[open]){overflow:hidden}
+
+.pintart-forms-dialog [data-delete-template],.forms-desk [data-delete-template]{color:#923c40;border-color:#ddbbb9}

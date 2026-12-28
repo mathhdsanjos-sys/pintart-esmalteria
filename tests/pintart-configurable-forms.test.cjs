@@ -4,7 +4,7 @@ const forms=read('forms-ui.js'),portal=read('cliente.js');
 function helpers(stub,confirm=()=>true){
  const env={window:{stub},Date,Intl,structuredClone,crypto:globalThis.crypto,confirm};
  const src=forms.replace('function dialog(title,markup,actions=""){','function dialog(title,markup,actions=""){return window.stub(title,markup,actions);')
-  .replace('async function locked(d,fn){','async function locked(d,fn){return fn();')
+  .replace('async function locked(d,fn,freezeInputs=false){','async function locked(d,fn,freezeInputs=false){return fn();')
   .replace('window.PintartForms=Object.freeze({','window.testHelpers={startNew,firstBookingSetting,newCategory,categoryOptions,categoryMatches,templateList,bookingRequirement,isCustomerForm,openCustomer,bindTemplates};window.PintartForms=Object.freeze({');
  vm.runInNewContext(src,env);return env.window.testHelpers;
 }

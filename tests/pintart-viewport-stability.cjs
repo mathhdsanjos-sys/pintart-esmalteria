@@ -214,7 +214,7 @@ async function measure(page,kind){
   return {viewport,rootShift,dialogOverflow,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
  },kind);
 }
-function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
+function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
@@ -476,7 +476,12 @@ async function mobileDialogGestures(browser,fixture){
   assert.equal(moved.left,0);assert.equal(moved.root,0);assert.equal(moved.visual,0);assert.equal(moved.x,before.left);
   await swipe(r.x+r.width*.5,r.y+r.height*.82,0,-r.height*.56);
   assert.ok(await body.evaluate(el=>el.scrollTop)>20,"Swipe vertical deve funcionar");
-  console.log("Modal móvel com campos de data: gesto horizontal bloqueado, gesto vertical funcional.");
+  const centerX=r.x+r.width/2,centerY=r.y+r.height/2;
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:centerX-22,y:centerY},{x:centerX+22,y:centerY}]});
+  for(let i=1;i<=6;i++)await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:centerX-22-i*10,y:centerY},{x:centerX+22+i*10,y:centerY}]});
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.ok(Math.abs(await page.evaluate(()=>visualViewport.scale)-1)<0.01,"O gesto de pinça não deve alterar a escala do aplicativo");
+  console.log("Modal móvel com campos de data: gesto horizontal e zoom bloqueados, gesto vertical funcional.");
  }finally{await context.close()}
 }
 async function webkitDialogGeometry(fixture){
@@ -917,13 +922,13 @@ async function individualFormsInteractions(page){
  await page.evaluate(()=>{
    const root=document.createElement("section");root.id="forms-desk";root.className="forms-desk";document.getElementById("app").replaceChildren(root);
    const question=(id,label,type,more={})=>({id,label,type,section:"Preparação",required:false,photo:false,photo_required:false,photo_max:1,photo_label:"",options:[],reuse:false,client_visible:false,...more});
-   const tech={id:"tech-model",kind:"technical",title:"Ficha técnica",revision:1,fields:[question("base","Capa base","product",{category:"Capa base",allow_none:true})]};
+   const tech={id:"tech-model",kind:"technical",title:"Ficha técnica",revision:1,can_delete:true,fields:[question("base","Capa base","product",{category:"Capa base",allow_none:true})]};
    window.deskCalls=[];window.deskWrites=[];const categories=[{id:"cat-a",title:"Pesquisa A"},{id:"cat-b",title:"Pesquisa B"}];
    const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-a",category_title:"Pesquisa A",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-b",category_title:"Pesquisa B",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
    const ctx={clients:[{id:"c-a",name:"Cliente A fictícia"},{id:"c-b",name:"Cliente B fictícia"}],appointments:[{id:"a",client:"c-a",service:"svc",date:"2026-12-27",time:"10:00",status:"Concluído"}],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Base teste",brand:"Marca teste",cat:"Capa base"}],api:async(action,args={})=>{
-      window.deskCalls.push({action,args});if(action==="categories")return categories;if(action==="category_create"){const category={id:"cat-new",title:args.title};categories.push(category);return category;}if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status)&&(!args.category_id||r.category_id===args.category_id));return{records:found,total:found.length,limit:30,offset:0}};
+      window.deskCalls.push({action,args});if(action==="categories")return categories;if(action==="category_create"){const category={id:args.title==="Pesquisa de gostos"?"cat-new":"cat-inline",title:args.title};categories.push(category);return category;}if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status)&&(!args.category_id||r.category_id===args.category_id));return{records:found,total:found.length,limit:30,offset:0}};
       if(action==="directory_record"){const r=entries.find(x=>x.id===args.id&&x.client_id===args.client_id);if(!r)throw Error("Wrong client");return{...r,fields:[question("answer","Resposta individual","text")],answers:{answer:r.client_id==="c-a"?"Resposta A privada":"Resposta B privada"},photos:[]};}
-      if(action==="templates")return[tech];if(action==="template_save"){window.deskWrites.push(args);return args}throw Error("Ação inesperada: "+action);
+      if(action==="templates")return window.modelDeleted?[]:[tech];if(action==="template_save"){window.deskWrites.push(args);return args}if(action==="template_delete"){window.modelDeleted=true;return {ok:true}}throw Error("Ação inesperada: "+action);
    }};
    PintartForms.resetDesk();PintartForms.mountDesk(root,ctx);
  });
@@ -943,7 +948,10 @@ async function individualFormsInteractions(page){
  await desk.getByRole("button",{name:"Buscar",exact:true}).click();
  await desk.getByText("Cliente B fictícia",{exact:true}).waitFor({state:"visible"});
  await page.waitForFunction(()=>document.querySelectorAll("#forms-desk .pf-directory-record").length===1);
- await desk.getByRole("button",{name:"Consultar respostas",exact:true}).click();
+ await desk.getByRole("button",{name:"Anamneses respondidas",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector("#forms-desk [name=status]")?.value==="submitted"&&document.querySelectorAll("#forms-desk .pf-directory-record").length===2);
+ assert.equal(await page.evaluate(()=>window.deskCalls.filter(x=>x.action==="directory").at(-1).args.status),"submitted");
+ await desk.locator(".pf-directory-record").filter({hasText:"Cliente B fictícia"}).getByRole("button",{name:"Consultar respostas",exact:true}).click();
  const record=page.locator("#pintart-forms-dialog");await record.getByText("Resposta B privada",{exact:true}).waitFor({state:"visible"});
  assert.match(await record.locator("h2").innerText(),/Cliente B fictícia/);
  assert.equal(await record.getByText("Resposta A privada",{exact:true}).count(),0);
@@ -956,11 +964,25 @@ async function individualFormsInteractions(page){
  await edit.locator('[name="required"]').check();
  await edit.locator(".pf-product-pick summary").click();
  await edit.locator('[name="product_ids"][value="prod"]').check();
+ await page.setViewportSize({width:390,height:844});
+ const modelEditor=page.locator("#pintart-forms-dialog");await modelEditor.locator('[name="title"]').fill("Ficha técnica com rascunho");
+ await modelEditor.getByRole("button",{name:"Criar nova categoria",exact:true}).click();
+ await modelEditor.locator('[name="new_category_title"]').fill("Categoria no editor");
+ await modelEditor.getByRole("button",{name:"Criar categoria",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector("#pintart-forms-dialog [name=category_id]")?.value==="cat-inline");
+ assert.equal(await modelEditor.locator('[name="title"]').inputValue(),"Ficha técnica com rascunho");
+ assert.equal(await edit.locator('[name="required"]').isChecked(),true);
+ assert.equal(await edit.locator('[name="product_ids"][value="prod"]').isChecked(),true);
+ const modelGeo=await modelEditor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,viewport:innerWidth}));
+ assert.ok(modelGeo.scroll<=modelGeo.width+2&&modelGeo.left>=-1&&modelGeo.right<=modelGeo.viewport+1,JSON.stringify(modelGeo));
  await page.getByRole("button",{name:"Salvar modelo",exact:true}).click();
  await page.waitForFunction(()=>window.deskWrites.length===1);
  const saved=await page.evaluate(()=>window.deskWrites[0]);
- assert.equal(saved.id,undefined);assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
+ assert.equal(saved.id,undefined);assert.equal(saved.category_id,"cat-inline");assert.equal(saved.title,"Ficha técnica com rascunho");assert.equal(saved.service_id,"svc");assert.equal(saved.fields[0].required,true);assert.deepEqual(saved.fields[0].product_ids,["prod"]);
  await page.evaluate(()=>PintartForms.close());
+ await desk.getByRole("button",{name:"Excluir",exact:true}).click();
+ await page.waitForFunction(()=>window.modelDeleted===true);
+ assert.equal(await page.evaluate(()=>window.deskCalls.find(x=>x.action==="template_delete").args.id),"tech-model");
  await desk.getByRole("button",{name:"Nova categoria",exact:true}).click();
  await page.locator("#pintart-forms-dialog [name='title']").fill("Pesquisa de gostos");
  await page.getByRole("button",{name:"Criar categoria",exact:true}).click();
@@ -969,6 +991,7 @@ async function individualFormsInteractions(page){
 }
 
 async function main(){
+ for(const file of ["index.html","cliente.html","bio.html"]){const html=read(file);assert.match(html,/name="viewport"[^>]*minimum-scale=1,maximum-scale=1,user-scalable=no/,file+" precisa usar a escala fixa");}
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
  const {chromium}=require("playwright"),browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
