@@ -36,8 +36,8 @@
       return res.ok&&await res.json()===true;
     }catch{return false}
   }
-  // Explicit sign-out removes this device, not other phones. Session timeout
-  // alone does not turn push off (otherwise background delivery would fail).
+  // Explicit notification deactivation removes this device, not other phones.
+  // Customer sign-out and session timeout preserve consent; admin sign-out is unchanged.
   async function deactivate(){
     const token=readToken();let browserOff=false;
     const revocation=revokeServer(token);
@@ -60,7 +60,7 @@
   // account's subscription. Status only exposes details for the current owner.
   async function reconcile(){
     const token=readToken();if(!token||!session())return;
-    try{const state=await api("status",{device_token:token});if(state?.available&&state.registered===false)await deactivate()}catch{}
+    try{const state=await api("status",{device_token:token});if(state?.registered===false&&(role==="client"||state.available))await deactivate()}catch{}
   }
   // Customer consent is all-or-nothing. No category preferences are exposed.
   // A refusal is remembered on this device; the bell remains an opt-in route.
@@ -120,7 +120,10 @@
         token=readToken();config=await api("status",token?{device_token:token}:{});
         if(!target.isConnected)return;
         if(!config?.available||!config.public_key){show("unavailable","Notificações no celular","Os avisos no celular estão temporariamente indisponíveis.");button("Tentar novamente",()=>refresh());return;}
-        if(token&&!config.registered){await deactivate();token=null;}
+        if(token&&config.registered===false){
+          if(!await deactivate())throw Error("Não foi possível desvincular os avisos da conta anterior.");
+          token=null;
+        }
         reg=await registration();sub=await reg.pushManager.getSubscription();
         if(Notification.permission==="denied"){
           if(token||sub)await deactivate();
@@ -130,12 +133,18 @@
           remember(false);show("active","Notificações ativadas","Você recebe todos os avisos destinados a você, inclusive com o aplicativo fechado.");
           button("Desativar",decline);return;
         }
+        // A confirmed subscription belongs to this account. If the browser loses
+        // its subscription or categories change, repair it in the bell, not on home.
+        if(config.registered&&token){
+          remember(false);show("unavailable","Notificações precisam de atenção","Os avisos já foram aceitos. Restabeleça a inscrição neste aparelho para continuar recebendo.");
+          button("Restabelecer",activate,true);button("Desativar",decline);return;
+        }
         ask();
       }catch{
         show("unavailable","Notificações no celular","Não foi possível verificar os avisos agora.");button("Tentar novamente",()=>refresh());
       }finally{setBusy(false)}
     }
-    target.addEventListener("pintart-push-view",()=>{if(!busy&&target.dataset.pushState==="unavailable")void refresh()});
+    target.addEventListener("pintart-push-view",()=>{if(!busy)void refresh()});
     void refresh();
   }
   function mount(target){

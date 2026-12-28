@@ -131,7 +131,8 @@
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{catalog=await api.verify(f.get("factor"),f.get("code"));await showPage()})};
    root.querySelector("#back").onclick=async()=>{await logoutCustomer();loginPage()};
  }
- async function logoutCustomer(){formsPendingCount=0;relationshipUnreadCount=0;window.PintartForms?.close();await window.PintartPush?.deactivate();await api.logout()}
+ // A decisão de receber notificações pertence ao aparelho, não à sessão de login.
+ async function logoutCustomer(){formsPendingCount=0;relationshipUnreadCount=0;window.PintartForms?.close();await api.logout()}
  const kindLabel=kind=>kind==="cancel"?"Cancelamento":kind==="reschedule"?"Reagendamento":"Reserva";
  function arrivalDescription(arrival,scheduled){
    const minute=t=>{const a=String(t||"").split(":").map(Number);return a.length===2&&a.every(Number.isFinite)?a[0]*60+a[1]:NaN};
@@ -1155,6 +1156,8 @@ const AlbumTabs=(()=>{
    try{const result=await api.forms("status"),pending=Number(result.pending)||0;if(!button.isConnected)return;formsPendingCount=pending;const badge=button.querySelector("[data-menu-badge]");badge.hidden=!pending;badge.textContent=pending?"Preenchimento pendente":"";customerNoticeBadge({unread:relationshipUnreadCount});}catch{}
  }
  async function showPage(){
+   // As rotas sem painel de notificações também devem desvincular uma conta anterior.
+   if(receiptKey||catalog.content?.requirements?.length||studentMode)await window.PintartPush?.reconcile();
    if(receiptKey)return sharedReceiptPage();
    if(catalog.content?.requirements?.length)return showRequirements(catalog.content.requirements);
    if(studentMode)return showStudentWorkspace();
