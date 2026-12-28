@@ -37,7 +37,7 @@
    if(!/^[0-9.\s-]+$/.test(raw)||digits.length!==11)throw Error("Informe um CPF com 11 dígitos.");
    return digits;
  }
- function passwordHelp(){return '<details class="small muted"><summary>Face ID ou senha salva</summary><p>Toque no campo Senha e escolha a conta sugerida ou a opção Senhas do teclado. Se tiver salvo o CPF e a senha, o iPhone poderá preenchê-los após confirmar com Face ID. Se não aparecer, confira Ajustes › Geral › Preenchimento Automático e Senhas. Ao entrar manualmente, aceite salvar a senha quando o aparelho oferecer.</p></details>'}
+ function passwordHelp(){return '<details class="small muted"><summary>Face ID ou senha salva</summary><p>Toque no campo Senha e escolha a conta sugerida ou a opção Senhas do teclado. Se tiver salvo o CPF e a senha, o iPhone poderá preenchê-los após confirmar com Face ID. Se não aparecer, confira Ajustes › Geral › Preenchimento Automático e Senhas. Se estiver dentro do WhatsApp ou Instagram, abra o portal no Safari. Ao entrar manualmente, aceite salvar a senha quando o aparelho oferecer.</p></details>'}
 
  function pinField(){return '<div class="field" id="pin-box" hidden><label for="pin">Código do primeiro acesso</label><input id="pin" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></div>'}
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
@@ -1599,7 +1599,7 @@ const AlbumTabs=(()=>{
    try{
      await api.beginInvitation(tokens);
      await api.logout();
-     loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu CPF e data de nascimento.");
+     loginPage("E-mail confirmado. Após a liberação pelo estúdio, entre com CPF e senha. Se ainda não criou a senha, use Primeiro acesso ou cadastro.");
    }catch(err){loginPage(err.message)}
  }
  window.addEventListener('pintart-push-open',()=>{if(!busy&&window.PintartPush?.consumeOpen())root.querySelector('[data-customer-tab="notifications"]')?.click();else if(busy)msg('Há um novo aviso. Abra suas notificações quando concluir esta operação.');});
