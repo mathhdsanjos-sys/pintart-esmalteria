@@ -93,17 +93,40 @@ function dashboard(){let a=state.appointments.filter(a=>a.date===today&&a.status
 return head('Visão geral','Olá, '+state.settings.professional+'! '+fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'}),btn('Exportar resumo','export:ledger','','download')+btn('Novo agendamento','booking','primary','plus'))+'<div class="grid kpis">'+kpi('Faturamento do mês',money(income),'<span class="positive">'+state.ledger.filter(x=>x.type==='Entrada'&&x.date.startsWith(currentMonth)).length+' entradas</span> registradas','wallet')+kpi('Resultado líquido',money(income-expenses),'Após saídas pagas','chart','green')+kpi('Agenda de hoje',a.length+' <span style="font-size:15px;color:var(--muted)">atend.</span>',a.filter(x=>x.status==='Confirmado').length+' confirmados','calendar','nude')+kpi('Estoque em atenção',alerts.length+' <span style="font-size:15px;color:var(--muted)">itens</span>','<span class="warning">Recompra recomendada</span>','box','rose')+'</div><div class="dashboard-row">'+panel('Desempenho financeiro','Movimentação das últimas 6 semanas',chart,link('Ver financeiro','finance'))+panel('Agenda de hoje',fmt(today,{weekday:'long',day:'numeric',month:'long'}),agenda,link('Abrir agenda','agenda'))+'</div><div class="dashboard-row">'+panel('Central de atenção','Prioridades da operação','<div class="alerts">'+(tasks.map(([title,sub,p,i])=>'<button class="alertitem" data-page="'+p+'" style="text-align:left"><span class="alerticon">'+icon(i)+'</span><span class="alertinfo"><strong>'+e(title)+'</strong><p>'+e(sub)+'</p></span>'+icon('right')+'</button>').join('')||empty('Tudo em dia.'))+'</div>')+panel('Ocupação da agenda','Capacidade de atendimento do dia','<div class="occupancy"><div class="donut" style="--p:'+occup+'%"><b>'+occup+'%</b></div><div style="flex:1"><h3>'+a.length+' horários reservados</h3><p class="muted small" style="margin:6px 0">'+num(occupied/60)+'h ocupadas de '+num(capacity/60)+'h</p><div class="progress"><i style="width:'+occup+'%"></i></div><p class="muted small" style="margin-top:8px">Meta prioritária: '+state.settings.priority+'%</p></div></div><div style="margin-top:18px;padding-top:13px;border-top:1px solid var(--line)"><div class="listrow"><span>'+icon('gift')+' Aniversariantes próximos</span><strong>'+birthdays.length+'</strong></div>'+birthdays.map(c=>'<div class="listrow"><span>'+e(c.name)+'</span><span class="muted small">'+e(c.birth.slice(-2)+'/'+c.birth.slice(-5,-3))+'</span></div>').join('')+'</div>')+'</div>'}
 // A abertura mensal é explícita; o mês inicial preserva a agenda corrente na migração.
 function releasedMonths(){return Array.isArray(state.settings.openMonths)?state.settings.openMonths:['2026-12']}
+function validAgendaMonth(m){return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m||''))&&m>=today.slice(0,7)}
+function agendaMonthSelection(m){return validAgendaMonth(m)?m:today.slice(0,7)}
+function agendaMonthIsOpen(m){return releasedMonths().includes(m)}
+function agendaMonthActionLabel(m){return agendaMonthIsOpen(m)?'Bloquear mês inteiro':'Desbloquear mês inteiro'}
+function agendaMonthButton(m,cls=''){m=agendaMonthSelection(m);return btn(agendaMonthActionLabel(m),'manageAgendaMonth:'+m,cls,'calendar')}
 function monthReleasePanel(){
- const rows=releasedMonths().filter(m=>m>=today.slice(0,7)).sort();
- return panel('Liberação mensal da agenda','Somente os meses liberados aparecem para novas reservas online. O expediente, bloqueios e atendimentos existentes continuam valendo.',(rows.length?rows.map(m=>'<div class="listrow"><strong>'+e(fmt(m+'-01',{month:'long',year:'numeric'}))+'</strong>'+btn('Fechar mês','closeMonth:'+m,'smallbtn danger')+'</div>').join(''):empty('Nenhum mês futuro liberado.'))+ '<p class="small muted">Fechar um mês não cancela os atendimentos já registrados.</p>',btn('Liberar mês','releaseMonth','primary','plus'));
+ const rows=releasedMonths().filter(validAgendaMonth).sort();
+ return panel('Liberação mensal da agenda','Somente os meses liberados aparecem para novas reservas online. O expediente, bloqueios e atendimentos existentes continuam valendo.',(rows.length?rows.map(m=>'<div class="listrow"><strong>'+e(fmt(m+'-01',{month:'long',year:'numeric'}))+'</strong>'+agendaMonthButton(m,'smallbtn danger')+'</div>').join(''):empty('Nenhum mês futuro liberado.'))+'<p class="small muted">Bloquear um mês não cancela os atendimentos já registrados.'+(!state.settings.publicOpen?' A agenda online está fechada no geral.':'')+'</p>',btn('Selecionar mês','manageAgendaMonth:'+agendaMonthSelection(date.slice(0,7)),'primary','calendar'));
 }
-function releaseMonth(){
- form('Liberar agenda de um mês',field('month','Mês',today.slice(0,7),'month','required min="'+today.slice(0,7)+'"'),async v=>{
-  if(!/^\d{4}-\d{2}$/.test(v.month)||v.month<today.slice(0,7))throw Error('Escolha um mês atual ou futuro.');
-  const draft=structuredClone(state);draft.settings.openMonths=[...new Set([...releasedMonths(),v.month])].sort();await masterCommit(draft,'Mês liberado para as clientes.');
- });
+function agendaMonthDraft(m,expectedOpen){
+ if(!validAgendaMonth(m))throw Error('Escolha um mês atual ou futuro.');
+ if(agendaMonthIsOpen(m)!==expectedOpen)throw Error('A situação deste mês mudou. Confira a opção atual antes de confirmar.');
+ const draft=structuredClone(state);
+ draft.settings.openMonths=expectedOpen?releasedMonths().filter(x=>x!==m):[...new Set([...releasedMonths(),m])].sort();
+ return draft;
 }
-async function closeMonth(m){if(!confirm('Fechar este mês para novas reservas? Os agendamentos existentes serão preservados.'))return;try{const draft=structuredClone(state);draft.settings.openMonths=releasedMonths().filter(x=>x!==m);await masterCommit(draft,'Mês fechado para novas reservas.')}catch(err){notify(err.message)}}
+function manageAgendaMonth(initial){
+ const month=agendaMonthSelection(initial||date.slice(0,7));
+ let shownMonth=month,shownOpen=agendaMonthIsOpen(month);
+ dialog('Bloquear ou desbloquear mês','<div class="formgrid">'+field('month','Mês e ano',month,'month','required min="'+today.slice(0,7)+'" placeholder="AAAA-MM"',true)+'<div class="field full"><p id="agendaMonthStatus" role="status" aria-live="polite" class="callout"></p><p class="small muted">Os agendamentos existentes e os encaixes da Raquel não serão alterados.</p></div></div>',async v=>{
+  if(!validAgendaMonth(v.month))throw Error('Escolha um mês atual ou futuro.');
+  if(v.month!==shownMonth||agendaMonthIsOpen(v.month)!==shownOpen){sync();throw Error('Confira a opção atual antes de confirmar.');}
+  const isOpen=shownOpen,draft=agendaMonthDraft(v.month,isOpen),globalOpen=draft.settings.publicOpen===true;
+  await masterCommit(draft,isOpen?'Mês bloqueado para novas reservas.':globalOpen?'Mês desbloqueado para novas reservas.':'Mês desbloqueado. O bloqueio geral da agenda permanece ativo.');
+ },agendaMonthActionLabel(month));
+ const input=document.getElementById('f_month'),statusNode=document.getElementById('agendaMonthStatus'),submit=document.querySelector('#modalForm button[type=submit]');
+ function sync(){
+  const m=input.value,valid=validAgendaMonth(m);shownMonth=m;shownOpen=valid&&agendaMonthIsOpen(m);
+  submit.disabled=!valid;submit.textContent=valid?agendaMonthActionLabel(m):'Selecionar mês válido';
+  submit.className='btn '+(shownOpen?'danger':'primary');
+  statusNode.textContent=valid?(shownOpen?'Mês liberado. Bloqueie para impedir novas reservas neste mês.':'Mês bloqueado. Desbloqueie para liberar novas reservas neste mês.')+(!state.settings.publicOpen?' A agenda online está fechada no geral; desbloquear este mês não reabre a agenda.':''):'Escolha o mês e o ano atuais ou futuros.';
+ }
+ input.addEventListener('input',sync);input.addEventListener('change',sync);sync();
+}
 let specialRequestCache=[];
 async function specialRequests(){
  try{const rows=await StudioCloud.customerWorkspace('admin_special_list');specialRequestCache=Array.isArray(rows)?rows:[];
@@ -186,7 +209,7 @@ function agenda(){
  const ap=state.appointments.filter(a=>a.date===date&&a.status!=='Cancelado').sort((a,b)=>a.time.localeCompare(b.time));
  const held=(portalRows||[]).filter(x=>x.payment_required&&x.status==='Solicitado'&&x.date===date&&(!x.payment_expires_at||new Date(x.payment_expires_at).getTime()>Date.now()));
  const start=day(-((new Date(date+'T12:00:00').getDay()+6)%7),date),week=Array.from({length:7},(_,i)=>day(i,start));
- const title=head('Agenda','Organize atendimentos, horários de funcionamento e compromissos pessoais.',btn('Solicitações especiais','specialRequests','','calendar')+btn('Horário excepcional','agendaException','','calendar')+btn('Bloquear horário','agendaBlock','','clock')+btn('Novo agendamento','booking','primary','plus'));
+ const title=head('Agenda','Organize atendimentos, horários de funcionamento e compromissos pessoais.',btn('Solicitações especiais','specialRequests','','calendar')+btn('Horário excepcional','agendaException','','calendar')+btn('Bloquear horário','agendaBlock','','clock')+agendaMonthButton(agendaMonthSelection(date.slice(0,7)))+btn('Novo agendamento','booking','primary','plus'));
  const tabs=tabbar([['','Calendário'],['wait','Lista de espera ('+(findWait().length+(portalWaitRows||[]).filter(w=>['Aguardando','Ofertada'].includes(w.status)).length)+')'],['rules','Abertura e regras'],['occupancy','Ocupação e retorno'],['recurring','Agendamento recorrente'],['blocks','Bloqueios pessoais']]);
  if(tab==='recurring')return title+tabs+recurrencePage();
  if(tab==='occupancy')return title+tabs+agendaOccupancy(week);
@@ -4139,7 +4162,7 @@ function backupDialog(mode){
 function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
  if(['formsTemplates','formsDue','formsClient','formsAppointment'].includes(a))return formsAction(a,b);
  if(['photoArchived','photoEdit','photoSelect','photoAll','photoBulk','photoCategory','photoPreview','photoCategoryHide','photoCategoryRestore','photoCategoryHidden','albumTab','albumPreview'].includes(a))return photoListAction(a,b);
- if(a==='attendanceQuick')return attendanceQuick(b,c);if(a==='attendanceEdit')return attendanceEdit(b);if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
+ if(a==='attendanceQuick')return attendanceQuick(b,c);if(a==='attendanceEdit')return attendanceEdit(b);if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='manageAgendaMonth'||a==='releaseMonth'||a==='closeMonth')return manageAgendaMonth(b);
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
  if(a==='whatsappNext')return nextWhatsApp();if(a==='whatsappRefresh')return refreshWhatsAppQueue();if(a==='whatsappCopy')return copyWhatsAppDraft(b);if(a==='relationshipNext')return nextRelationship();if(a==='relationshipRefresh')return loadRelationships('refresh');if(a==='relationshipPreview')return relationshipPreview(b);if(a==='relationshipWhats')return relationshipWhats(b);if(a==='relationshipDismiss')return relationshipDismiss(b);
