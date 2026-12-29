@@ -650,3 +650,28 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .customer-notice-preferences summary{cursor:pointer;font-size:13px;font-weight:650;line-height:1.5}
 #customer-app .customer-notice-preferences[open] .customer-notice-settings{margin-top:8px}
 html:has(#customer-notifications[open]){overflow:hidden}
+
+/* Horizontal brand from the original artwork; welcome copy centered independently of the greeting. */
+#customer-app .customer-portal .customer-brand-header{padding:9px 18px;min-height:0}
+#customer-app .customer-portal .customer-brand-header .portal-logo{height:65px;width:min(100%,285px)}
+#customer-app .customer-portal .customer-horizontal-logo{display:flex;align-items:center;justify-content:center;gap:clamp(4px,1vw,12px);width:min(100%,286px)}
+#customer-app .customer-portal .customer-horizontal-logo>span{display:block;flex:none;background-image:url("./logo-pintart.webp");background-repeat:no-repeat}
+#customer-app .customer-portal .customer-logo-flower{width:28%;aspect-ratio:420/265;background-size:380.95238% auto;background-position:50% 31.55%}
+#customer-app .customer-portal .customer-logo-name{width:68%;aspect-ratio:1000/310;background-size:160% auto;background-position:50% 66.85%}
+#customer-app .customer-portal .customer-hero{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:8px 12px}
+#customer-app .customer-portal .customer-hero-copy{grid-column:1;grid-row:1;min-width:0;width:100%}
+#customer-app .customer-portal .customer-hero-copy>.portal-greeting{text-align:left}
+#customer-app .customer-portal .customer-welcome-message{text-align:center;width:100%;max-width:calc(100% - 300px);margin-inline:auto;min-width:0;overflow-wrap:anywhere}
+#customer-app .customer-portal .customer-hero .customer-install-options{grid-column:1;grid-row:1;justify-self:end;align-self:end;margin:0;z-index:1}
+#customer-app .customer-portal .customer-hero:has(.portal-cover){display:flex;flex-wrap:wrap}
+#customer-app .customer-portal .customer-hero:has(.portal-cover) .customer-hero-copy{flex:1 1 200px;width:auto}
+#customer-app .customer-portal .customer-hero:has(.portal-cover) .customer-welcome-message{max-width:none}
+@media(max-width:820px){
+ #customer-app .customer-portal .customer-welcome-message{max-width:100%}
+ #customer-app .customer-portal .customer-hero .customer-install-options{grid-row:2;justify-self:end}
+}
+@media(max-width:580px){
+ #customer-app .customer-portal .customer-brand-header{padding:8px 10px}
+ #customer-app .customer-portal .customer-horizontal-logo{width:min(100%,224px)}
+ #customer-app .customer-portal .customer-brand-header .portal-logo{height:52px}
+}
