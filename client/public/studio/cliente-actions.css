@@ -1,0 +1,55 @@
+/* Customer action labels: reflow controls instead of splitting Portuguese words.
+   Shared administrative styles deliberately allow emergency word breaks; interactive
+   customer labels use natural wrapping and their action rows can grow vertically. */
+#customer-app :is(button,a.btn),
+#customer-app :is(button,a.btn) :is(span,strong,small),
+body:has(#customer-app) :is(.pintart-forms-dialog,.pintart-install-dialog) .btn{
+  overflow-wrap:normal;word-break:normal;hyphens:none
+}
+#customer-app .customer-portal .overview-shortcut-copy :is(strong,small),
+#customer-app .booking-path :is(strong,small,span),
+#customer-app .customer-week-day .btn,
+#customer-app .customer-record .actions>.btn,
+#customer-app .customer-record .btn,
+#customer-app .customer-notice-card .customer-notice-actions>.btn{
+  overflow-wrap:normal;word-break:normal
+}
+/* The text/heading yields first; actions retain their readable intrinsic size. */
+#customer-app .customer-notice-summary{
+  flex-wrap:wrap;min-width:0;max-width:100%
+}
+#customer-app .customer-notice-summary>div{
+  flex:1 1 180px;min-width:0;overflow-wrap:break-word
+}
+#customer-app .customer-notice-summary>.btn,
+#customer-app .customer-topic-heading>.btn,
+#customer-app .customer-portal .overview-section-head>.btn{
+  flex:0 0 auto;min-width:max-content;max-width:100%;min-height:44px;
+  white-space:nowrap;overflow-wrap:normal;text-align:center;margin:0
+}
+#customer-app .customer-topic-heading :is(h2,h3),
+#customer-app .customer-portal .overview-section-head h2{
+  flex:1 1 180px;min-width:0;overflow-wrap:break-word
+}
+#customer-app :is(.actions,.editorial-actions,.service-actions,.customer-week-nav,.booking-unavailable-actions)>.btn{
+  flex-shrink:0;max-width:100%;white-space:normal;overflow-wrap:normal;
+  word-break:normal;text-align:center
+}
+body:has(#customer-app) .pintart-forms-dialog :is(.pf-record,.pf-image-row)>.btn{
+  flex:0 0 auto;white-space:nowrap
+}
+@media(max-width:480px){
+  #customer-app .customer-notice-summary{
+    flex-direction:column;align-items:stretch;padding:12px;gap:12px
+  }
+  #customer-app .customer-notice-summary>div{flex:0 0 auto}
+  #customer-app .customer-notice-summary>.btn{width:100%}
+}
+@media(max-width:400px){
+  #customer-app .customer-portal .overview-section-head,
+  #customer-app .customer-topic-heading{align-items:flex-start}
+  #customer-app .customer-portal .overview-section-head h2,
+  #customer-app .customer-topic-heading :is(h2,h3){flex-basis:100%}
+  #customer-app .customer-portal .overview-section-head>.btn,
+  #customer-app .customer-topic-heading>.btn{width:100%}
+}

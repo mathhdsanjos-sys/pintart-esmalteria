@@ -1424,6 +1424,7 @@ async function main(){
  }finally{await browser.close();fs.writeFileSync(path.join(captures,"results.json"),JSON.stringify({checks:count,issues},null,2))}
  console.log(JSON.stringify({checks:count,issues:issues.length}));assert.equal(issues.length,0,"Falhas de layout; consulte os resultados do teste.");
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});
+module.exports={customerSetup};
 
 
