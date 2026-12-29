@@ -62,23 +62,42 @@
     const token=readToken();if(!token||!session())return;
     try{const state=await api("status",{device_token:token});if(state?.registered===false&&(role==="client"||state.available))await deactivate()}catch{}
   }
+  // A mounted client view owns one refresh callback, even when the portal rerenders.
+  // Recheck on return to the app/settings or changes from another tab; no polling of the server.
+  let checkClientReminder=null;
+  if(role==="client"){
+    const onReturn=()=>{if(document.visibilityState!=="hidden")checkClientReminder?.()};
+    window.addEventListener?.("focus",onReturn);
+    document.addEventListener?.("visibilitychange",onReturn);
+    window.addEventListener?.("storage",e=>{if(e.key===key||e.key===null)checkClientReminder?.(true)});
+    if(navigator.permissions?.query){
+      navigator.permissions.query({name:"notifications"}).then(p=>p.addEventListener?.("change",()=>checkClientReminder?.(true))).catch(()=>{});
+    }
+  }
   // Customer consent is all-or-nothing. No category preferences are exposed.
-  // A refusal is remembered on this device; the bell remains an opt-in route.
+  // A refusal is remembered on this device; the bell and home reminder remain opt-in routes.
   function mountClient(target){
     const declineKey=key+".declined";
-    let dismissed=false,busy=false,config,reg,sub,token;
+    let dismissed=false,busy=false,config,reg,sub,token,lastCheck=0,canActivate=false,knownInactive=false;
+    const portal=target.closest?.(".customer-portal");
+    const reminder=portal?.querySelector("[data-customer-push-reminder]");
+    const showReminder=inactive=>{knownInactive=inactive;if(reminder)reminder.hidden=!inactive};
     try{dismissed=localStorage.getItem(declineKey)==="1"}catch{}
     const remember=value=>{dismissed=value;try{if(value)localStorage.setItem(declineKey,"1");else localStorage.removeItem(declineKey)}catch{}};
     const allCategories=Object.keys(labels);
     target.hidden=false;
     target.innerHTML='<div class="pintart-push-consent"><div class="pintart-push-consent-copy"><strong class="pintart-push-question"></strong><p class="pintart-push-status" role="status"></p></div><div class="pintart-push-actions"></div></div>';
     const question=target.querySelector(".pintart-push-question"),status=target.querySelector(".pintart-push-status"),actions=target.querySelector(".pintart-push-actions");
-    const show=(state,title,copy)=>{target.dataset.pushState=state;question.textContent=title;status.textContent=copy;actions.replaceChildren()};
+    const show=(state,title,copy,inactive=state==="offer"||state==="declined")=>{
+      target.dataset.pushState=state;question.textContent=title;status.textContent=copy;actions.replaceChildren();canActivate=false;
+      // Do not flash an inactive reminder while the subscription status is unknown.
+      if(state!=="loading")showReminder(inactive);
+    };
     const button=(title,fn,primary=false)=>{const b=document.createElement("button");b.type="button";b.className="btn"+(primary?" primary":"");b.textContent=title;b.onclick=fn;actions.append(b);return b};
-    const setBusy=value=>{busy=value;actions.querySelectorAll("button").forEach(b=>b.disabled=value)};
+    const setBusy=value=>{busy=value;actions.querySelectorAll("button").forEach(b=>b.disabled=value);if(reminder)reminder.disabled=value};
     const ask=message=>{
       show(dismissed?"declined":"offer","Deseja receber notificações?",message||"Receba avisos dos seus agendamentos e do estúdio, mesmo com o app fechado.");
-      button("Sim",activate,true);
+      canActivate=true;button("Sim",activate,true);
       button("Não",decline);
     };
     async function decline(){
@@ -112,14 +131,14 @@
     }
     async function refresh(inAction=false){
       if(!target.isConnected||!session()||busy&&!inAction)return;
-      setBusy(true);
+      lastCheck=Date.now();setBusy(true);
       show("loading","Notificações no celular","Verificando disponibilidade…");
       try{
-        if(appleMobile&&!installed()){show("unavailable","Notificações no celular","No iPhone ou iPad, instale a Pintart na tela inicial e abra pelo ícone para receber os avisos.");return;}
-        if(!supported()){show("unavailable","Notificações no celular","Este navegador não permite avisos no aparelho. Você pode continuar consultando as notificações pelo sininho.");return;}
+        if(appleMobile&&!installed()){show("unavailable","Notificações no celular","No iPhone ou iPad, instale a Pintart na tela inicial e abra pelo ícone para receber os avisos.",true);return;}
+        if(!supported()){show("unavailable","Notificações no celular","Este navegador não permite avisos no aparelho. Você pode continuar consultando as notificações pelo sininho.",true);return;}
         token=readToken();config=await api("status",token?{device_token:token}:{});
         if(!target.isConnected)return;
-        if(!config?.available||!config.public_key){show("unavailable","Notificações no celular","Os avisos no celular estão temporariamente indisponíveis.");button("Tentar novamente",()=>refresh());return;}
+        if(!config?.available||!config.public_key){show("unavailable","Notificações no celular","Os avisos no celular estão temporariamente indisponíveis.",knownInactive||Notification.permission!=="granted"||!token);button("Tentar novamente",()=>refresh());return;}
         if(token&&config.registered===false){
           if(!await deactivate())throw Error("Não foi possível desvincular os avisos da conta anterior.");
           token=null;
@@ -127,7 +146,7 @@
         reg=await registration();sub=await reg.pushManager.getSubscription();
         if(Notification.permission==="denied"){
           if(token||sub)await deactivate();
-          remember(true);show("unavailable","Notificações bloqueadas","Permita as notificações nas configurações do aparelho e volte ao sininho.");button("Tentar novamente",()=>refresh());return;
+          remember(true);show("unavailable","Notificações bloqueadas","Permita as notificações nas configurações do aparelho e volte ao sininho.",true);button("Tentar novamente",()=>refresh());return;
         }
         if(config.registered&&sub&&token&&Notification.permission==="granted"&&allCategories.every(c=>config.categories?.includes(c))){
           remember(false);show("active","Notificações ativadas","Você recebe todos os avisos destinados a você, inclusive com o aplicativo fechado.");
@@ -136,14 +155,27 @@
         // A confirmed subscription belongs to this account. If the browser loses
         // its subscription or categories change, repair it in the bell, not on home.
         if(config.registered&&token){
-          remember(false);show("unavailable","Notificações precisam de atenção","Os avisos já foram aceitos. Restabeleça a inscrição neste aparelho para continuar recebendo.");
-          button("Restabelecer",activate,true);button("Desativar",decline).dataset.pushDeactivate="true";return;
+          remember(false);show("unavailable","Notificações precisam de atenção","Os avisos já foram aceitos. Restabeleça a inscrição neste aparelho para continuar recebendo.",true);
+          canActivate=true;button("Restabelecer",activate,true);button("Desativar",decline).dataset.pushDeactivate="true";return;
         }
         ask();
       }catch{
-        show("unavailable","Notificações no celular","Não foi possível verificar os avisos agora.");button("Tentar novamente",()=>refresh());
+        show("unavailable","Notificações no celular","Não foi possível verificar os avisos agora.",knownInactive||!readToken()||(supported()&&Notification.permission!=="granted"));button("Tentar novamente",()=>refresh());
       }finally{setBusy(false)}
     }
+    if(reminder)reminder.onclick=()=>{
+      if(busy||!session()||!target.isConnected)return;
+      // Start the native permission flow synchronously from this real click.
+      // Keep feedback and denied/unsupported device instructions in the existing inbox.
+      if(canActivate)void activate();
+      portal.querySelector("[data-customer-notification-bell]")?.click();
+      const preferences=portal.querySelector("#customer-notifications .customer-notice-preferences");
+      if(preferences)preferences.open=true;
+    };
+    checkClientReminder=(force=false)=>{
+      if(!target.isConnected||!session()||busy||(!force&&Date.now()-lastCheck<1200))return;
+      void refresh();
+    };
     target.addEventListener("pintart-push-view",()=>{if(!busy)void refresh()});
     void refresh();
   }

@@ -622,7 +622,7 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .customer-portal .customer-hero{padding:15px 20px;min-height:0;margin-bottom:12px;gap:12px;flex-wrap:wrap}
 #customer-app .customer-portal .customer-hero-copy{flex:1 1 200px;min-width:0}
 #customer-app .customer-portal .customer-hero h1{margin:3px 0 5px;font-size:clamp(25px,3.6vw,36px)}
-#customer-app .customer-portal .customer-hero .customer-install-options{flex:0 0 auto;margin-left:auto;align-self:center}
+#customer-app .customer-portal .customer-hero .customer-hero-actions{flex:0 0 auto;margin-left:auto;align-self:center}
 #customer-app .customer-portal .customer-hero .customer-install-button{min-height:36px;padding:7px 12px;font-size:12px;border-radius:10px;white-space:nowrap}
 #customer-app .portal.customer-portal .customer-main-menu{margin:12px 0 16px}
 #customer-app .customer-portal .customer-menu-back{margin:10px 0 10px}
@@ -659,14 +659,14 @@ html:has(#customer-notifications[open]){overflow:hidden}
 #customer-app .customer-portal .customer-hero{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:8px 12px}
 #customer-app .customer-portal .customer-hero-copy{grid-column:1;grid-row:1;min-width:0;width:100%}
 #customer-app .customer-portal .customer-hero-copy>.portal-greeting{text-align:left}
-#customer-app .customer-portal .customer-welcome-message{text-align:center;width:100%;max-width:calc(100% - 300px);margin-inline:auto;min-width:0;overflow-wrap:anywhere}
-#customer-app .customer-portal .customer-hero .customer-install-options{grid-column:1;grid-row:1;justify-self:end;align-self:end;margin:0;z-index:1}
+#customer-app .customer-portal .customer-welcome-message{text-align:center;width:100%;max-width:calc(100% - 340px);margin-inline:auto;min-width:0;overflow-wrap:anywhere}
+#customer-app .customer-portal .customer-hero .customer-hero-actions{grid-column:1;grid-row:1;justify-self:end;align-self:end;margin:0;z-index:1}
 #customer-app .customer-portal .customer-hero:has(.portal-cover){display:flex;flex-wrap:wrap}
 #customer-app .customer-portal .customer-hero:has(.portal-cover) .customer-hero-copy{flex:1 1 200px;width:auto}
 #customer-app .customer-portal .customer-hero:has(.portal-cover) .customer-welcome-message{max-width:none}
 @media(max-width:820px){
  #customer-app .customer-portal .customer-welcome-message{max-width:100%}
- #customer-app .customer-portal .customer-hero .customer-install-options{grid-row:2;justify-self:end}
+ #customer-app .customer-portal .customer-hero .customer-hero-actions{grid-row:2;justify-self:end}
 }
 @media(max-width:580px){
  #customer-app .customer-portal .customer-brand-header{padding:8px 10px}
@@ -697,3 +697,13 @@ html:has(#customer-notifications[open]){overflow:hidden}
 #customer-app .customer-portal .customer-brand-header .customer-header-actions #customer-logout{display:inline-flex;align-items:center;justify-content:center;flex:none;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;color:var(--navy)}
 #customer-app .customer-portal .customer-logout-icon svg{width:23px;height:23px;flex:none}
 @media(max-width:580px){#customer-app .customer-portal .customer-horizontal-logo{width:min(100%,245px)}}
+
+/* Account-specific push reminder is independent of the PWA installation button. */
+#customer-app .customer-hero-actions{display:grid;gap:7px;max-width:100%;justify-items:stretch}
+#customer-app .customer-hero-actions .customer-install-options{margin:0}
+#customer-app .customer-hero-actions .customer-notification-reminder{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;font-size:12px;line-height:1.35;border-radius:10px;border:1px solid var(--navy,#14283d);background:var(--navy,#14283d);color:#fff;font-weight:700;white-space:nowrap}
+#customer-app .customer-hero-actions .customer-notification-reminder svg{width:16px;height:16px;flex:none}
+#customer-app .customer-hero-actions .customer-notification-reminder[hidden]{display:none!important}
+.pintart-installed #customer-app .customer-hero-actions:has(.customer-notification-reminder[hidden]){display:none}
+@media(display-mode:standalone){#customer-app .customer-hero-actions:has(.customer-notification-reminder[hidden]){display:none}#customer-app .customer-hero-actions .customer-install-options{display:none}}
+@media(max-width:580px){#customer-app .customer-hero-actions .customer-notification-reminder{min-height:38px}}
