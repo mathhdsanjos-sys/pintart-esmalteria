@@ -818,10 +818,21 @@ async function appointmentCenterInteractions(page){
  }
  await center.locator("#f_center_name").fill("manual");assert.equal(await center.locator(".center-appointment").count(),1);
  await center.locator("#f_center_name").fill("");
+ assert.equal(await center.locator(".center-advanced").evaluate(d=>d.open),false);
+ assert.equal(await center.locator(".center-record-details").first().evaluate(d=>d.open),false);
+ await center.locator(".center-record-details summary").first().click();
+ assert.equal(await center.locator(".center-record-details").first().evaluate(d=>d.open),true);
+ await center.locator(".center-record-details summary").first().click();
+ await center.locator(".center-advanced summary").click();
+ assert.equal(await center.locator(".center-advanced").evaluate(d=>d.open),true);
  await center.locator("#f_center_basis").selectOption("created");assert.equal(await cancel.count(),0);
  await center.locator("#f_center_basis").selectOption("activity");assert.equal(await cancel.count(),1);
  await center.locator("#f_center_origin").selectOption("online");assert.equal(await center.locator(".center-appointment").count(),2);
  await center.locator("#f_center_origin").selectOption("");
+ assert.equal(await center.locator("#centerFilterTag").innerText(),"");
+ await center.locator(".center-advanced summary").click();
+ assert.equal(await page.evaluate(()=>appointmentStatusLabel("No show")),"Não compareceu");
+ assert.match(await page.evaluate(()=>status("No show")),/Não compareceu/);
  await center.locator('[data-act="centerStatus:online"]').click();
  await page.locator("#f_presence").selectOption("confirmed");
  await page.getByRole("button",{name:"Salvar situação",exact:true}).click();

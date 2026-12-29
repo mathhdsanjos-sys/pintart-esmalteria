@@ -996,3 +996,37 @@
 #agendaMonthPicker .agenda-month-note{margin:0;line-height:1.4}
 @media(max-width:600px){#agendaMonthPicker .agenda-month-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#agendaMonthPicker .agenda-month-card{padding:9px;min-height:74px}#agendaMonthPicker .agenda-month-card[aria-pressed=true]{padding:8px}#agendaMonthPicker .agenda-month-card-name{font-size:13px}#agendaMonthPicker .agenda-month-nav .btn{padding:7px 8px}}
 @media(max-width:365px){#agendaMonthPicker .agenda-month-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#agendaMonthPicker .agenda-month-nav{grid-template-columns:1fr 1fr}#agendaMonthPicker .agenda-month-nav strong{grid-column:1/-1;grid-row:1}#agendaMonthPicker .agenda-month-nav .btn{justify-content:center}}
+
+/* Keep the notification feed above advanced settings on all screens. */
+#modal #notification-center{display:grid;gap:12px;min-width:0}
+#modal #notification-center #centerOther:empty,#modal #centerError:empty{display:none}
+#modal .center-toolbar{gap:8px}
+#modal .center-quick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+#modal .center-quick .field{margin:0;min-width:0}
+#modal .center-quick .field>label{font-size:12px}
+#modal .center-quick input[type=search]{width:100%;min-width:0;min-height:42px}
+#modal .center-quick .center-unread-filter label{min-height:42px;white-space:nowrap}
+#modal .center-advanced{border:1px solid #dedad3;border-radius:12px;padding:0 12px;background:#fdfbf8;min-width:0}
+#modal .center-advanced>summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:650;color:var(--navy);line-height:1.4}
+#modal #centerFilterTag:not(:empty){font-size:11px;color:#805143;margin-left:5px}
+#modal .center-advanced[open] .center-filters{padding-bottom:10px}
+#modal .center-options{display:grid;gap:9px;padding:0 0 12px;min-width:0}
+#modal .center-options>.btn{justify-self:start}
+#modal .center-toolbar-actions{justify-content:space-between;gap:7px!important}
+#modal .center-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+#modal .center-name strong{font-size:15px;line-height:1.3;color:var(--navy);overflow-wrap:anywhere}
+#modal .center-new{color:#805143;font-size:11px;font-weight:700;white-space:nowrap}
+#modal .center-appointment-meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px;font-size:12px}
+#modal .center-record-details{min-width:0;flex:0 1 auto}
+#modal .center-record-details summary{cursor:pointer;font-weight:600;color:var(--navy)}
+#modal .center-record-details div{display:grid;gap:4px;margin-top:7px}
+#modal .center-record-details[open]{flex-basis:100%}
+#modal .center-count{font-weight:600}
+#modal .center-other{background:#fbf5e9;border-color:#ebdfcc}
+@media(max-width:420px){
+ #modal .center-quick{grid-template-columns:minmax(0,1fr);gap:3px}
+ #modal .center-quick .center-unread-filter label{min-height:32px}
+ #modal .center-toolbar-actions{justify-content:flex-start}
+ #modal .center-advanced{padding-inline:10px}
+ #modal .center-name strong{font-size:14px}
+}
