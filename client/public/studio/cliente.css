@@ -675,3 +675,23 @@ html:has(#customer-notifications[open]){overflow:hidden}
  #customer-app .customer-portal .customer-horizontal-logo{width:min(100%,224px)}
  #customer-app .customer-portal .customer-brand-header .portal-logo{height:52px}
 }
+
+/* Customer inbox: pending items first; history stays visually secondary. */
+#customer-app .customer-notice-dialog[data-notice-view="quick"] .customer-notice-preferences:has(#customer-push-settings:is([data-push-state="active"],[data-push-state="loading"])){display:none}
+#customer-app .customer-notice-dialog[data-notice-view="quick"] [data-push-deactivate]{display:none}
+#customer-app .customer-notice-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;background:#f7eee6;border:1px solid #e7d6c8;border-radius:14px;margin-bottom:14px}
+#customer-app .customer-notice-summary p{margin:4px 0 0;font-size:13px;color:#66564c}
+#customer-app .customer-notice-total{font-weight:700;font-size:clamp(16px,3vw,20px);color:var(--navy)}
+#customer-app .customer-notice-group{display:grid;gap:10px;margin:0 0 16px}
+#customer-app .customer-notice-group h3{font:600 17px/1.3 var(--font-display);margin:3px 0 0}
+#customer-app .customer-notice-feed{display:grid;gap:10px}
+#customer-app .customer-notice-card{display:block;padding:15px;border-radius:13px;overflow-wrap:anywhere}
+#customer-app .customer-notice-card.is-unread{border:1px solid #d9b69b;border-left:4px solid #a8724c;background:#fff9f2}
+#customer-app .customer-notice-card.is-read{background:#fff;border:1px solid #e7e2dc}
+#customer-app .customer-notice-card .customer-notice-heading{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px 10px;margin-bottom:7px}
+#customer-app .customer-notice-card .customer-notice-heading strong{flex:1 1 180px;font-size:15px;line-height:1.4}
+#customer-app .customer-notice-card .customer-notice-labels{display:flex;gap:5px;flex-wrap:wrap}
+#customer-app .customer-notice-card .customer-notice-state.is-unread,#customer-app .customer-notice-card .customer-notice-ack-state:not(.is-confirmed){background:#f1dfcc;color:#754426}
+#customer-app .customer-notice-card .customer-notice-message{margin:8px 0;line-height:1.5}
+#customer-app .customer-notice-form-names{padding-left:20px;margin:6px 0 12px;line-height:1.5}
+#customer-app .customer-notice-history .customer-notice-card .customer-notice-heading strong{font-weight:600}
