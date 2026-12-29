@@ -131,13 +131,13 @@
         }
         if(config.registered&&sub&&token&&Notification.permission==="granted"&&allCategories.every(c=>config.categories?.includes(c))){
           remember(false);show("active","Notificações ativadas","Você recebe todos os avisos destinados a você, inclusive com o aplicativo fechado.");
-          button("Desativar",decline);return;
+          button("Desativar",decline).dataset.pushDeactivate="true";return;
         }
         // A confirmed subscription belongs to this account. If the browser loses
         // its subscription or categories change, repair it in the bell, not on home.
         if(config.registered&&token){
           remember(false);show("unavailable","Notificações precisam de atenção","Os avisos já foram aceitos. Restabeleça a inscrição neste aparelho para continuar recebendo.");
-          button("Restabelecer",activate,true);button("Desativar",decline);return;
+          button("Restabelecer",activate,true);button("Desativar",decline).dataset.pushDeactivate="true";return;
         }
         ask();
       }catch{
