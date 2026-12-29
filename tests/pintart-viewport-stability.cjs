@@ -198,7 +198,7 @@ async function customerSetup(page){
 }
 async function measure(page,kind){
  return page.evaluate(kind=>{
-  const scope=kind==="modal"?document.querySelector("#modal"):kind==="menu"?document.querySelector(".sidebar"):document;
+  const scope=kind==="modal"?document.querySelector("#modal"):kind==="menu"?document.querySelector(".sidebar"):document.querySelector("#customer-notifications[open]")||document;
   const viewport=document.documentElement.clientWidth,visible=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return r.width>0&&r.height>0&&s.visibility==="visible"&&s.display!=="none"&&!e.closest("[hidden],.hidden")};
   const clip=e=>{const raw=e.getBoundingClientRect();let r={left:raw.left,right:raw.right,top:raw.top,bottom:raw.bottom};for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p),b=p.getBoundingClientRect();if(/auto|scroll|hidden|clip/.test(s.overflowX)){r.left=Math.max(r.left,b.left);r.right=Math.min(r.right,b.right)}if(/auto|scroll|hidden|clip/.test(s.overflowY)){r.top=Math.max(r.top,b.top);r.bottom=Math.min(r.bottom,b.bottom)}}return r};
   const list=[...scope.querySelectorAll("button,a.btn,input:not([type=hidden]),select,textarea,summary")].filter(e=>visible(e)&&!(kind!=="menu"&&e.closest(".sidebar")&&getComputedStyle(e.closest(".sidebar")).position==="fixed")).map(e=>({e,r:clip(e),label:(e.innerText||e.getAttribute("aria-label")||e.placeholder||e.name||e.tagName).trim().slice(0,60)})).filter(({r})=>r.right>r.left+2&&r.bottom>r.top+2);
@@ -661,7 +661,38 @@ async function customerMenuInteractions(page){
  assert.ok(await menu.isVisible()&&await back.isHidden());
  assert.deepEqual(await grid.locator("[data-customer-tab]").evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.dataset.customerTab)),["finance","appointments","booking"]);
  await page.evaluate(()=>{delete window.fixture.content.tab_order;window.testPortalOrder(window.fixture.content)});
- console.log("Menu único: 13 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
+ for(const width of [390,1280]){
+   await page.setViewportSize({width,height:width<600?667:720});
+   const notice=grid.locator('[data-customer-tab="notifications"]');
+   await notice.scrollIntoViewIfNeeded();
+   const y=await page.evaluate(()=>scrollY);
+   await notice.click();
+   await page.locator("#customer-notifications[open] [data-notice-card]").first().waitFor({state:"visible"});
+   const geo=await page.locator("#customer-notifications").evaluate(d=>{const r=d.getBoundingClientRect(),card=d.querySelector("[data-notice-card]").getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:innerHeight,cardTop:card.top,cardBottom:card.bottom,scroll:scrollY}});
+   assert.ok(geo.top>=0&&geo.bottom<=geo.height+1&&geo.cardTop<geo.bottom&&geo.cardBottom>geo.top,JSON.stringify(geo));
+   await page.locator("[data-close-notices]").click();await page.waitForFunction(expected=>Math.abs(scrollY-expected)<=2,y);
+   assert.ok(await menu.isVisible());
+   const bottom=grid.locator('[data-customer-tab="about"]');
+   await bottom.scrollIntoViewIfNeeded();
+   const homePosition=await page.evaluate(()=>scrollY);
+   await bottom.click();await back.locator("button").click();
+   await page.waitForFunction(expected=>Math.abs(scrollY-expected)<=2,homePosition);
+   assert.equal(await page.locator(".customer-hero [data-pintart-install]").count(),1);
+   assert.equal(await page.locator(".customer-brand-header [data-pintart-install]").count(),0);
+ }
+ await page.addStyleTag({content:read("forms-ui.css")});await page.addScriptTag({content:read("forms-ui.js")});
+ await page.evaluate(()=>{window.PintartPortal.forms=async(action)=>action==="status"?{pending:0}:[]});
+ for(const width of [390,1280]){
+   await page.setViewportSize({width,height:width<600?667:720});
+   const card=grid.locator('[data-customer-tab="anamnesis"]');
+   await card.scrollIntoViewIfNeeded();const y=await page.evaluate(()=>scrollY);
+   await card.click();await page.locator("#pintart-forms-dialog[open]").waitFor({state:"visible"});
+   assert.ok(await menu.isVisible());assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=2);
+   await page.locator("#pintart-forms-dialog .pf-close").click();
+   await page.locator("#pintart-forms-dialog").waitFor({state:"detached"});
+   assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=2);
+ }
+  console.log("Menu único: 13 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 
 
@@ -710,7 +741,7 @@ async function simpleCustomerPushInteractions(page){
  }
  await no.click();await push.waitFor({state:"hidden"});
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),0);
- await bell.click();await page.locator("#customer-notice-list h2").waitFor({state:"visible"});await yes.waitFor({state:"visible"});
+ await bell.click();await page.locator("#customer-notice-list h2").waitFor({state:"visible"});await page.locator(".customer-notice-preferences summary").click();await yes.waitFor({state:"visible"});
  assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 não lidas/);
  assert.equal(await page.locator("#customer-notifications #customer-push-settings").count(),1);
  assert.equal(await push.locator("input,select").count(),0);
@@ -740,12 +771,12 @@ async function simpleCustomerPushInteractions(page){
  assert.equal(await bell.getAttribute("aria-label"),"Notificações");
  assert.match(await required.innerText(),/Ciência confirmada/);
  assert.equal(await inbox.locator("[data-notice-card]").count(),3);
- await page.locator(".customer-menu-back button").click();
- assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
- await bell.click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
+ await page.locator("[data-close-notices]").click();
+ await push.waitFor({state:"hidden"});assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
+ await bell.click();await page.locator(".customer-notice-preferences summary").click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
  assert.equal(await page.evaluate(()=>window.pushFixture.revocations),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.categories),null);
- await page.locator(".customer-menu-back button").click();assert.ok(await push.isHidden(),"Não repetir após recusar/desativar");
+ await page.locator("[data-close-notices]").click();await push.waitFor({state:"hidden"});assert.ok(await push.isHidden(),"Não repetir após recusar/desativar");
  await page.evaluate(()=>{localStorage.removeItem("pintart.push.device.v1.client");localStorage.removeItem("pintart.push.device.v1.client.declined")});
  console.log("Notificações da cliente: sininho e badge, cinco larguras, aceite Sim/Não, todas as categorias, revogação, sem preferências individuais.");
 }
@@ -1348,15 +1379,14 @@ async function main(){
     if(key!=="overview"){
      if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
      await menu.locator('[data-customer-tab="'+key+'"]').click();
-     assert.ok(await menu.isHidden()&&await back.isVisible(),"Cada função abre separadamente com retorno");
+     if(key==="notifications"){await page.locator("#customer-notifications[open] #customer-notice-list h2").waitFor({state:"visible"});assert.ok(await menu.isVisible()&&await back.isHidden(),"O sininho abre sem trocar a tela");}else assert.ok(await menu.isHidden()&&await back.isVisible(),"Cada função abre separadamente com retorno");
     }
     if(key==="booking"){
       const paths=page.locator(".booking-paths");
       await paths.waitFor({state:"visible"});
       const layout=await paths.evaluate(el=>{const rect=el.getBoundingClientRect(),last=el.lastElementChild.getBoundingClientRect(),back=document.querySelector(".customer-menu-back").getBoundingClientRect();return {top:rect.top,bottom:last.bottom,backTop:back.top,backBottom:back.bottom,viewport:innerHeight,scrollY:window.scrollY}});
-      if(width<=900){assert.ok(layout.scrollY>0,"Agenda deve rolar no celular");assert.ok(layout.backTop>=-1&&layout.backTop<=24,"O botão voltar deve começar no topo");assert.ok(layout.top>=layout.backBottom-1&&layout.top<=layout.backBottom+32,"Os atalhos devem aparecer abaixo de Voltar");assert.ok(layout.bottom<=layout.viewport,"Os dois atalhos devem estar visíveis");}
-      else assert.equal(layout.scrollY,0,"A Agenda não deve rolar automaticamente no computador");
-      console.log("Agenda: rolagem automática apenas no celular",width,JSON.stringify(layout));
+      assert.ok(layout.backTop>=-2&&layout.backTop<layout.viewport,"Retorno deve permanecer visível");assert.ok(layout.top>=layout.backBottom-1&&layout.top<=layout.backBottom+32,"Atalhos próximos do retorno");
+      console.log("Agenda: navegação sem retorno forçado ao cabeçalho",width,JSON.stringify(layout));
       await page.screenshot({path:path.join(captures,"agenda-rolagem-"+width+".png"),fullPage:false});
       // Abertura programática (serviços/inspirações) não deve roubar o foco ou a posição.
       await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('[data-customer-tab="booking"]').click()});
@@ -1369,6 +1399,7 @@ async function main(){
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
     if(key==="booking"){await page.locator("#booking-category").selectOption({label:"Alongamento"});await page.locator("#service").selectOption("s");await page.locator("#qty-r").selectOption("2");await page.locator("#date").fill("2027-01-08");await page.locator("#customer-request").waitFor({state:"visible"});assert.match(await page.locator("#customer-slots").innerText(),/180,00/);}
     await report("client-"+key,width,"normal");
+    if(key==="notifications")await page.locator("[data-close-notices]").click();
     if(key==="booking"){
       await page.evaluate(()=>{window.noSlots=true});
       await page.locator("#customer-booking button[type=submit]").click();
