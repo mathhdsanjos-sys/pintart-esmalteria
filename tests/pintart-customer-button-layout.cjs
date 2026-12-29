@@ -2,7 +2,7 @@
 // Browser regression: test the real customer templates and production stylesheet order.
 // The fixture intercepts every request; no customer records or Supabase are accessed.
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
-const {chromium}=require("playwright");
+const {chromium,webkit}=require("playwright");
 const {customerSetup}=require("./pintart-viewport-stability.cjs");
 const dir=path.resolve(__dirname,"../client/public/studio");
 const read=n=>fs.readFileSync(path.join(dir,n),"utf8");
@@ -13,7 +13,7 @@ async function audit(page){
  return page.evaluate(()=>{
   const root=document.querySelector("dialog[open]")||document.querySelector("#customer-app");
   const failures=[],view=document.documentElement.clientWidth;
-  const visible=el=>el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&!el.closest("[hidden]")&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
+  const visible=el=>(el.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})??(getComputedStyle(el).visibility==="visible"))&&!el.closest("[hidden]")&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
   for(const el of root.querySelectorAll("button,a.btn")){
    if(!visible(el))continue;
    const bounds=el.getBoundingClientRect(),label=(el.innerText||el.getAttribute("aria-label")||"").trim().replace(/\s+/g," ");
@@ -36,7 +36,8 @@ async function audit(page){
  });
 }
 async function main(){
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ const engine=process.env.PINTART_BROWSER==="webkit"?webkit:chromium;
+ const browser=await engine.launch({headless:true,...(engine===chromium&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  let issues=[],checks=0;
  try{
   const page=await browser.newPage();

@@ -214,7 +214,7 @@ async function measure(page,kind){
   return {viewport,rootShift,dialogOverflow,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
  },kind);
 }
-function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
+function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'<link rel="stylesheet" href="forms-ui.css"><link rel="stylesheet" href="cliente-actions.css">':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
 async function agendaMonthInteractions(page){
  await page.evaluate(()=>{
   const base=today.slice(0,7),next=new Date(today.slice(0,7)+"-01T12:00:00");next.setMonth(next.getMonth()+1);

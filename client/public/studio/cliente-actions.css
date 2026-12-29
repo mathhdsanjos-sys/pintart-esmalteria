@@ -53,3 +53,18 @@ body:has(#customer-app) .pintart-forms-dialog :is(.pf-record,.pf-image-row)>.btn
   #customer-app .customer-portal .overview-section-head>.btn,
   #customer-app .customer-topic-heading>.btn{width:100%}
 }
+/* The dates must remain fully readable even inside nested cards at 320px. */
+@media(max-width:359px){
+  #customer-app .customer-agenda-navigation{
+    display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px
+  }
+  #customer-app .customer-agenda-navigation>.btn{
+    min-width:44px;grid-row:1
+  }
+  #customer-app .customer-agenda-navigation>.btn:first-child{grid-column:1}
+  #customer-app .customer-agenda-navigation>.btn:last-child{grid-column:3}
+  #customer-app .agenda-date-strip{
+    grid-column:1/-1;grid-row:2;
+    grid-template-columns:repeat(7,minmax(0,1fr));gap:3px
+  }
+}
