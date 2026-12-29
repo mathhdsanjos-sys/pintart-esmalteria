@@ -155,12 +155,12 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   await page.locator("#customer-booking-form-link").click();
   await page.locator("#pintart-forms-dialog").getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
   await page.locator("#pintart-forms-dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
-  // Dedicated anamnesis card opens only the client's anamnesis and returns to that scope after filling it.
+  // Unified forms card opens all client forms; booking still opens the required anamnesis directly.
   await page.locator(".customer-menu-return").click();
-  await page.locator('[data-customer-tab="anamnesis"]').click();
+  await page.locator('[data-customer-tab="forms"]').click();
   const forms=page.locator("#pintart-forms-dialog");
-  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
-  assert.equal(await forms.getByText("Pesquisa privada de teste").count(),0);
+  await forms.getByRole("heading",{name:"Minhas fichas e fotos",exact:true}).waitFor();
+  assert.equal(await forms.getByText("Pesquisa privada de teste").count(),1);
   await forms.locator('[data-record-id="anam"]').click();
   await forms.getByRole("heading",{name:"Anamnese de teste",exact:true}).waitFor();
   await forms.locator("textarea").fill("Resposta antiga");
@@ -172,13 +172,13 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await forms.getByRole("button",{name:"Enviar ficha"}).isDisabled(),true);
   page.once("dialog",d=>d.accept());
   await forms.getByRole("button",{name:"Reabrir ficha atualizada"}).click();
-  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  await forms.getByRole("heading",{name:"Minhas fichas e fotos",exact:true}).waitFor();
   await forms.locator('[data-record-id="anam"]').click();
   await forms.getByText("Pergunta atualizada",{exact:false}).waitFor();
   await forms.locator("textarea").fill("Resposta fictícia");
   page.once("dialog",d=>d.accept());
   await forms.getByRole("button",{name:"Enviar ficha"}).click();
-  await forms.getByRole("heading",{name:"Minha anamnese",exact:true}).waitFor();
+  await forms.getByRole("heading",{name:"Minhas fichas e fotos",exact:true}).waitFor();
   assert.equal(await forms.locator('[data-record-id="anam"]').innerText(),"Consultar");
   assert.deepEqual(await page.evaluate(()=>formSubmission),{id:"anam",answers:{q1:"Resposta fictícia"},photos:{},template_revision:2});
   await forms.locator('[data-record-id="anam"]').click();
@@ -197,8 +197,8 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.ok(await page.locator(".customer-main-menu").isVisible(),"Fechar a ficha mantém o menu de origem");
   assert.ok(await page.locator(".customer-menu-return").isHidden());
   await page.evaluate(()=>formRecords=formRecords.filter(r=>r.kind!=="anamnesis"));
-  await page.locator('[data-customer-tab="anamnesis"]').click();
-  await forms.getByText("Nenhuma anamnese disponível.",{exact:false}).waitFor();
+  await page.locator('[data-customer-tab="forms"]').click();
+  assert.equal(await forms.locator('[data-record-id="anam"]').count(),0);await forms.getByText("Nenhum registro.",{exact:true}).first().waitFor();
   await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);

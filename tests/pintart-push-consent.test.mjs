@@ -13,7 +13,7 @@ function fixture(){
  const storage=new Map(), calls=[];
  let account="A", owner=null, subscription=null, signedIn=true;
  const notification={permission:"default",requestPermission:async()=>{calls.push("permission");notification.permission="granted";return "granted"}};
- function element(){return {textContent:"",children:[],disabled:false,append(x){this.children.push(x)},replaceChildren(){this.children=[]},querySelectorAll(){return this.children}}}
+ function element(){return {dataset:{},textContent:"",children:[],disabled:false,append(x){this.children.push(x)},replaceChildren(){this.children=[]},querySelectorAll(){return this.children}}}
  const reg={scope:"https://pintart.invalid/studio/cliente",active:true,pushManager:{
   getSubscription:async()=>subscription,
   subscribe:async()=>{calls.push("subscribe-browser");subscription={toJSON:()=>({endpoint:"https://fcm.googleapis.com/fcm/send/test"}),unsubscribe:async()=>{calls.push("unsubscribe");subscription=null;return true}};return subscription}

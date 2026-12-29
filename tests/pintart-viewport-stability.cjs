@@ -630,17 +630,18 @@ async function customerMenuInteractions(page){
  assert.equal(await grid.count(),1);
  assert.equal(await page.locator(".overview-shortcut-grid").count(),1);
  await grid.locator('[data-customer-tab="academy"]').waitFor({state:"visible"});
- assert.equal(await grid.locator("[data-customer-tab]:visible").count(),13);
- assert.equal(await grid.locator('[data-customer-tab="anamnesis"]').getByText("Minha anamnese",{exact:true}).count(),1);
- assert.equal(await grid.locator('[data-customer-tab="anamnesis"] + [data-customer-tab="forms"]').count(),1);
- assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),13);
+ assert.equal(await grid.locator("[data-customer-tab]:visible").count(),12);
+ assert.equal(await grid.locator('[data-customer-tab="anamnesis"]').count(),0);
+ assert.equal(await grid.locator('[data-customer-tab="forms"]').getByText("Minhas fichas e fotos",{exact:true}).count(),1);
+ assert.equal(await grid.locator(".overview-shortcut-icon svg").count(),12);
  assert.ok(await back.isHidden());
  await grid.locator('[data-customer-tab="notifications"] [data-menu-badge]').waitFor({state:"visible"});
- assert.match(await grid.locator('[data-customer-tab="notifications"]').innerText(),/Notificações.*1 novo/s);
+ assert.match(await grid.locator('[data-customer-tab="notifications"]').innerText(),/Notificações.*1 pendência/s);
  for(const width of [320,390,768,1280,1920]){
   await page.setViewportSize({width,height:width<600?667:900});
   const layout=await grid.evaluate(el=>({columns:getComputedStyle(el).gridTemplateColumns.split(" ").length,icon:el.querySelector("svg").getBoundingClientRect().width,body:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
   assert.equal(layout.columns,width<360?1:width<=640?2:width<=1023?3:4);
+  const brand=await page.locator(".customer-horizontal-logo").evaluate(el=>el.getBoundingClientRect().width);assert.ok(brand>100);assert.equal(await page.locator("#customer-logout").getAttribute("aria-label"),"Sair da conta");assert.equal(await page.locator(".customer-welcome-message h1").innerText(),"Seu momento de ser cuidada");
   assert.ok(layout.icon>=22&&layout.body<=layout.viewport+2,JSON.stringify(layout));
  }
  await page.setViewportSize({width:390,height:844});
@@ -684,7 +685,7 @@ async function customerMenuInteractions(page){
  await page.evaluate(()=>{window.PintartPortal.forms=async(action)=>action==="status"?{pending:0}:[]});
  for(const width of [390,1280]){
    await page.setViewportSize({width,height:width<600?667:720});
-   const card=grid.locator('[data-customer-tab="anamnesis"]');
+   const card=grid.locator('[data-customer-tab="forms"]');
    await card.scrollIntoViewIfNeeded();const y=await page.evaluate(()=>scrollY);
    await card.click();await page.locator("#pintart-forms-dialog[open]").waitFor({state:"visible"});
    assert.ok(await menu.isVisible());assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=2);
@@ -692,7 +693,7 @@ async function customerMenuInteractions(page){
    await page.locator("#pintart-forms-dialog").waitFor({state:"detached"});
    assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=2);
  }
-  console.log("Menu único: 13 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
+  console.log("Menu único: 12 cartões com ícones e avisos, retorno, 5 larguras e sincronização de ordem sem perder escolhas.");
 }
 
 
@@ -734,22 +735,22 @@ async function simpleCustomerPushInteractions(page){
  const push=page.locator("#customer-push-settings"),bell=page.locator("[data-customer-notification-bell]"),badge=bell.locator("[data-bell-badge]");
  const yes=push.getByRole("button",{name:"Sim",exact:true}),no=push.getByRole("button",{name:"Não",exact:true});
  await yes.waitFor({state:"visible"});assert.equal(await push.locator("input,select").count(),0);
- assert.equal(await badge.innerText(),"1");assert.match(await bell.getAttribute("aria-label"),/1 não lida/);
+ assert.equal(await badge.innerText(),"1");assert.match(await bell.getAttribute("aria-label"),/1 pendência/);
  for(const width of [320,390,430,768,1280]){
    await page.setViewportSize({width,height:width<600?667:900});
    const m=await measure(page,"normal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
  }
  await no.click();await push.waitFor({state:"hidden"});
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),0);
- await bell.click();await page.locator("#customer-notice-list h2").waitFor({state:"visible"});await page.locator(".customer-notice-preferences summary").click();await yes.waitFor({state:"visible"});
- assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 não lidas/);
+ await bell.click();await page.locator("#customer-notice-list .customer-notice-total").waitFor({state:"visible"});await page.locator(".customer-notice-preferences summary").click();await yes.waitFor({state:"visible"});
+ assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 pendências/);
  assert.equal(await page.locator("#customer-notifications #customer-push-settings").count(),1);
  assert.equal(await push.locator("input,select").count(),0);
- await yes.click();await push.getByRole("button",{name:"Desativar",exact:true}).waitFor({state:"visible"});
+ await yes.click();await page.waitForFunction(()=>document.querySelector("#customer-push-settings")?.dataset.pushState==="active");await page.locator(".customer-notice-preferences").waitFor({state:"hidden"});
  assert.deepEqual(await page.evaluate(()=>window.pushFixture.categories),["agenda","reminders","waitlist","payments","announcements"]);
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.subscriptions),1);
- assert.equal(await push.getByRole("button").count(),1);
+ assert.equal(await push.getByRole("button").count(),0);assert.equal(await push.locator("[data-push-deactivate]").count(),1);
  const inbox=page.locator("#customer-notice-list"),normal=inbox.locator('[data-notice-card="n"]'),required=inbox.locator('[data-notice-card="ack"]'),old=inbox.locator('[data-notice-card="old"]');
  assert.equal(await inbox.locator("[data-notice-card]").first().getAttribute("data-notice-state"),"unread");
  assert.equal(await normal.locator(".customer-notice-state").innerText(),"Não lida");
@@ -771,9 +772,12 @@ async function simpleCustomerPushInteractions(page){
  assert.equal(await bell.getAttribute("aria-label"),"Notificações");
  assert.match(await required.innerText(),/Ciência confirmada/);
  assert.equal(await inbox.locator("[data-notice-card]").count(),3);
+ await page.evaluate(()=>{window.PintartPortal.forms=async action=>action==="status"?{pending:1,anamnesis_pending:1}:[{id:"test-f",title:"Anamnese pendente",kind:"anamnesis",status:"pending"}]});
+ await inbox.locator("[data-notice-refresh]").click();await inbox.getByText("1 pendência em aberto",{exact:true}).waitFor();assert.ok(await inbox.getByText("Anamnese pendente",{exact:true}).isVisible());assert.equal(await badge.innerText(),"1");
+ await page.evaluate(()=>{window.PintartPortal.forms=async action=>action==="status"?{pending:0}:[]});await inbox.locator("[data-notice-refresh]").click();await badge.waitFor({state:"hidden"});
  await page.locator("[data-close-notices]").click();
  await push.waitFor({state:"hidden"});assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
- await bell.click();await page.locator(".customer-notice-preferences summary").click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
+ await page.locator('[data-customer-tab="notifications"]').click();await page.locator(".customer-notice-preferences summary").click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
  assert.equal(await page.evaluate(()=>window.pushFixture.revocations),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.categories),null);
  await page.locator("[data-close-notices]").click();await push.waitFor({state:"hidden"});assert.ok(await push.isHidden(),"Não repetir após recusar/desativar");
@@ -1379,7 +1383,7 @@ async function main(){
     if(key!=="overview"){
      if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
      await menu.locator('[data-customer-tab="'+key+'"]').click();
-     if(key==="notifications"){await page.locator("#customer-notifications[open] #customer-notice-list h2").waitFor({state:"visible"});assert.ok(await menu.isVisible()&&await back.isHidden(),"O sininho abre sem trocar a tela");}else assert.ok(await menu.isHidden()&&await back.isVisible(),"Cada função abre separadamente com retorno");
+     if(key==="notifications"){await page.locator("#customer-notifications[open] #customer-notice-list .customer-notice-total").waitFor({state:"visible"});assert.ok(await menu.isVisible()&&await back.isHidden(),"O sininho abre sem trocar a tela");}else assert.ok(await menu.isHidden()&&await back.isVisible(),"Cada função abre separadamente com retorno");
     }
     if(key==="booking"){
       const paths=page.locator(".booking-paths");

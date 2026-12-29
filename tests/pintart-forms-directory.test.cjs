@@ -32,3 +32,11 @@ test('default technical template still contains all requested editable procedure
  assert.equal(map.bits.type,'multi');assert.equal(map.dehydrator.allow_none,true);assert.equal(map.adhesive.allow_none,true);
  assert.equal(map.notes.type,'text');assert.equal(map.incident.client_visible,false);
 });
+
+test('only pending client forms have an individually addressed reminder action',()=>{
+ const base={id:'a',client_id:'c',client_name:'Test',title:'Anamnese',kind:'anamnesis',status:'pending',created_at:'2026-12-29T12:00:00Z',template_revision:2};
+ const html=helpers.directoryRows({records:[base,{...base,id:'b',client_id:'d',status:'submitted'},{...base,id:'t',kind:'technical'},{...base,id:'p',kind:'photos'},{...base,id:'f',kind:'customer_form',client_id:'e'}]});
+ assert.match(html,/data-directory-remind="a" data-client-id="c"/);
+ assert.match(html,/data-directory-remind="f" data-client-id="e"/);
+ assert.doesNotMatch(html,/data-directory-remind="(?:b|t|p)"/);
+});
