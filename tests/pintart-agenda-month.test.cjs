@@ -24,3 +24,19 @@ test('month selection rejects invalid and past dates, and stale availability can
  assert.throws(()=>api.agendaMonthDraft('2027-02',false),/situação deste mês mudou/);
  assert.equal(api.agendaMonthDraft('2027-01',false).settings.publicOpen,true);
 });
+
+test('general agenda button only toggles the master switch, without opening blocked months or changing bookings',()=>{
+ const original={settings:{publicOpen:false,openMonths:['2027-01','2027-02'],portalWait:true},appointments:[{id:'x',status:'Confirmado'}],clients:[{id:'a'}]};
+ const env={state:original,structuredClone};
+ const section=src.slice(src.indexOf('function agendaGlobalIsOpen()'),src.indexOf('function manageAgendaGlobal()'));
+ vm.runInNewContext(section+';this.api={agendaGlobalActionLabel,agendaGlobalDraft}',env);
+ assert.equal(env.api.agendaGlobalActionLabel(),'Desbloquear toda a agenda');
+ const opened=env.api.agendaGlobalDraft(false);
+ assert.deepEqual(JSON.parse(JSON.stringify(opened)),{...original,settings:{...original.settings,publicOpen:true}});
+ assert.equal(original.settings.publicOpen,false);
+ env.state=opened;
+ assert.equal(env.api.agendaGlobalActionLabel(),'Bloquear toda a agenda');
+ assert.throws(()=>env.api.agendaGlobalDraft(false),/situação da agenda mudou/);
+ const closed=env.api.agendaGlobalDraft(true);
+ assert.deepEqual(JSON.parse(JSON.stringify(closed)),original);
+});

@@ -254,6 +254,37 @@ async function agendaMonthInteractions(page){
  assert.ok(await page.evaluate(()=>window.monthDrafts.every(d=>JSON.stringify(d.appointments)===JSON.stringify(window.monthFixture.original.appointments)&&d.settings.publicOpen===false)));
  console.log("Agenda mensal: botão interativo, escolha de mês, bloqueio e desbloqueio, trava geral e agendamentos preservados em 320/390/1280.");
 }
+async function agendaGlobalInteractions(page){
+ await page.evaluate(()=>{
+  window.globalAgendaOriginal=structuredClone(state);window.globalAgendaWrites=[];
+  StudioCloud.save=async draft=>{window.globalAgendaWrites.push(structuredClone(draft));};
+  page="agenda";tab="rules";render();
+ });
+ const action=page.locator('[data-act="manageAgendaGlobal"]'),modal=page.locator("#modal"),submit=modal.locator('button[type="submit"]');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:800});
+  assert.equal(await action.innerText(),"Desbloquear toda a agenda");
+  await action.click();
+  assert.equal(await submit.innerText(),"Desbloquear toda a agenda");
+  assert.match(await modal.locator(".dialog-body").innerText(),/Meses bloqueados continuam bloqueados/);
+  const geo=await modal.locator(".dialog").evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,viewport:innerWidth}));
+  assert.ok(geo.scroll<=geo.width+2&&geo.left>=-1&&geo.right<=geo.viewport+1,JSON.stringify(geo));
+  await modal.locator('[aria-label="Fechar"]').click();
+ }
+ assert.equal(await page.evaluate(()=>window.globalAgendaWrites.length),0);
+ await action.click();await submit.click();
+ await page.waitForFunction(()=>window.globalAgendaWrites.length===1&&!masterBusy);
+ assert.equal(await action.innerText(),"Bloquear toda a agenda");
+ assert.equal(await page.evaluate(()=>state.settings.publicOpen),true);
+ await action.click();
+ assert.equal(await submit.innerText(),"Bloquear toda a agenda");
+ assert.match(await modal.locator(".dialog-body").innerText(),/por tempo indeterminado/);
+ await submit.click();await page.waitForFunction(()=>window.globalAgendaWrites.length===2&&!masterBusy);
+ assert.equal(await action.innerText(),"Desbloquear toda a agenda");
+ assert.equal(await page.evaluate(()=>state.settings.publicOpen),false);
+ assert.ok(await page.evaluate(()=>window.globalAgendaWrites.every((d,i)=>JSON.stringify(d)===JSON.stringify({...window.globalAgendaOriginal,settings:{...window.globalAgendaOriginal.settings,publicOpen:i===0}}))));
+ console.log("Agenda geral: alternância, confirmação, cancelamento, bloqueio mensal e agendamentos preservados em 320/390/1280.");
+}
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
@@ -1072,6 +1103,7 @@ async function main(){
   await individualFormsInteractions(page);
   await serviceInteractions(page);
   await agendaMonthInteractions(page);
+  await agendaGlobalInteractions(page);
   await clientDirectoryPairInteractions(page);
   await profileInteractions(page);
   await appointmentCenterInteractions(page);
