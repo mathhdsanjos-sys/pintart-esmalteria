@@ -1,0 +1,39 @@
+name: Pintart · texto e botões da cliente
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'client/public/studio/**'
+      - 'tests/pintart-customer-button-layout.cjs'
+      - 'tests/pintart-viewport-stability.cjs'
+      - '.github/workflows/pintart-customer-button-layout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pintart-customer-button-layout-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  customer-layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify export includes the new stylesheet
+        run: node scripts/export-pintart.cjs
+      - name: Install browser for visual regression
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pintart-layout" --no-save --no-package-lock playwright@1.58.2
+          "$RUNNER_TEMP/pintart-layout/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          echo "NODE_PATH=$RUNNER_TEMP/pintart-layout/node_modules" >> "$GITHUB_ENV"
+      - name: Validate readable customer control labels with synthetic data
+        run: node tests/pintart-customer-button-layout.cjs
+        env:
+          PINTART_BROWSER: ${{ matrix.browser }}
