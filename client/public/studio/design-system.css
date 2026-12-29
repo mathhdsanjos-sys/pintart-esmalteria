@@ -1032,3 +1032,26 @@
 }
 
 #modal #notification-center details:not([open])>:not(summary){display:none!important}
+
+/* Customer notification inbox: readable status, clear action and persistent read history. */
+#customer-app #customer-notice-list{display:grid;gap:12px;min-width:0}
+#customer-app #customer-notice-list .customer-notice-header{justify-content:space-between;align-items:center;gap:10px}
+#customer-app .customer-notice-header h2,#customer-app .customer-notice-header p,#customer-app .customer-notice-help{margin:0}
+#customer-app #customer-notice-list .customer-notice-feed{display:grid;gap:11px;min-width:0}
+#customer-app #customer-notice-list .customer-notice-card{display:block;padding:14px;border:1px solid #dedad3;border-radius:14px;background:#fff;min-width:0;overflow-wrap:anywhere}
+#customer-app #customer-notice-list .customer-notice-card.is-unread{background:#f8f2e8;border-color:#d6c2a4;border-left:4px solid #9e7548}
+#customer-app .customer-notice-heading{display:grid;gap:6px;min-width:0}
+#customer-app .customer-notice-heading>strong{color:var(--navy,#172f43);font-size:15px;line-height:1.35}
+#customer-app .customer-notice-labels{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#customer-app .customer-notice-state,#customer-app .customer-notice-ack-state{display:inline-flex;align-items:center;gap:5px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.3;padding:4px 8px;background:#ebeeed;color:#55636b}
+#customer-app .customer-notice-state.is-unread{background:#f1debe;color:#704f2d}
+#customer-app .customer-notice-state.is-unread:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#customer-app .customer-notice-ack-state{background:#f5e4d7;color:#87503e}
+#customer-app .customer-notice-ack-state.is-confirmed{background:#e3eee6;color:#29634e}
+#customer-app .customer-notice-card .customer-notice-message{white-space:pre-line;overflow-wrap:anywhere;margin:10px 0;line-height:1.5}
+#customer-app .customer-notice-card .customer-notice-actions{justify-content:flex-start;flex-wrap:wrap;gap:8px}
+#customer-app .customer-notice-card .customer-notice-ack{margin-top:12px;display:grid;gap:8px}
+#customer-app .customer-notice-ack .customer-consent{display:flex;align-items:center;gap:8px}
+#customer-app .customer-notice-ack .customer-consent input{width:auto;flex-shrink:0}
+#customer-app .customer-notice-ack .btn{justify-self:start}
+@media(max-width:480px){#customer-app #customer-notice-list .customer-notice-card{padding:12px}#customer-app .customer-notice-card .customer-notice-actions .btn{white-space:normal;text-align:center;justify-content:center;min-height:42px}}

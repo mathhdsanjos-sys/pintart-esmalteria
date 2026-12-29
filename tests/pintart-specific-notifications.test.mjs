@@ -46,3 +46,13 @@ test("the admin exposes a direct action, explicit send confirmation and confirma
  assert.match(portal,/['"]ack['"]/);
  assert.match(client,/data-notice-ack/);
 });
+
+test("unread ordinary notices are highlighted and can be marked as read without deleting the history",()=>{
+ const rows=[{id:"old",kind:"announcement",title:"Anterior",read_at:"2026-12-28T14:00:00Z"},{id:"new",kind:"announcement",title:"Novo"}];
+ const html=context.relationshipMarkup({rows});
+ assert.ok(html.indexOf('data-notice-card="new"')<html.indexOf('data-notice-card="old"'));
+ assert.match(html,/data-notice-card="new" data-notice-state="unread"/);
+ assert.match(html,/data-notice-card="old" data-notice-state="read"/);
+ assert.match(html,/data-notice-read="new">Marcar como lida/);
+ assert.doesNotMatch(html,/data-notice-read="old"/);
+});
