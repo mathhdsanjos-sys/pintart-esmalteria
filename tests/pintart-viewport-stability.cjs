@@ -232,9 +232,12 @@ async function agendaMonthInteractions(page){
   const modal=page.locator("#modal"),input=modal.locator("#f_month"),submit=modal.locator('button[type="submit"]');
   assert.equal(await input.inputValue(),months.base);
   assert.equal(await submit.innerText(),"Bloquear mês inteiro");
-  assert.match(await modal.locator("#agendaMonthStatus").innerText(),/agenda online está fechada no geral/);
-  await input.fill(months.next);assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
-  await input.fill(months.base);assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  assert.match(await modal.locator("#agendaMonthGlobal").innerText(),/Agenda online bloqueada no geral/);
+  assert.equal(await modal.locator("[data-month-option]").count(),12);
+  await modal.locator('[data-month-option="'+months.next+'"]').click();assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
+  await modal.locator('[data-month-option="'+months.base+'"]').click();assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  await modal.locator("#agendaMonthNext").click();assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
+  await modal.locator("#agendaMonthPrev").click();assert.equal(await input.inputValue(),months.base);
   const geometry=await modal.locator(".dialog").evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,viewport:innerWidth}));
   assert.ok(geometry.scroll<=geometry.width+2&&geometry.left>=-1&&geometry.right<=geometry.viewport+1,JSON.stringify(geometry));
   await modal.locator('[aria-label="Fechar"]').click();
@@ -245,7 +248,7 @@ async function agendaMonthInteractions(page){
  assert.deepEqual(await page.evaluate(()=>state.settings.openMonths),[months.future]);
  assert.equal(await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().innerText(),"Desbloquear mês inteiro");
  await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().click();
- await page.locator("#f_month").fill(months.next);
+ await page.locator('[data-month-option="'+months.next+'"]').click();
  assert.equal(await page.locator('#modal button[type="submit"]').innerText(),"Desbloquear mês inteiro");
  await page.locator('#modal button[type="submit"]').click();
  await page.waitForFunction(()=>window.monthDrafts.length===2&&!masterBusy);
@@ -253,6 +256,37 @@ async function agendaMonthInteractions(page){
  assert.equal(await page.evaluate(()=>state.settings.publicOpen),false);
  assert.ok(await page.evaluate(()=>window.monthDrafts.every(d=>JSON.stringify(d.appointments)===JSON.stringify(window.monthFixture.original.appointments)&&d.settings.publicOpen===false)));
  console.log("Agenda mensal: botão interativo, escolha de mês, bloqueio e desbloqueio, trava geral e agendamentos preservados em 320/390/1280.");
+}
+async function agendaGlobalInteractions(page){
+ await page.evaluate(()=>{
+  window.globalAgendaOriginal=structuredClone(state);window.globalAgendaWrites=[];
+  StudioCloud.save=async draft=>{window.globalAgendaWrites.push(structuredClone(draft));};
+  page="agenda";tab="rules";render();
+ });
+ const action=page.locator('[data-act="manageAgendaGlobal"]'),modal=page.locator("#modal"),submit=modal.locator('button[type="submit"]');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:800});
+  assert.equal(await action.innerText(),"Desbloquear toda a agenda");
+  await action.click();
+  assert.equal(await submit.innerText(),"Desbloquear toda a agenda");
+  assert.match(await modal.locator(".dialog-body").innerText(),/Meses bloqueados continuam bloqueados/);
+  const geo=await modal.locator(".dialog").evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,viewport:innerWidth}));
+  assert.ok(geo.scroll<=geo.width+2&&geo.left>=-1&&geo.right<=geo.viewport+1,JSON.stringify(geo));
+  await modal.locator('[aria-label="Fechar"]').click();
+ }
+ assert.equal(await page.evaluate(()=>window.globalAgendaWrites.length),0);
+ await action.click();await submit.click();
+ await page.waitForFunction(()=>window.globalAgendaWrites.length===1&&!masterBusy);
+ assert.equal(await action.innerText(),"Bloquear toda a agenda");
+ assert.equal(await page.evaluate(()=>state.settings.publicOpen),true);
+ await action.click();
+ assert.equal(await submit.innerText(),"Bloquear toda a agenda");
+ assert.match(await modal.locator(".dialog-body").innerText(),/por tempo indeterminado/);
+ await submit.click();await page.waitForFunction(()=>window.globalAgendaWrites.length===2&&!masterBusy);
+ assert.equal(await action.innerText(),"Desbloquear toda a agenda");
+ assert.equal(await page.evaluate(()=>state.settings.publicOpen),false);
+ assert.ok(await page.evaluate(()=>window.globalAgendaWrites.every((d,i)=>JSON.stringify(d)===JSON.stringify({...window.globalAgendaOriginal,settings:{...window.globalAgendaOriginal.settings,publicOpen:i===0}}))));
+ console.log("Agenda geral: alternância, confirmação, cancelamento, bloqueio mensal e agendamentos preservados em 320/390/1280.");
 }
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
@@ -1072,6 +1106,7 @@ async function main(){
   await individualFormsInteractions(page);
   await serviceInteractions(page);
   await agendaMonthInteractions(page);
+  await agendaGlobalInteractions(page);
   await clientDirectoryPairInteractions(page);
   await profileInteractions(page);
   await appointmentCenterInteractions(page);
