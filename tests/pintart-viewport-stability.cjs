@@ -703,7 +703,7 @@ async function simpleCustomerPushInteractions(page){
  const push=page.locator("#customer-push-settings"),bell=page.locator("[data-customer-notification-bell]"),badge=bell.locator("[data-bell-badge]");
  const yes=push.getByRole("button",{name:"Sim",exact:true}),no=push.getByRole("button",{name:"Não",exact:true});
  await yes.waitFor({state:"visible"});assert.equal(await push.locator("input,select").count(),0);
- assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 não lidas/);
+ assert.equal(await badge.innerText(),"1");assert.match(await bell.getAttribute("aria-label"),/1 não lida/);
  for(const width of [320,390,430,768,1280]){
    await page.setViewportSize({width,height:width<600?667:900});
    const m=await measure(page,"normal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
@@ -711,6 +711,7 @@ async function simpleCustomerPushInteractions(page){
  await no.click();await push.waitFor({state:"hidden"});
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),0);
  await bell.click();await page.locator("#customer-notice-list h2").waitFor({state:"visible"});await yes.waitFor({state:"visible"});
+ assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 não lidas/);
  assert.equal(await page.locator("#customer-notifications #customer-push-settings").count(),1);
  assert.equal(await push.locator("input,select").count(),0);
  await yes.click();await push.getByRole("button",{name:"Desativar",exact:true}).waitFor({state:"visible"});
