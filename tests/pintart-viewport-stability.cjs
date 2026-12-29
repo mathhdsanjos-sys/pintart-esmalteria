@@ -750,7 +750,7 @@ async function simpleCustomerPushInteractions(page){
  assert.deepEqual(await page.evaluate(()=>window.pushFixture.categories),["agenda","reminders","waitlist","payments","announcements"]);
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.subscriptions),1);
- assert.equal(await push.getByRole("button").count(),1);
+ assert.equal(await push.getByRole("button").count(),0);assert.equal(await push.locator("[data-push-deactivate]").count(),1);
  const inbox=page.locator("#customer-notice-list"),normal=inbox.locator('[data-notice-card="n"]'),required=inbox.locator('[data-notice-card="ack"]'),old=inbox.locator('[data-notice-card="old"]');
  assert.equal(await inbox.locator("[data-notice-card]").first().getAttribute("data-notice-state"),"unread");
  assert.equal(await normal.locator(".customer-notice-state").innerText(),"Não lida");
