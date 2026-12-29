@@ -1147,6 +1147,15 @@ async function main(){
   await serviceInteractions(page);
   await agendaMonthInteractions(page);
   await agendaGlobalInteractions(page);
+  await page.evaluate(()=>{page="dashboard";tab="";render()});
+  for(const [key,destination,section] of [["income","finance",""],["result","finance","monthly"],["today","agenda",""],["stock","inventory","shopping"]]){
+    const shortcut=page.locator('[data-act="dashboardKpi:'+key+'"]');
+    assert.equal(await shortcut.count(),1);await shortcut.click();
+    assert.equal(await page.evaluate(()=>page),destination);assert.equal(await page.evaluate(()=>tab),section);
+    if(key==="today")assert.equal(await page.evaluate(()=>date),await page.evaluate(()=>today));
+    await page.evaluate(()=>{page="dashboard";tab="";render()});
+  }
+  console.log("Visão geral: quatro indicadores clicáveis e destinos específicos.");
   await clientDirectoryPairInteractions(page);
   await profileInteractions(page);
   await appointmentCenterInteractions(page);

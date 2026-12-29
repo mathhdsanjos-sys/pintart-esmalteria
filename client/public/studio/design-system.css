@@ -1055,3 +1055,10 @@
 #customer-app .customer-notice-ack .customer-consent input{width:auto;flex-shrink:0}
 #customer-app .customer-notice-ack .btn{justify-self:start}
 @media(max-width:480px){#customer-app #customer-notice-list .customer-notice-card{padding:12px}#customer-app .customer-notice-card .customer-notice-actions .btn{white-space:normal;text-align:center;justify-content:center;min-height:42px}}
+
+/* The four overview KPIs are genuine keyboard-accessible navigation shortcuts. */
+.content .kpi.kpi-shortcut{width:100%;font:inherit;text-align:left;cursor:pointer;appearance:none;color:inherit;transition:border-color .15s,background .15s,box-shadow .15s}
+.content .kpi.kpi-shortcut:hover{border-color:#ac9380;background:#fcf8f3;box-shadow:0 3px 12px #14283d12}
+.content .kpi.kpi-shortcut:focus-visible{outline:2px solid #92704f;outline-offset:3px}
+.content .kpi.kpi-shortcut .kpi-top>span:first-child{font-weight:600}
+.content .kpi.kpi-shortcut .kpi-foot{display:block}
