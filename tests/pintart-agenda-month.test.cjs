@@ -4,7 +4,7 @@ const block=src.slice(src.indexOf('function releasedMonths()'),src.indexOf('func
 function setup(publicOpen=false){
  const source={settings:{publicOpen,openMonths:['2026-12','2027-02'],portalWait:true},appointments:[{id:'one',status:'Confirmado',date:'2027-02-04',time:'08:00'}],clients:[{id:'a'}]};
  const env={state:source,today:'2026-12-29',structuredClone};
- vm.runInNewContext(block+';this.testAPI={validAgendaMonth,agendaMonthSelection,agendaMonthActionLabel,agendaMonthDraft}',env);
+ vm.runInNewContext(block+';this.testAPI={validAgendaMonth,agendaMonthSelection,agendaMonthActionLabel,agendaMonthDraft,agendaMonthAt,agendaMonthOffset}',env);
  return {source,api:env.testAPI};
 }
 test('month control toggles current and future months without modifying other data',()=>{
@@ -39,4 +39,8 @@ test('general agenda button only toggles the master switch, without opening bloc
  assert.throws(()=>env.api.agendaGlobalDraft(false),/situação da agenda mudou/);
  const closed=env.api.agendaGlobalDraft(true);
  assert.deepEqual(JSON.parse(JSON.stringify(closed)),original);
+});
+
+test('rolling month grid navigates across years and respects current month',()=>{
+ const {api}=setup();assert.equal(api.agendaMonthAt(0),'2026-12');assert.equal(api.agendaMonthAt(1),'2027-01');assert.equal(api.agendaMonthAt(12),'2027-12');assert.equal(api.agendaMonthOffset('2027-12'),12);assert.equal(api.agendaMonthOffset('2027-01'),1);
 });

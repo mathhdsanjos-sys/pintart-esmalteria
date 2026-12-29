@@ -127,23 +127,45 @@ function agendaMonthDraft(m,expectedOpen){
  draft.settings.openMonths=expectedOpen?releasedMonths().filter(x=>x!==m):[...new Set([...releasedMonths(),m])].sort();
  return draft;
 }
+function agendaMonthAt(offset){
+ const base=today.slice(0,7).split('-').map(Number),n=base[0]*12+base[1]-1+offset;
+ return String(Math.floor(n/12)).padStart(4,'0')+'-'+String(n%12+1).padStart(2,'0');
+}
+function agendaMonthOffset(m){
+ const [y,n]=m.split('-').map(Number),[cy,cn]=today.slice(0,7).split('-').map(Number);
+ return (y-cy)*12+n-cn;
+}
 function manageAgendaMonth(initial){
  const month=agendaMonthSelection(initial||date.slice(0,7));
- let shownMonth=month,shownOpen=agendaMonthIsOpen(month);
- dialog('Bloquear ou desbloquear mês','<div class="formgrid">'+field('month','Mês e ano',month,'month','required min="'+today.slice(0,7)+'" placeholder="AAAA-MM"',true)+'<div class="field full"><p id="agendaMonthStatus" role="status" aria-live="polite" class="callout"></p><p class="small muted">Os agendamentos existentes e os encaixes da Raquel não serão alterados.</p></div></div>',async v=>{
+ let shownMonth=month,shownOpen=agendaMonthIsOpen(month),pageStart=Math.floor(agendaMonthOffset(month)/12)*12;
+ dialog('Gerenciar meses da agenda','<div id="agendaMonthPicker" class="agenda-month-picker"><input type="hidden" id="f_month" name="month" value="'+e(month)+'"><div class="agenda-month-nav"><button type="button" class="btn smallbtn" id="agendaMonthPrev" aria-label="12 meses anteriores">Anterior</button><strong id="agendaMonthRange" aria-live="polite"></strong><button type="button" class="btn smallbtn" id="agendaMonthNext" aria-label="Próximos 12 meses">Próximos</button></div><div id="agendaMonthGrid" class="agenda-month-grid" role="group" aria-label="Selecione o mês"></div><div id="agendaMonthStatus" class="agenda-month-summary" role="status" aria-live="polite"></div><p id="agendaMonthGlobal" class="agenda-month-global"></p><p class="small muted agenda-month-note">Agendamentos existentes e encaixes manuais serão preservados.</p></div>',async v=>{
   if(!validAgendaMonth(v.month))throw Error('Escolha um mês atual ou futuro.');
-  if(v.month!==shownMonth||agendaMonthIsOpen(v.month)!==shownOpen){sync();throw Error('Confira a opção atual antes de confirmar.');}
+  if(v.month!==shownMonth||agendaMonthIsOpen(v.month)!==shownOpen){sync(shownMonth);throw Error('A situação do mês mudou. Confira a opção atual antes de confirmar.');}
   const isOpen=shownOpen,draft=agendaMonthDraft(v.month,isOpen),globalOpen=draft.settings.publicOpen===true;
   await masterCommit(draft,isOpen?'Mês bloqueado para novas reservas.':globalOpen?'Mês desbloqueado para novas reservas.':'Mês desbloqueado. O bloqueio geral da agenda permanece ativo.');
  },agendaMonthActionLabel(month));
- const input=document.getElementById('f_month'),statusNode=document.getElementById('agendaMonthStatus'),submit=document.querySelector('#modalForm button[type=submit]');
- function sync(){
-  const m=input.value,valid=validAgendaMonth(m);shownMonth=m;shownOpen=valid&&agendaMonthIsOpen(m);
-  submit.disabled=!valid;submit.textContent=valid?agendaMonthActionLabel(m):'Selecionar mês válido';
-  submit.className='btn '+(shownOpen?'danger':'primary');
-  statusNode.textContent=valid?(shownOpen?'Mês liberado. Bloqueie para impedir novas reservas neste mês.':'Mês bloqueado. Desbloqueie para liberar novas reservas neste mês.')+(!state.settings.publicOpen?' A agenda online está fechada no geral; desbloquear este mês não reabre a agenda.':''):'Escolha o mês e o ano atuais ou futuros.';
+ const picker=document.getElementById('agendaMonthPicker'),input=picker.querySelector('#f_month'),grid=picker.querySelector('#agendaMonthGrid'),statusNode=picker.querySelector('#agendaMonthStatus'),globalNode=picker.querySelector('#agendaMonthGlobal'),range=picker.querySelector('#agendaMonthRange'),prev=picker.querySelector('#agendaMonthPrev'),next=picker.querySelector('#agendaMonthNext'),submit=document.querySelector('#modalForm button[type=submit]');
+ function sync(m){
+  shownMonth=m;shownOpen=agendaMonthIsOpen(m);input.value=m;
+  const cards=Array.from({length:12},(_,i)=>agendaMonthAt(pageStart+i)).filter(validAgendaMonth);
+  grid.innerHTML=cards.map(key=>{
+   const open=agendaMonthIsOpen(key),selected=key===m;
+   return '<button type="button" class="agenda-month-card '+(open?'is-open':'is-closed')+'" data-month-option="'+e(key)+'" aria-pressed="'+selected+'" aria-label="'+e(fmt(key+'-01',{month:'long',year:'numeric'})+' — '+(open?'Liberado':'Bloqueado'))+'"><span class="agenda-month-card-name">'+e(fmt(key+'-01',{month:'long'}))+'</span><span class="agenda-month-card-year">'+key.slice(0,4)+'</span><span class="agenda-month-state"><span class="agenda-month-dot" aria-hidden="true"></span>'+(open?'Liberado':'Bloqueado')+'</span></button>';
+  }).join('');
+  range.textContent=fmt(cards[0]+'-01',{month:'short',year:'numeric'})+' – '+fmt(cards.at(-1)+'-01',{month:'short',year:'numeric'});
+  prev.disabled=pageStart===0;next.disabled=!validAgendaMonth(agendaMonthAt(pageStart+12));
+  submit.textContent=agendaMonthActionLabel(m);submit.className='btn '+(shownOpen?'danger':'primary');
+  statusNode.innerHTML='<div><span class="agenda-month-summary-label">Mês selecionado</span><strong>'+e(fmt(m+'-01',{month:'long',year:'numeric'}))+'</strong></div><span class="agenda-month-summary-state '+(shownOpen?'is-open':'is-closed')+'">'+(shownOpen?'Liberado':'Bloqueado')+'</span>';
+  globalNode.hidden=agendaGlobalIsOpen();globalNode.textContent=globalNode.hidden?'':'Agenda online bloqueada no geral. Liberar um mês não reabre o portal.';
  }
- input.addEventListener('input',sync);input.addEventListener('change',sync);sync();
+ picker.addEventListener('click',ev=>{
+  if(masterBusy)return;
+  const card=ev.target.closest('[data-month-option]');
+  if(card){const value=card.dataset.monthOption;sync(value);grid.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});}
+ });
+ prev.addEventListener('click',()=>{if(masterBusy||pageStart===0)return;pageStart=Math.max(0,pageStart-12);sync(agendaMonthAt(pageStart));});
+ next.addEventListener('click',()=>{if(masterBusy||!validAgendaMonth(agendaMonthAt(pageStart+12)))return;pageStart+=12;sync(agendaMonthAt(pageStart));});
+ sync(month);
 }
 let specialRequestCache=[];
 async function specialRequests(){

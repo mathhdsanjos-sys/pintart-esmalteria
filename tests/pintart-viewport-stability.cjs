@@ -232,9 +232,12 @@ async function agendaMonthInteractions(page){
   const modal=page.locator("#modal"),input=modal.locator("#f_month"),submit=modal.locator('button[type="submit"]');
   assert.equal(await input.inputValue(),months.base);
   assert.equal(await submit.innerText(),"Bloquear mês inteiro");
-  assert.match(await modal.locator("#agendaMonthStatus").innerText(),/agenda online está fechada no geral/);
-  await input.fill(months.next);assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
-  await input.fill(months.base);assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  assert.match(await modal.locator("#agendaMonthGlobal").innerText(),/Agenda online bloqueada no geral/);
+  assert.equal(await modal.locator("[data-month-option]").count(),12);
+  await modal.locator('[data-month-option="'+months.next+'"]').click();assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
+  await modal.locator('[data-month-option="'+months.base+'"]').click();assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  await modal.locator("#agendaMonthNext").click();assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
+  await modal.locator("#agendaMonthPrev").click();assert.equal(await input.inputValue(),months.base);
   const geometry=await modal.locator(".dialog").evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,viewport:innerWidth}));
   assert.ok(geometry.scroll<=geometry.width+2&&geometry.left>=-1&&geometry.right<=geometry.viewport+1,JSON.stringify(geometry));
   await modal.locator('[aria-label="Fechar"]').click();
@@ -245,7 +248,7 @@ async function agendaMonthInteractions(page){
  assert.deepEqual(await page.evaluate(()=>state.settings.openMonths),[months.future]);
  assert.equal(await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().innerText(),"Desbloquear mês inteiro");
  await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().click();
- await page.locator("#f_month").fill(months.next);
+ await page.locator('[data-month-option="'+months.next+'"]').click();
  assert.equal(await page.locator('#modal button[type="submit"]').innerText(),"Desbloquear mês inteiro");
  await page.locator('#modal button[type="submit"]').click();
  await page.waitForFunction(()=>window.monthDrafts.length===2&&!masterBusy);
