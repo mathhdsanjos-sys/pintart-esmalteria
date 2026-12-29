@@ -194,7 +194,8 @@ const start=src.lastIndexOf(" if(inviteTokens)invitePage(inviteTokens);");assert
   assert.equal(await forms.locator('[data-record-id="survey"]').innerText(),"Preencher");
   assert.equal(await forms.locator('[data-record-id="anam"]').innerText(),"Consultar");
   await forms.getByRole("button",{name:"Fechar",exact:true}).last().click();
-  await page.locator(".customer-menu-return").click();
+  assert.ok(await page.locator(".customer-main-menu").isVisible(),"Fechar a ficha mantém o menu de origem");
+  assert.ok(await page.locator(".customer-menu-return").isHidden());
   await page.evaluate(()=>formRecords=formRecords.filter(r=>r.kind!=="anamnesis"));
   await page.locator('[data-customer-tab="anamnesis"]').click();
   await forms.getByText("Nenhuma anamnese disponível.",{exact:false}).waitFor();

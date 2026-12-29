@@ -615,3 +615,38 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .first-access-option span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 #customer-app .first-access-option small{font-size:13px;font-weight:400;color:var(--muted);line-height:1.4}
 #customer-app .first-access-option:has(input:checked){border-color:#c4ac99;background:#f2e9e0;box-shadow:0 0 0 1px #c4ac99}
+
+/* Compact customer welcome and modal inbox. Only vertical scrolling inside the inbox. */
+#customer-app .customer-portal .customer-brand-header{gap:10px;padding:8px 18px;margin-bottom:12px}
+#customer-app .customer-portal .customer-brand-header .portal-logo{height:110px;width:min(100%,285px);object-fit:contain}
+#customer-app .customer-portal .customer-hero{padding:15px 20px;min-height:0;margin-bottom:12px;gap:12px;flex-wrap:wrap}
+#customer-app .customer-portal .customer-hero-copy{flex:1 1 200px;min-width:0}
+#customer-app .customer-portal .customer-hero h1{margin:3px 0 5px;font-size:clamp(25px,3.6vw,36px)}
+#customer-app .customer-portal .customer-hero .customer-install-options{flex:0 0 auto;margin-left:auto;align-self:center}
+#customer-app .customer-portal .customer-hero .customer-install-button{min-height:36px;padding:7px 12px;font-size:12px;border-radius:10px;white-space:nowrap}
+#customer-app .portal.customer-portal .customer-main-menu{margin:12px 0 16px}
+#customer-app .customer-portal .customer-menu-back{margin:10px 0 10px}
+#customer-app .customer-notification-bell[aria-expanded="true"]{background:var(--navy);color:white}
+#customer-app .customer-portal .customer-notice-dialog{position:fixed;inset:0;margin:auto;padding:0;border:1px solid #ded7cf;border-radius:18px;background:#fff;color:var(--navy);width:min(660px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);box-shadow:0 16px 60px #172b3d45;overflow:hidden}
+#customer-app .customer-notice-dialog:not([open]){display:none}
+#customer-app .customer-notice-dialog::backdrop{background:#172b3d88}
+#customer-app .customer-notice-shell{display:flex;flex-direction:column;max-height:calc(100dvh - 26px);min-width:0}
+#customer-app .customer-notice-dialog-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 18px;border-bottom:1px solid #e8e1db;background:#fcfaf7}
+#customer-app .customer-notice-dialog-head h2{margin:0;font:600 clamp(19px,3vw,25px)/1.25 var(--font-display)}
+#customer-app .customer-notice-dialog-head button{flex:none;min-width:40px;min-height:40px;font-size:24px;padding:0}
+#customer-app .customer-notice-body{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;min-height:0;padding:14px 18px;display:grid;gap:14px;touch-action:pan-y}
+#customer-app .customer-notice-settings:not(:empty){border-top:1px solid #e8e1db;padding-top:12px}
+@media(max-width:580px){
+ #customer-app .customer-portal .customer-brand-header{gap:4px 8px;padding:6px 10px 9px;margin-bottom:9px}
+ #customer-app .customer-portal .customer-brand-header .portal-logo{height:86px;width:min(100%,225px)}
+ #customer-app .customer-portal .customer-hero{padding:12px 14px;gap:7px;margin-bottom:10px;flex-direction:row;align-items:center}
+ #customer-app .customer-portal .customer-hero-copy{flex-basis:100%}
+ #customer-app .customer-portal .customer-hero .customer-install-button{min-height:38px}
+ #customer-app .customer-notice-dialog-head{padding:10px 12px}
+ #customer-app .customer-notice-body{padding:12px}
+}
+
+#customer-app .customer-notice-preferences{padding:8px 11px;border:1px solid #e8e1db;border-radius:10px;background:#fcfaf7}
+#customer-app .customer-notice-preferences summary{cursor:pointer;font-size:13px;font-weight:650;line-height:1.5}
+#customer-app .customer-notice-preferences[open] .customer-notice-settings{margin-top:8px}
+html:has(#customer-notifications[open]){overflow:hidden}
