@@ -215,6 +215,45 @@ async function measure(page,kind){
  },kind);
 }
 function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css"><link rel="stylesheet" href="push-settings.css">':'')+'<link rel="stylesheet" href="design-system.css">'+(customer?'':'<link rel="stylesheet" href="addon-admin.css">')+'</head><body>'+body+'</body></html>'}
+async function agendaMonthInteractions(page){
+ await page.evaluate(()=>{
+  const base=today.slice(0,7),next=new Date(today.slice(0,7)+"-01T12:00:00");next.setMonth(next.getMonth()+1);
+  const future=new Date(next);future.setMonth(future.getMonth()+1);
+  window.monthFixture={base,next:next.getFullYear()+"-"+String(next.getMonth()+1).padStart(2,"0"),future:future.getFullYear()+"-"+String(future.getMonth()+1).padStart(2,"0")};
+  state=hydrate({settings:{professional:"Raquel",studio:"Pintart",publicOpen:false,openMonths:[base,window.monthFixture.future]},appointments:[{id:"month-appointment",date:base+"-12",time:"10:00",duration:60,status:"Confirmado",price:50}]});
+  window.monthFixture.original=structuredClone(state);window.monthDrafts=[];
+  StudioCloud.save=async draft=>{window.monthDrafts.push(structuredClone(draft));};
+  page="agenda";tab="rules";date=base+"-01";render();
+ });
+ const months=await page.evaluate(()=>window.monthFixture);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:800});
+  await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().click();
+  const modal=page.locator("#modal"),input=modal.locator("#f_month"),submit=modal.locator('button[type="submit"]');
+  assert.equal(await input.inputValue(),months.base);
+  assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  assert.match(await modal.locator("#agendaMonthStatus").innerText(),/agenda online está fechada no geral/);
+  await input.fill(months.next);assert.equal(await submit.innerText(),"Desbloquear mês inteiro");
+  await input.fill(months.base);assert.equal(await submit.innerText(),"Bloquear mês inteiro");
+  const geometry=await modal.locator(".dialog").evaluate(d=>({width:d.clientWidth,scroll:d.scrollWidth,left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,viewport:innerWidth}));
+  assert.ok(geometry.scroll<=geometry.width+2&&geometry.left>=-1&&geometry.right<=geometry.viewport+1,JSON.stringify(geometry));
+  await modal.locator('[aria-label="Fechar"]').click();
+ }
+ await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().click();
+ await page.locator('#modal button[type="submit"]').click();
+ await page.waitForFunction(()=>window.monthDrafts.length===1&&!masterBusy);
+ assert.deepEqual(await page.evaluate(()=>state.settings.openMonths),[months.future]);
+ assert.equal(await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().innerText(),"Desbloquear mês inteiro");
+ await page.locator('[data-act="manageAgendaMonth:'+months.base+'"]').first().click();
+ await page.locator("#f_month").fill(months.next);
+ assert.equal(await page.locator('#modal button[type="submit"]').innerText(),"Desbloquear mês inteiro");
+ await page.locator('#modal button[type="submit"]').click();
+ await page.waitForFunction(()=>window.monthDrafts.length===2&&!masterBusy);
+ assert.deepEqual(await page.evaluate(()=>state.settings.openMonths),[months.next,months.future]);
+ assert.equal(await page.evaluate(()=>state.settings.publicOpen),false);
+ assert.ok(await page.evaluate(()=>window.monthDrafts.every(d=>JSON.stringify(d.appointments)===JSON.stringify(window.monthFixture.original.appointments)&&d.settings.publicOpen===false)));
+ console.log("Agenda mensal: botão interativo, escolha de mês, bloqueio e desbloqueio, trava geral e agendamentos preservados em 320/390/1280.");
+}
 async function serviceInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
@@ -1032,6 +1071,7 @@ async function main(){
   await webkitDialogGeometry(fixtures.find(f=>f.name==='modal-compra-parcelada'));
   await individualFormsInteractions(page);
   await serviceInteractions(page);
+  await agendaMonthInteractions(page);
   await clientDirectoryPairInteractions(page);
   await profileInteractions(page);
   await appointmentCenterInteractions(page);
