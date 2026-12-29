@@ -1030,3 +1030,5 @@
  #modal .center-advanced{padding-inline:10px}
  #modal .center-name strong{font-size:14px}
 }
+
+#modal #notification-center details:not([open])>:not(summary){display:none!important}

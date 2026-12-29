@@ -814,6 +814,9 @@ async function appointmentCenterInteractions(page){
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:width<600?667:900});
   const m=await measure(page,"modal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
+  await center.locator(".center-advanced summary").click();
+  const expanded=await measure(page,"modal");assert.ok(!expanded.overlap.length&&!expanded.overflow.length&&expanded.body<=expanded.viewport+2,JSON.stringify(expanded));
+  await center.locator(".center-advanced summary").click();
   console.log("Central de notificações: cartão único e layout",width);
  }
  await center.locator("#f_center_name").fill("manual");assert.equal(await center.locator(".center-appointment").count(),1);
