@@ -814,14 +814,28 @@ async function appointmentCenterInteractions(page){
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:width<600?667:900});
   const m=await measure(page,"modal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
+  await center.locator(".center-advanced summary").click();
+  const expanded=await measure(page,"modal");assert.ok(!expanded.overlap.length&&!expanded.overflow.length&&expanded.body<=expanded.viewport+2,JSON.stringify(expanded));
+  await center.locator(".center-advanced summary").click();
   console.log("Central de notificações: cartão único e layout",width);
  }
  await center.locator("#f_center_name").fill("manual");assert.equal(await center.locator(".center-appointment").count(),1);
  await center.locator("#f_center_name").fill("");
+ assert.equal(await center.locator(".center-advanced").evaluate(d=>d.open),false);
+ assert.equal(await center.locator(".center-record-details").first().evaluate(d=>d.open),false);
+ await center.locator(".center-record-details summary").first().click();
+ assert.equal(await center.locator(".center-record-details").first().evaluate(d=>d.open),true);
+ await center.locator(".center-record-details summary").first().click();
+ await center.locator(".center-advanced summary").click();
+ assert.equal(await center.locator(".center-advanced").evaluate(d=>d.open),true);
  await center.locator("#f_center_basis").selectOption("created");assert.equal(await cancel.count(),0);
  await center.locator("#f_center_basis").selectOption("activity");assert.equal(await cancel.count(),1);
  await center.locator("#f_center_origin").selectOption("online");assert.equal(await center.locator(".center-appointment").count(),2);
  await center.locator("#f_center_origin").selectOption("");
+ assert.equal(await center.locator("#centerFilterTag").innerText(),"");
+ await center.locator(".center-advanced summary").click();
+ assert.equal(await page.evaluate(()=>appointmentStatusLabel("No show")),"Não compareceu");
+ assert.match(await page.evaluate(()=>status("No show")),/Não compareceu/);
  await center.locator('[data-act="centerStatus:online"]').click();
  await page.locator("#f_presence").selectOption("confirmed");
  await page.getByRole("button",{name:"Salvar situação",exact:true}).click();
