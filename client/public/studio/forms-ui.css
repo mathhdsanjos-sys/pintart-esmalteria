@@ -193,3 +193,7 @@ body:has(.pintart-forms-dialog[open]){overflow:hidden}
  .pf-desk-nav,.pf-desk-heading>.pf-desk-actions{grid-template-columns:minmax(0,1fr)}
  .pintart-forms-dialog .pf-photo-picker{display:grid;grid-template-columns:minmax(0,1fr)}
 }
+
+/* Reminder eligibility is explicit and remains readable without relying on color. */
+.pf-push-state{display:block;overflow-wrap:anywhere;font-weight:600;color:#687582;margin-top:5px}
+.pf-push-state[data-push-active="true"]{color:#246346}
