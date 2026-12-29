@@ -1103,7 +1103,7 @@ async function individualFormsInteractions(page){
    window.deskCalls=[];window.deskWrites=[];const categories=[{id:"cat-a",title:"Pesquisa A"},{id:"cat-b",title:"Pesquisa B"}];
    const entries=[{id:"form-a",client_id:"c-a",client_name:"Cliente A fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-a",category_title:"Pesquisa A",status:"submitted",created_at:"2026-12-27T12:00:00Z",template_revision:1},{id:"form-b",client_id:"c-b",client_name:"Cliente B fictícia",kind:"anamnesis",title:"Anamnese",category_id:"cat-b",category_title:"Pesquisa B",status:"submitted",created_at:"2026-12-28T12:00:00Z",template_revision:1}];
    entries.push({...entries[0],id:"pending-a",status:"pending"},{...entries[1],id:"pending-b",status:"pending"},{...entries[1],id:"cancelled-b",client_name:"Cancelada fictícia",status:"cancelled"});
-   window.previousDeskPush=StudioCloud.push;StudioCloud.push=async action=>{if(action==="client_statuses")return [{client_id:"c-a",devices:1}];throw Error("Unexpected push action");};
+   window.previousDeskCloud=window.StudioCloud;window.StudioCloud={...window.StudioCloud,push:async action=>{if(action==="client_statuses")return [{client_id:"c-a",devices:1}];throw Error("Unexpected push action");}};
    const ctx={clients:[{id:"c-a",name:"Cliente A fictícia"},{id:"c-b",name:"Cliente B fictícia"}],appointments:[{id:"a",client:"c-a",service:"svc",date:"2026-12-27",time:"10:00",status:"Concluído"}],services:[{id:"svc",name:"Blindagem"}],stock:[{id:"prod",name:"Base teste",brand:"Marca teste",cat:"Capa base"}],api:async(action,args={})=>{
       window.deskCalls.push({action,args});if(action==="categories")return categories;if(action==="category_create"){const category={id:args.title==="Pesquisa de gostos"?"cat-new":"cat-inline",title:args.title};categories.push(category);return category;}if(action==="directory"){const found=entries.filter(r=>r.kind===args.kind&&(!args.search||r.client_name.includes(args.search))&&(!args.status||r.status===args.status)&&(!args.category_id||r.category_id===args.category_id));return{records:found,total:found.length,limit:30,offset:0}};
       if(action==="remind"){return {ok:true,sent_at:"2026-12-29T15:00:00Z"};}
@@ -1132,12 +1132,12 @@ async function individualFormsInteractions(page){
  await active.getByRole("button",{name:"Notificar cliente",exact:true}).click();
  await active.getByRole("button",{name:"Lembrete solicitado",exact:true}).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.deskCalls.filter(x=>x.action==="remind").map(x=>x.args)),[{id:"pending-a",client_id:"c-a"}]);
- await page.evaluate(()=>{StudioCloud.push=async()=>[];});
+ await page.evaluate(()=>{window.StudioCloud.push=async()=>[];});
  page.once("dialog",d=>d.accept());
  await active.getByRole("button",{name:"Lembrete solicitado",exact:true}).click();
  await desk.getByText(/Nenhum lembrete foi disparado/).waitFor();
  assert.equal(await page.evaluate(()=>window.deskCalls.filter(x=>x.action==="remind").length),1);
- await page.evaluate(()=>{StudioCloud.push=async()=>[{client_id:"c-a",devices:1}];});
+ await page.evaluate(()=>{window.StudioCloud.push=async()=>[{client_id:"c-a",devices:1}];});
  await desk.getByRole("button",{name:"Anamneses respondidas",exact:true}).click();
  await page.waitForFunction(()=>document.querySelector("#forms-desk [name=status]")?.value==="submitted"&&document.querySelector('#forms-desk [data-directory-open="form-a"]'));
  assert.equal(await desk.getByRole("button",{name:"Notificar cliente",exact:true}).count(),0);
@@ -1188,7 +1188,7 @@ async function individualFormsInteractions(page){
  await page.locator("#pintart-forms-dialog [name='title']").fill("Pesquisa de gostos");
  await page.getByRole("button",{name:"Criar categoria",exact:true}).click();
  await page.waitForFunction(()=>document.querySelector("#forms-desk [name='model_category']")?.value==="cat-new");
- await page.evaluate(()=>{StudioCloud.push=window.previousDeskPush;delete window.previousDeskPush;});
+ await page.evaluate(()=>{if(window.previousDeskCloud===undefined)delete window.StudioCloud;else window.StudioCloud=window.previousDeskCloud;delete window.previousDeskCloud;});
  console.log("Anamnese e fichas: layout 320–1440, notificações individuais com rechecagem, canceladas ocultas, respostas obrigatórias, condição, envio imutável, central individual, categorias e edição de modelo.");
 }
 
