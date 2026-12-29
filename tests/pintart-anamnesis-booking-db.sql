@@ -46,6 +46,8 @@ begin
   if not pintart_private.online_booking_blocked(p,b) then raise exception 'New renewal did not activate';end if;
   perform public.pintart_forms_admin('cancel',jsonb_build_object('client_id',b,'id',rid));
   if pintart_private.online_booking_blocked(p,b) then raise exception 'Cancelled requirement left blockage';end if;
-  if not exists(select 1 from pintart_private.form_records x where x.id=rid and x.status='cancelled' and x.booking_required) then raise exception 'History lost original choice';end if;
+  if exists(select 1 from pg_trigger where tgrelid='pintart_private.form_records'::regclass and tgname='prune_empty_cancelled_form') then
+    if exists(select 1 from pintart_private.form_records x where x.id=rid) then raise exception 'Empty cancelled form not deleted';end if;
+  elsif not exists(select 1 from pintart_private.form_records x where x.id=rid and x.status='cancelled' and x.booking_required) then raise exception 'History lost original choice';end if;
 end $test$;
 select 'anamnesis booking gate assertions passed' as result;
