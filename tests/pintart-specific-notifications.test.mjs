@@ -12,7 +12,7 @@ const end=client.indexOf("function customerNoticeBadge",start);
 const context=vm.createContext({e:v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")});
 vm.runInContext(client.slice(start,end),context);
 test("publication action links lead to the relevant portal section",()=>{
- for(const [kind,tab] of Object.entries({publication_forms:"anamnesis",publication_prices:"services",publication_rules:"rules",publication_exception:"booking",publication_hours:"booking",publication_agenda:"booking",publication_products:"products",wait_offer:"appointments",slot_available:"booking",form_request:"forms"})){
+ for(const [kind,tab] of Object.entries({publication_forms:"forms",publication_prices:"services",publication_rules:"rules",publication_exception:"booking",publication_hours:"booking",publication_agenda:"booking",publication_products:"products",wait_offer:"appointments",slot_available:"booking",form_request:"forms"})){
   assert.equal(context.noticeDestination({kind})[0],tab);
  }
 });
@@ -56,3 +56,4 @@ test("unread ordinary notices are highlighted and can be marked as read without 
  assert.match(html,/data-notice-read="new">Marcar como lida/);
  assert.doesNotMatch(html,/data-notice-read="old"/);
 });
+

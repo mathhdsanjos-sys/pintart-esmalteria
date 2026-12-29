@@ -161,7 +161,17 @@
     d.querySelectorAll("[data-pf-photo-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{const res=await api("photo",{id:r.id,photo_id:b.dataset.pfPhotoId});if(!/^[A-Za-z0-9+/]+={0,2}$/.test(res.base64||""))throw Error("Foto inválida.");const holder=d.querySelector('[data-photo-preview="'+CSS.escape(b.dataset.pfPhotoId)+'"]');holder.innerHTML='<img alt="Registro privado" src="data:image/jpeg;base64,'+res.base64+'">';}));
     const vis=d.querySelector("[data-pf-visibility]");if(vis)vis.onclick=()=>locked(d,async()=>{await api("visibility",{id:r.id,shared:!!d.querySelector('[name="shared"]')?.checked,photos_shared:!!d.querySelector('[name="photos_shared"]')?.checked});d.close();await onBack()});
   }
-  const recordRows=(rows,admin)=>rows.length?rows.map(r=>'<div class="pf-record"><div><strong>'+h(r.title)+'</strong><small>'+day(r.submitted_at||r.created_at)+' · '+(r.status==="pending"?"Aguardando preenchimento":r.status==="cancelled"?"Cancelada":"Finalizada")+(admin&&r.kind==="technical"&&r.status==="submitted"?(r.shared?" · Compartilhada":" · Privada"):"")+'</small></div>'+ (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":"Consultar",'data-record-id="'+h(r.id)+'"',r.status==="pending"):"")+(admin&&r.status==="pending"&&!r.portal_publication?btn("Cancelar",'data-cancel-id="'+h(r.id)+'"'):"")+'</div>').join(""):'<p class="pf-muted">Nenhum registro.</p>';
+  const reminderButton=(r,attr)=>r.status==="pending"&&isCustomerForm(r.kind)?btn("Notificar cliente",attr):"";
+  const reminderDate=value=>value?new Date(value).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}):"";
+  async function sendReminder(api,r,button){
+    if(!confirm("Enviar um lembrete de preenchimento somente para esta cliente?"))return;
+    const result=await api("remind",{id:r.id,client_id:r.client_id});
+    if(result?.ok!==true)throw Error("Não foi possível registrar o lembrete.");
+    const status=button.closest(".pf-directory-record,.pf-record")?.querySelector("[data-reminder-status]");
+    if(status)status.textContent="Último lembrete: "+reminderDate(result.sent_at);
+    button.textContent="Lembrete enviado";
+  }
+  const recordRows=(rows,admin)=>rows.length?rows.map(r=>'<div class="pf-record"><div><strong>'+h(r.title)+'</strong><small>'+day(r.submitted_at||r.created_at)+' · '+(r.status==="pending"?"Aguardando preenchimento":r.status==="cancelled"?"Cancelada":"Finalizada")+(admin&&r.kind==="technical"&&r.status==="submitted"?(r.shared?" · Compartilhada":" · Privada"):"")+'</small>'+(admin&&r.status==="pending"&&isCustomerForm(r.kind)?'<small data-reminder-status role="status"></small>':"")+'</div>' + (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":"Consultar",'data-record-id="'+h(r.id)+'"',r.status==="pending"):"")+(admin?reminderButton(r,'data-remind-id="'+h(r.id)+'"'):"")+(admin&&r.status==="pending"&&!r.portal_publication?btn("Cancelar",'data-cancel-id="'+h(r.id)+'"'):"")+'</div>').join(""):'<p class="pf-muted">Nenhum registro.</p>';
   async function openCustomer(api,refresh=()=>{},scope="all"){
     const all=await api("list"),onlyAnamnesis=scope==="anamnesis";
     const rows=(onlyAnamnesis?all.filter(r=>r.kind==="anamnesis"):[...all]).sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending"));
@@ -456,6 +466,7 @@
     create.onclick=()=>locked(d,async()=>{const t=models.find(t=>t.id===template.value);if(!t)throw Error("Crie um modelo primeiro.");if(isCustomerForm(t.kind)&&!confirm("Solicitar o preenchimento desta ficha à cliente?"))return;if(!isCustomerForm(t.kind)&&!appointment.value)throw Error("Selecione um atendimento compatível.");const r=await api("create",{template_id:template.value,appointment_id:appointment.value,require_before_booking:isCustomerForm(t.kind)&&d.querySelector('[name="require_before_booking"]').checked});d.close();if(isCustomerForm(t.kind))await adminClient(ctx,cid);else fillRecord(withContext(r,ctx,cid),api,true,()=>adminClient(ctx,cid));});
     d.querySelector("[data-models]").onclick=()=>templates(ctx).catch(err=>error(d,err));
     d.querySelectorAll("[data-record-id]").forEach(b=>b.onclick=()=>{const r=withContext(rows.find(r=>r.id===b.dataset.recordId),ctx,cid),back=()=>adminClient(ctx,cid);if(r.status==="pending")fillRecord(r,api,true,back);else recordView(r,api,true,back)});
+    d.querySelectorAll("[data-remind-id]").forEach(b=>b.onclick=()=>locked(d,()=>sendReminder(api,{id:b.dataset.remindId,client_id:cid},b)));
     d.querySelectorAll("[data-cancel-id]").forEach(b=>b.onclick=()=>locked(d,async()=>{if(!confirm("Cancelar a ficha pendente?"))return;await api("cancel",{id:b.dataset.cancelId});d.close();await adminClient(ctx,cid)}));
   }
   const deskTabs={anamnesis:"Anamneses",customer_form:"Outras fichas",technical:"Fichas técnicas",photos:"Fotos",models:"Modelos de fichas"};
@@ -466,8 +477,9 @@
   let deskState=initialDesk(),deskQueue=Promise.resolve();
   function resetDesk(){deskState=initialDesk();}
   function directoryRows(data){
-    return data.records.length?data.records.map(r=>'<article class="pf-directory-record"><div class="pf-directory-identity"><strong>'+h(r.client_name)+'</strong><div>'+h(r.title)+'</div><small>'+h([r.category_title,r.service_name].filter(Boolean).join(" · "))+(r.appointment_date?" · Atendimento em "+day(r.appointment_date):"")+'</small><small>Registrada em '+day(r.submitted_at||r.created_at)+' · Versão '+h(r.template_revision)+'</small></div><div class="pf-directory-status"><span class="pf-status pf-status-'+h(r.status)+'">'+h(deskStatus[r.status])+'</span>'+(r.kind==="technical"&&r.status==="submitted"?'<small>'+(r.shared?"Compartilhada":"Privada")+'</small>':"")+'</div><div class="pf-directory-actions">'+
+    return data.records.length?data.records.map(r=>'<article class="pf-directory-record"><div class="pf-directory-identity"><strong>'+h(r.client_name)+'</strong><div>'+h(r.title)+'</div><small>'+h([r.category_title,r.service_name].filter(Boolean).join(" · "))+(r.appointment_date?" · Atendimento em "+day(r.appointment_date):"")+'</small><small>Registrada em '+day(r.submitted_at||r.created_at)+' · Versão '+h(r.template_revision)+'</small>'+(r.status==="pending"&&isCustomerForm(r.kind)?'<small data-reminder-status role="status">'+(r.last_reminder_at?'Último lembrete: '+h(reminderDate(r.last_reminder_at)):"")+'</small>':"")+'</div><div class="pf-directory-status"><span class="pf-status pf-status-'+h(r.status)+'">'+h(deskStatus[r.status])+'</span>'+(r.kind==="technical"&&r.status==="submitted"?'<small>'+(r.shared?"Compartilhada":"Privada")+'</small>':"")+'</div><div class="pf-directory-actions">'+
       (r.status!=="cancelled"?btn(r.status==="pending"?"Preencher":r.kind==="photos"?"Consultar fotos":"Consultar respostas",'data-directory-open="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
+      reminderButton(r,'data-directory-remind="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"')+
       (r.status==="pending"&&!r.portal_publication?btn("Cancelar",'data-directory-cancel="'+h(r.id)+'" data-client-id="'+h(r.client_id)+'"'):"")+
       '</div></article>').join(""):'<p class="pf-muted pf-directory-empty">Nenhuma ficha encontrada.</p>';
   }
@@ -553,6 +565,7 @@
             if(!current())return;
             if(r.status==="pending")fillRecord(r,api,true,refresh);else if(r.status==="submitted")recordView(r,api,true,refresh);else await refresh();
           }));
+          result.querySelectorAll("[data-directory-remind]").forEach(b=>b.onclick=()=>locked(body,()=>sendReminder(ctx.api,{id:b.dataset.directoryRemind,client_id:b.dataset.clientId},b)));
           result.querySelectorAll("[data-directory-cancel]").forEach(b=>b.onclick=()=>locked(body,async()=>{if(!confirm("Cancelar esta ficha pendente?"))return;await ctx.api("cancel",{id:b.dataset.directoryCancel,client_id:b.dataset.clientId});await refresh()}));
         }catch(err){if(current()&&generation===mine){result.innerHTML=btn("Tentar novamente",'data-desk-retry');result.querySelector("button").onclick=refresh;error(body,err);}}
       };
