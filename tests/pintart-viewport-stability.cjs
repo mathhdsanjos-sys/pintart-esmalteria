@@ -668,7 +668,7 @@ async function customerMenuInteractions(page){
 async function simpleCustomerPushInteractions(page){
  await page.evaluate(()=>{
    const key="pintart.push.device.v1.client";localStorage.removeItem(key);localStorage.removeItem(key+".declined");
-   window.pushFixture={permission:"default",permissionCalls:0,subscriptions:0,revocations:0,categories:null,unread:1};
+   window.pushFixture={permission:"default",permissionCalls:0,subscriptions:0,revocations:0,categories:null,unread:2,read:false,acknowledged:false};
    const st=window.pushFixture;let currentSub=null;
    const mockRegistration={scope:location.origin+"/studio/cliente",active:{state:"activated"},pushManager:{
      getSubscription:async()=>currentSub,
@@ -685,8 +685,14 @@ async function simpleCustomerPushInteractions(page){
      throw Error("A cliente não deve editar preferências nem disparar testes.");
    };
    window.PintartPortal.relationship=async (action,args={})=>{
-     if(action==="read"&&args.id==="n")st.unread=0;
-     return {unread:st.unread,rows:[{id:"n",title:"Horário disponível",message:"Aviso fictício",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z",read_at:st.unread?null:"2026-12-27T20:00:00Z"}]};
+     if(action==="read"&&args.id==="n")st.read=true;
+     if(action==="ack"&&args.id==="ack"&&args.confirmed===true)st.acknowledged=true;
+     st.unread=Number(!st.read)+Number(!st.acknowledged);
+     return {unread:st.unread,rows:[
+       {id:"old",title:"Aviso anterior",message:"Histórico",kind:"publication_studio",read_at:"2026-12-27T20:00:00Z"},
+       {id:"n",title:"Horário disponível",message:"Aviso fictício",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z",read_at:st.read?"2026-12-27T20:00:00Z":null},
+       {id:"ack",title:"Comunicado",message:"Ciência obrigatória",kind:"publication_rules",requires_ack:true,read_at:st.acknowledged?"2026-12-27T20:00:00Z":null,acknowledged_at:st.acknowledged?"2026-12-27T20:00:00Z":null}
+     ]};
    };
    window.PINTART_CONFIG={url:location.origin,publishableKey:"fixture"};
    const realFetch=window.fetch.bind(window);
@@ -697,7 +703,7 @@ async function simpleCustomerPushInteractions(page){
  const push=page.locator("#customer-push-settings"),bell=page.locator("[data-customer-notification-bell]"),badge=bell.locator("[data-bell-badge]");
  const yes=push.getByRole("button",{name:"Sim",exact:true}),no=push.getByRole("button",{name:"Não",exact:true});
  await yes.waitFor({state:"visible"});assert.equal(await push.locator("input,select").count(),0);
- assert.equal(await badge.innerText(),"1");assert.match(await bell.getAttribute("aria-label"),/1 não lida/);
+ assert.equal(await badge.innerText(),"2");assert.match(await bell.getAttribute("aria-label"),/2 não lidas/);
  for(const width of [320,390,430,768,1280]){
    await page.setViewportSize({width,height:width<600?667:900});
    const m=await measure(page,"normal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
@@ -712,8 +718,27 @@ async function simpleCustomerPushInteractions(page){
  assert.equal(await page.evaluate(()=>window.pushFixture.permissionCalls),1);
  assert.equal(await page.evaluate(()=>window.pushFixture.subscriptions),1);
  assert.equal(await push.getByRole("button").count(),1);
- await page.locator('[data-notice-read="n"]').click();await badge.waitFor({state:"hidden"});
+ const inbox=page.locator("#customer-notice-list"),normal=inbox.locator('[data-notice-card="n"]'),required=inbox.locator('[data-notice-card="ack"]'),old=inbox.locator('[data-notice-card="old"]');
+ assert.equal(await inbox.locator("[data-notice-card]").first().getAttribute("data-notice-state"),"unread");
+ assert.equal(await normal.locator(".customer-notice-state").innerText(),"Não lida");
+ assert.equal(await old.locator(".customer-notice-state").innerText(),"Lida");
+ assert.match(await required.innerText(),/Ciência pendente/);
+ assert.equal(await required.locator("[data-notice-read]").count(),0);
+ assert.equal(await required.locator("[data-notice-ack]").isDisabled(),true);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:800});const m=await measure(page,"normal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));}
+ await normal.locator('[data-notice-read="n"]').click();
+ await normal.locator(".customer-notice-state.is-read").waitFor({state:"visible"});
+ assert.equal(await badge.innerText(),"1");
+ assert.equal(await normal.locator("[data-notice-read]").count(),0);
+ assert.equal(await required.locator(".customer-notice-state").innerText(),"Não lida");
+ await inbox.locator("[data-notice-refresh]").click();
+ await normal.locator(".customer-notice-state.is-read").waitFor({state:"visible"});
+ await required.locator("[data-notice-check]").check();
+ await required.locator("[data-notice-ack]").click();
+ await badge.waitFor({state:"hidden"});
  assert.equal(await bell.getAttribute("aria-label"),"Notificações");
+ assert.match(await required.innerText(),/Ciência confirmada/);
+ assert.equal(await inbox.locator("[data-notice-card]").count(),3);
  await page.locator(".customer-menu-back button").click();
  assert.ok(await push.isHidden(),"Não repetir a pergunta após aceitar");
  await bell.click();await push.getByRole("button",{name:"Desativar",exact:true}).click();await yes.waitFor({state:"visible"});
