@@ -607,10 +607,10 @@
      if(tab!=="products")productObserver?.disconnect();if(tab!=="academy"){activeAcademy=null;const a=root.querySelector("#customer-academy");if(a)a.innerHTML="";}
      const fn={overview:loadOverview,profile:loadProfile,anamnesis:()=>loadPrivateForms("anamnesis"),forms:()=>loadPrivateForms(),finance:()=>loadFinancialHistory(),services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshBookingOrder();await refreshCustomerHistory();await onBooking?.()},appointments:refreshCustomerHistory,products:async()=>bindProducts(),about:refreshStudioAbout}[tab];
      if(fn)fn().catch(err=>msg(err.message));
-     if(home){
+     if(home&&!fromHome){
        (homeButton?.isConnected?homeButton:menuTitle)?.focus({preventScroll:true});
        window.scrollTo({top:homeScroll,left:0,behavior:"instant"});
-     }else if(event?.isTrusted){
+     }else if(!home&&event?.isTrusted){
        back.querySelector("button")?.focus({preventScroll:true});
        // Preserve current scroll wherever the new content fits. If the destination
        // would otherwise be outside the viewport, reveal only its own back control.
