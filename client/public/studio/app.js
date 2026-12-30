@@ -3659,8 +3659,8 @@ function slotMenu(time){
 function slotPushForm(time){
  const dayChosen=date;
  form('Avisar horário vago','<div class="summary field full"><strong>'+fmt(dayChosen)+' · '+e(time)+'</strong><p>O aviso será específico para este horário, com acesso à agenda. A vaga será conferida pelo servidor antes do disparo.</p></div>'+
- select('audience','Público do aviso',[['all','Clientes ativas com notificações habilitadas'],['waitlist','Lista de espera (prioridade por chegada)']],'all',true)+
- '<p class="field full small muted">Se houver uma oferta prioritária na fila, ela será preservada e nenhuma divulgação geral será feita. O aviso não reserva o horário nem envia e-mail ou WhatsApp.</p>'+
+ select('audience','Público do aviso',[['all','Clientes ativas com notificações habilitadas'],['waitlist','Clientes na lista de espera desta data']],'all',true)+
+ '<p class="field full small muted">Todas as clientes da lista de espera da data selecionada podem receber o aviso. O horário permanece livre até a primeira conclusão do agendamento. O aviso não reserva o horário nem envia e-mail ou WhatsApp.</p>'+
  check('confirmed','Confirmo o disparo da notificação deste horário.',false),async v=>{
   if(!v.confirmed)throw Error('Confirme o disparo antes de enviar.');
   const result=await StudioCloud.relationship('slot_push',{date:dayChosen,time,audience:v.audience,confirmed:true});
