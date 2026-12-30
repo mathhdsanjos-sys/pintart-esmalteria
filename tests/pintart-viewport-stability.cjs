@@ -433,7 +433,8 @@ async function profileInteractions(page){
  assert.equal(await contact.locator('a[href="tel:+5547999991234"]').count(),1);
  assert.equal(await contact.locator('a[href="https://wa.me/5547999991234"]').count(),1);
  assert.match(await contact.innerText(),/\+55 \(47\) 9 9999-1234/);
- assert.equal(await page.locator(".client-profile-actions button").count(),15);
+ assert.equal(await page.locator(".client-profile-actions button").count(),16);
+ assert.equal(await page.locator(".client-profile-actions [data-act='accessUnlock:c1']").count(),1);
  assert.equal(await page.locator(".client-profile-actions [data-act='clientHistory:c1']").count(),1);
  assert.equal(await page.locator(".client-profile-actions [data-act='formsClient:c1']").count(),1);
  assert.equal(await page.locator(".client-profile-actions [data-act='clientHistoryContact:c1']").count(),1);
@@ -456,6 +457,24 @@ async function profileInteractions(page){
  assert.doesNotMatch(await page.locator("#client-emergency-contact").innerText(),/Contato fictício/);
  assert.deepEqual(await page.evaluate(()=>window.emergencyReads),["c1","c2"]);
  console.log("Contato de emergência: ausência sem links incorretos, dados isolados por cliente");
+ await page.evaluate(()=>{window.unlockCalls=[];StudioCloud.accessUnlock=async(cpf,email,confirmed)=>{window.unlockCalls.push({cpf,email,confirmed});return {ok:true,expires_at:"2026-12-30T15:00:00Z"}};clientProfile("c1")});
+ await page.locator('[data-act="accessUnlock:c1"]').click();
+ await page.locator('#f_cpf').fill("111.444.777-35");
+ await page.locator('#f_email').fill("qa@example.com");
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:width<600?667:900});
+  const m=await measure(page,"modal");assert.ok(!m.overlap.length&&!m.overflow.length&&m.body<=m.viewport+2,JSON.stringify(m));
+ }
+ await page.locator('#modal button[type="submit"]').click();
+ await page.locator('#modalError').getByText("Confirme a identidade",{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.unlockCalls.length),0);
+ await page.locator('#modal input[name="confirmed"]').check();
+ await page.locator('#modal button[type="submit"]').click();
+ await page.locator('#modal.hidden').waitFor({state:"attached"});
+ assert.deepEqual(await page.evaluate(()=>window.unlockCalls),[{cpf:"11144477735",email:"qa@example.com",confirmed:true}]);
+ assert.equal(await page.evaluate(()=>state.clients.length),2);
+ console.log("Desbloqueio de acesso: exige confirmação, CPF normalizado, e-mail, sem alterar cadastro; layout 320/390/1280.");
+
  await page.evaluate(()=>{
   window.historyQueries=[];window.contactRecords=[];
   StudioCloud.clientHistory=async filter=>{window.historyQueries.push({...filter});return {total:51,limit:50,rows:[{client_name:"Cliente fictícia",source:"ledger_entries",operation:"update",occurred_at:"2027-01-15T14:00:00Z",before_data:{status:"A pagar",amount:150,description:"<script>registro</script>"},after_data:{status:"Pago",amount:150,description:"<script>registro</script>"}}]}};

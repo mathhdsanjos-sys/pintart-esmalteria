@@ -14,7 +14,11 @@
      if(code==="42501"){session=null;factors=[];throw Error("Esta conta não está autorizada para acessar esta área.");}
      if(code==="22023")throw Error(data.message||"Solicitação inválida.");
      if(code==="23505")throw Error("Já existe uma solicitação neste horário.");
-     if(r.status===429)throw Error("Muitas tentativas. Aguarde e tente novamente.");
+     if(r.status===429){
+       const err=Error("Muitas tentativas. Aguarde antes de tentar novamente.");
+       const seconds=Number(r.headers?.get?.("Retry-After"));
+       err.accessStatus="rate_limited";if(seconds>0&&seconds<=86400)err.retryAfter=seconds;throw err;
+     }
      if(path.includes("/auth/"))throw Error("Não foi possível autenticar. Confira suas credenciais e o código, se necessário.");
      if(r.status===401){session=null;factors=[];throw Error("Sessão encerrada. Entre novamente.");}
      throw Error("Não foi possível concluir a operação. Atualize e tente novamente.");
@@ -112,15 +116,19 @@
    if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token||"")){
      const messages={
        invalid_data:"Confira os dados informados.",
+       email_typo:"Parece haver um erro no domínio do e-mail. Confira o endereço antes de continuar.",
        invalid_credentials:action==="confirm"?"Código inválido ou expirado. Solicite outro código.":action==="send"?"Não foi possível confirmar o cadastro. Confira os dados ou use Primeiro acesso ou cadastro.":"CPF ou senha incorretos. Se ainda não criou sua senha, use Primeiro acesso.",
        recovery_unconfirmed:"Não foi possível confirmar o cadastro com esses dados. Confira os dados, use outra opção ou faça seu cadastro se ainda não tiver um.",
        already_registered:"Este CPF já possui cadastro. Use Primeiro acesso ou Esqueci minha senha.",
        rate_limited:"Muitas tentativas. Aguarde antes de tentar novamente.",
-       contact_studio:"Não foi possível confirmar o cadastro. Fale com o estúdio.",
+       contact_studio:"Não foi possível confirmar o cadastro. Se já tem perfil, escolha Primeiro acesso ou recuperação; caso contrário, fale com a Raquel para conferir seus dados.",
        invalid_code:"Código incorreto ou expirado. Solicite outro código.",
        weak_password:"Escolha uma senha de 8 a 128 caracteres, incluindo letras."
      };
-     const err=Error(messages[result?.status]||"Não foi possível confirmar os dados.");err.accessStatus=result?.status;err.firstAccessPending=action==="signup"&&result?.status==="invalid_code";throw err;
+     const err=Error(messages[result?.status]||"Não foi possível confirmar os dados.");err.accessStatus=result?.status;err.firstAccessPending=action==="signup"&&result?.status==="invalid_code";
+     const seconds=Number(result?.retry_after_seconds);
+     if(err.accessStatus==="rate_limited"&&Number.isFinite(seconds)&&seconds>0&&seconds<=86400)err.retryAfter=seconds;
+     throw err;
    }
    phoneToken=result.token;
    try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}

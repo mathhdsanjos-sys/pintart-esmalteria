@@ -27,7 +27,8 @@ Deno.serve(async req=>{
   const hint=typeof r.recipient_hint==="string" && /^[a-z0-9_.+%-]{1,2}•••@[a-z0-9-]•••\.[a-z]{2,}$/.test(r.recipient_hint) ? r.recipient_hint : undefined;
   return reply({waiting:true,status:"code_required",...(a.action==="send"&&a.recovery===true&&hint?{recipient_hint:hint,cooldown:r.cooldown===true}:{})});
  }
- const allowed=new Set(["invalid_data","invalid_credentials","not_registered","already_registered","rate_limited","contact_studio","invalid_code","recovery_invalid_code","recovery_invalid_data","recovery_unconfirmed","weak_password"]);
- return reply({ok:false,status:allowed.has(r.status)?r.status:"invalid_data"});
+ const allowed=new Set(["invalid_data","invalid_credentials","not_registered","already_registered","rate_limited","contact_studio","invalid_code","recovery_invalid_code","recovery_invalid_data","recovery_unconfirmed","weak_password","email_typo"]);
+ const retry=Number(r.retry_after_seconds);
+ return reply({ok:false,status:allowed.has(r.status)?r.status:"invalid_data",...(r.status==="rate_limited"&&Number.isFinite(retry)&&retry>0&&retry<=86400?{retry_after_seconds:Math.ceil(retry)}:{})});
  }catch{return reply({error:true})}
 });

@@ -14,17 +14,39 @@
    {access_token:fragment.get("access_token"),refresh_token:fragment.get("refresh_token"),expires_at:Number(fragment.get("expires_at")),expires_in:Number(fragment.get("expires_in"))}:null;
  if(location.hash)window.history.replaceState(null,"",location.pathname+location.search);
  const msg=s=>{if(catalog&&!api.hasSession()){studentMode?studentLoginPage(s):loginPage(s);return}const m=document.getElementById("customer-message");if(m)m.textContent=s};
- function lock(form,fn){
-   if(busy)return;
+  let accessMessageEpoch=0;
+  const emailTypos={"gmail.com.br":"gmail.com","gmail.con":"gmail.com","gmail.comm":"gmail.com","gmail.co":"gmail.com","gmai.com":"gmail.com","gmial.com":"gmail.com","gmaill.com":"gmail.com","gnail.com":"gmail.com","gmail.cmo":"gmail.com","hotmial.com":"hotmail.com","hotmail.con":"hotmail.com","outlok.com":"outlook.com","outlook.con":"outlook.com","yahoo.con":"yahoo.com"};
+  function emailSuggestion(value){const domain=String(value||"").trim().toLowerCase().split("@")[1];return Object.prototype.hasOwnProperty.call(emailTypos,domain)?emailTypos[domain]:""}
+  function checkAccessEmail(value){const email=String(value||"").trim();const suggestion=emailSuggestion(email);if(suggestion)throw Error("Confira o e-mail: você quis dizer @"+suggestion+"? Corrija o endereço antes de continuar.");return email}
+  function watchAccessEmail(input){
+    if(!input)return;const hint=document.createElement("small");hint.className="muted";hint.id=input.id+"-hint";hint.setAttribute("role","status");input.setAttribute("aria-describedby",hint.id);input.after(hint);
+    const sync=()=>{const suggestion=emailSuggestion(input.value);hint.textContent=suggestion?"Você quis dizer @"+suggestion+"? Confira o endereço.":"";};input.addEventListener("input",sync);input.addEventListener("blur",sync);sync();
+  }
+  function accessError(form,err){
+    const epoch=++accessMessageEpoch;
+    if(!Number.isFinite(err.retryAfter)||err.retryAfter<=0){msg(err.message);return}
+    const until=Date.now()+err.retryAfter*1000;
+    const tick=()=>{
+      if(epoch!==accessMessageEpoch||!form.isConnected)return;
+      const remaining=Math.max(0,Math.ceil((until-Date.now())/1000));
+      if(!remaining){msg("Você já pode tentar novamente. Confira os dados antes de enviar.");return;}
+      const mins=Math.ceil(remaining/60),h=Math.floor(mins/60),m=mins%60;
+      const duration=h?h+"h"+(m?" "+m+"min":""):remaining<60?remaining+"s":mins+"min";
+      msg("Muitas tentativas. Aguarde "+duration+" para tentar novamente. Se persistir, fale com a Raquel.");
+      setTimeout(tick,remaining<60?1000:Math.min(15000,remaining*1000));
+    };tick();
+  }
+  function lock(form,fn){
+   if(busy)return;++accessMessageEpoch;
    // Keep credential inputs enabled while submitting: disabling them makes them
    // disappear from the native password manager's view of the successful form.
    // The busy guard and disabled buttons still prevent duplicate requests.
    busy=true;const nativeAuth=form.matches("[data-native-auth]");
    const disabledBefore=new Map(Array.from(form.querySelectorAll(nativeAuth?"button":"button, input, select, textarea"),x=>[x,x.disabled]));disabledBefore.forEach((_,x)=>x.disabled=true);
    Promise.resolve().then(fn).catch(err=>{const box=form.querySelector("#pin-box");if(box){
-       if(err.firstAccessPending){box.hidden=false;const label=box.querySelector("label");if(label)label.textContent=err.recovery?"Código de segurança":"Código do primeiro acesso";form.querySelector('[type="submit"]').textContent="Confirmar código";}
-       else if(err.accessStatus){box.hidden=true;const input=box.querySelector("input");if(input)input.value="";form.querySelector('[type="submit"]').textContent=form.id==="customer-registration"?"Criar meu perfil":"Entrar";}
-     }msg(err.message)}).finally(()=>{
+       if(err.firstAccessPending){box.hidden=false;const label=box.querySelector("label");if(label)label.textContent=err.recovery?"Código de segurança":"Código do primeiro acesso";form.querySelector('[type="submit"]').textContent="Confirmar código";const resend=form.querySelector("#signup-resend");if(resend)resend.hidden=false;}
+       else if(err.accessStatus&&err.accessStatus!=="rate_limited"){box.hidden=true;const input=box.querySelector("input");if(input)input.value="";form.querySelector('[type="submit"]').textContent=form.id==="customer-registration"?"Criar perfil":"Entrar";const resend=form.querySelector("#signup-resend");if(resend)resend.hidden=true;}
+     }accessError(form,err)}).finally(()=>{
      busy=false;disabledBefore.forEach((wasDisabled,x)=>{if(x.isConnected)x.disabled=wasDisabled});
    });
  }
@@ -85,7 +107,7 @@
  function checkPassword(f){
    const password=String(f.get("password")||"");
    if(password!==f.get("confirm_password"))throw Error("As senhas não coincidem.");
-   if(Array.from(password).length<8||Array.from(password).length>128)throw Error("Escolha uma senha de 8 a 128 caracteres.");
+   if(Array.from(password).length<8||Array.from(password).length>128||!/\p{L}/u.test(password))throw Error("Escolha uma senha de 8 a 128 caracteres, incluindo letras.");
    return password;
  }
  function loginPage(message=""){
@@ -118,7 +140,7 @@
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>'+(recovery?'Recuperar senha':'Crie sua senha')+'</h1><p class="muted">'+intro+'</p><form id="password-flow" method="post" autocomplete="on" data-native-auth>'+(sent?'<div class="field"><label for="password-code">Código de confirmação</label><input id="password-code" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div>'+cpfField(true)+passwordField(true)+confirmField():cpfField()+identity)+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button type="submit" class="btn primary">'+(sent?'Salvar senha e entrar':'Enviar código por e-mail')+'</button>'+(sent?'<button class="btn" type="button" id="resend-password">Solicitar outro código</button>':'')+(recovery&&!sent?'<button class="btn" type="button" id="create-from-recovery">Ainda não tenho cadastro</button>':'')+'<button class="btn" type="button" id="back-password">Voltar</button></form></section></div>';
    const form=root.querySelector("#password-flow");form.elements.cpf.value=cpf;
    if(recovery&&!sent){
-     const email=form.querySelector("#recovery-email-fields"),details=form.querySelector("#recovery-details-fields");
+     const email=form.querySelector("#recovery-email-fields"),details=form.querySelector("#recovery-details-fields");watchAccessEmail(form.elements.recovery_email);
      const sync=()=>{const byEmail=form.elements.recovery_method.value==="email";email.hidden=email.disabled=!byEmail;details.hidden=details.disabled=byEmail;email.style.display=byEmail?"":"none";details.style.display=byEmail?"none":"";};
      form.querySelectorAll('[name="recovery_method"]').forEach(el=>el.addEventListener("change",sync));sync();
      form.querySelector("#create-from-recovery").onclick=()=>{if(!busy)void registrationPage(form.elements.cpf.value)};
@@ -131,7 +153,7 @@
        let extra={};
        if(recovery){
          const method=String(f.get("recovery_method")||"");
-         if(method==="email")extra={recovery:true,recovery_method:"email",recovery_email:String(f.get("recovery_email")||"").trim()};
+         if(method==="email")extra={recovery:true,recovery_method:"email",recovery_email:checkAccessEmail(f.get("recovery_email"))};
          else if(method==="details"){const last4=String(f.get("phone_last4")||"");if(!/^[0-9]{4}$/.test(last4))throw Error("Informe somente os quatro últimos dígitos do celular.");extra={recovery:true,recovery_method:"details",birth:birthValue(f),phone_last4:last4};}
          else throw Error("Escolha como deseja confirmar seu cadastro.");
        }
@@ -167,11 +189,14 @@
   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Carregando termo de compromisso…</p></section></div>';
   let terms;
   try{terms=await api.publicTerms();if(!Array.isArray(terms))throw Error("Termo indisponível.")}catch(err){busy=false;loginPage("Não foi possível carregar o termo. Tente novamente.");return}finally{busy=false;}
-  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Confirme seu e-mail uma única vez. Depois, entre com CPF e senha.</p><form id="customer-registration" method="post" autocomplete="on" data-native-auth><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+birthFields()+cpfField(true)+passwordField(true)+confirmField()+pinField()+'<div class="field"><label for="signup-email">E-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Voltar</button></form></section></div>';
-  const form=root.querySelector("form");form.elements.cpf.value=cpf;phoneInput(form);
+  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Confirme seu e-mail uma única vez. Depois, entre com CPF e senha.</p><form id="customer-registration" method="post" autocomplete="on" data-native-auth><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+birthFields()+cpfField(true)+passwordField(true)+confirmField()+pinField()+'<div class="field"><label for="signup-email">E-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button type="button" class="btn" id="signup-resend" hidden>Solicitar outro código</button><button id="back-login" type="button" class="btn">Voltar</button></form></section></div>';
+  const form=root.querySelector("form");form.elements.cpf.value=cpf;phoneInput(form);watchAccessEmail(form.elements.email);
+  const resetCode=()=>{const box=form.querySelector("#pin-box");if(!box.hidden){box.hidden=true;form.elements.pin.value="";form.querySelector("#signup-resend").hidden=true;form.querySelector('[type="submit"]').textContent="Criar perfil";msg("Dados alterados. Solicite um novo código para confirmar o cadastro.");}};
+  form.elements.email.addEventListener("input",resetCode);form.elements.cpf.addEventListener("input",resetCode);
+  form.querySelector("#signup-resend").onclick=()=>{if(busy)return;form.elements.pin.value="";form.requestSubmit()};
   root.querySelector("#back-login").onclick=()=>{if(!busy)firstAccessPage(form.elements.cpf.value)};
   form.onsubmit=ev=>{ev.preventDefault();const v=new FormData(form);lock(form,async()=>{
-    try{catalog=await api.registerPhone({cpf:cpfValue(v.get("cpf")),pin:v.get("pin"),password:checkPassword(v),name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:v.get("email"),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});}
+    try{catalog=await api.registerPhone({cpf:cpfValue(v.get("cpf")),pin:v.get("pin"),password:checkPassword(v),name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:checkAccessEmail(v.get("email")),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});}
     catch(err){
       if(err.accessStatus==="already_registered"){passwordPage(false,v.get("cpf"),false,"Este CPF já possui cadastro. Confirme seu e-mail cadastrado para criar a senha, sem cadastrar outro perfil.",true);return;}
       throw err;
