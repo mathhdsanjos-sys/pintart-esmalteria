@@ -32,6 +32,10 @@ async function edgeTest(result,sendOk=true,extra={}){
  const recovery=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true,recipient_hint:"qa•••@e•••.com"},true,{recovery:true,recovery_method:"email",recovery_email:"qa@example.com"});assert.equal(recovery.body.recipient_hint,"qa•••@e•••.com");assert.equal(recovery.body.recipient,undefined);assert.equal(recovery.body.pin,undefined);
  const poll=mocked({waiting:true,recipient_hint:"qa•••@e•••.com",cooldown:true});const hint=await poll.api.sendPasswordCode("12345678909",{recovery:true,recovery_method:"email",recovery_email:"qa@example.com"});assert.equal(hint.recipientHint,"qa•••@e•••.com");assert.equal(hint.cooldown,true);assert.equal(poll.calls[0].recovery_method,"email");
  const failed=await edgeTest({pin:"123456",recipient:"qa@example.com",waiting:true},false);assert.equal(failed.body.error,true);
+ const limited=await edgeTest({ok:false,status:"rate_limited",retry_after_seconds:125});assert.deepEqual(limited.body,{ok:false,status:"rate_limited",retry_after_seconds:125});assert.equal(limited.mail,null);
+ const malformed=await edgeTest({ok:false,status:"rate_limited",retry_after_seconds:-5});assert.equal(malformed.body.retry_after_seconds,undefined);
+ const typo=await edgeTest({ok:false,status:"email_typo"});assert.equal(typo.body.status,"email_typo");assert.equal(typo.mail,null);
+ await assert.rejects(mocked({ok:false,status:"rate_limited",retry_after_seconds:125}).api.loginPassword("12345678909","Senha123"),err=>err.accessStatus==="rate_limited"&&err.retryAfter===125);
  assert.match(ui,/autocomplete="username"/);assert.match(ui,/current-password/);assert.match(ui,/new-password/);assert.match(ui,/minlength="8"/);assert.match(ui,/data-password-visibility/);
  const login=ui.slice(ui.indexOf("function loginPage("),ui.indexOf("function passwordPage("));assert.doesNotMatch(login,/birthFields|PintartPasskeys/);assert.match(login,/Esqueci minha senha/);assert.match(login,/Primeiro acesso/);
  assert.doesNotMatch(html,/src="\.\/passkeys.js/);

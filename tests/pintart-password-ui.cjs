@@ -18,7 +18,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:["--no-sandbox"]});
  for(const width of [320,390,1280]){
   const page=await browser.newPage({viewport:{width,height:850}});
-  let calls=[],errors=[],holdLogin=null;
+  let calls=[],errors=[],holdLogin=null,signupResponse={ok:false,status:"already_registered"};
   page.on("pageerror",e=>errors.push(e.message));
   await page.route("**/*",async route=>{
    const u=new URL(route.request().url());
@@ -26,7 +26,7 @@ async function assertVisibility(page,id,label,value,autocomplete){
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST, OPTIONS"}});
     const data=route.request().postDataJSON();calls.push(data);
     if(data.action==="login"&&holdLogin)await holdLogin;
-    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true,...(data.recovery?{recipient_hint:"te•••@e•••.com",cooldown:false}:{})}:data.action==="signup"?{ok:false,status:"already_registered"}:{ok:false,status:"invalid_credentials"}):[];
+    const json=u.pathname.endsWith("/pintart-password-access")?(data.action==="send"?{waiting:true,...(data.recovery?{recipient_hint:"te•••@e•••.com",cooldown:false}:{})}:data.action==="signup"?signupResponse:{ok:false,status:"invalid_credentials"}):[];
     return route.fulfill({json,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"}});
    }
    if(u.origin!==origin)return route.abort();
@@ -134,8 +134,27 @@ async function assertVisibility(page,id,label,value,autocomplete){
   await page.locator("#birth-day").selectOption("1");
   await page.locator("#birth-month").selectOption("1");
   await page.locator("#birth-year").selectOption("1990");
-  await page.locator("#signup-email").fill("teste@example.com");
+  await page.locator("#signup-email").fill("teste@gmail.com.br");
   await page.locator('[name="accept"]').check();
+  const beforeTypo=calls.length;
+  await page.getByRole("button",{name:"Criar perfil",exact:true}).click();
+  await page.getByText("Confira o e-mail: você quis dizer @gmail.com?",{exact:false}).waitFor();
+  assert.equal(calls.length,beforeTypo);
+  assert.equal(await page.locator("#signup-email").inputValue(),"teste@gmail.com.br");
+  await page.locator("#signup-email").fill("teste@example.com");
+  signupResponse={waiting:true,status:"code_required"};
+  await page.getByRole("button",{name:"Criar perfil",exact:true}).click();
+  await page.getByRole("button",{name:"Confirmar código",exact:true}).waitFor();
+  await page.locator("#pin").fill("123456");
+  signupResponse={ok:false,status:"rate_limited",retry_after_seconds:125};
+  await page.getByRole("button",{name:"Confirmar código",exact:true}).click();
+  await page.getByText("Muitas tentativas. Aguarde 3min",{exact:false}).waitFor();
+  assert.equal(await page.locator("#pin").inputValue(),"123456");
+  await page.getByRole("button",{name:"Solicitar outro código",exact:true}).waitFor();
+  await page.locator("#signup-email").fill("corrigido@example.com");
+  await page.getByRole("button",{name:"Criar perfil",exact:true}).waitFor();
+  assert.equal(await page.locator("#pin").inputValue(),"");
+  signupResponse={ok:false,status:"already_registered"};
   await page.getByRole("button",{name:"Criar perfil",exact:true}).click();
   await page.getByText("Este CPF já possui cadastro.",{exact:false}).waitFor();
   assert.equal((await page.locator("#password-flow #cpf-login").inputValue()).replace(/[^0-9]/g,""),"52998224725");
