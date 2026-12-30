@@ -4,7 +4,7 @@
   // Cloudflare canonicalizes .html routes; the client-specific scope wins over the studio root.
   const scope=role==="admin"?"/studio/":"/studio/cliente";
   const key="pintart.push.device.v1."+role;
-  const labels=role==="admin"?{agenda:"Agendamentos e cancelamentos",requests:"Solicitações e lista de espera",reminders:"Lembretes da gestão",payments:"Contas do estúdio"}:{agenda:"Agendamentos e alterações",reminders:"Lembretes e manutenção",waitlist:"Vagas e lista de espera",payments:"Pagamentos",announcements:"Comunicados do estúdio"};
+  const labels=role==="admin"?{agenda:"Agendamentos e cancelamentos",requests:"Cadastros, fichas, solicitações e fila de espera",reminders:"Lembretes da gestão",payments:"Contas do estúdio"}:{agenda:"Agendamentos e alterações",reminders:"Lembretes e manutenção",waitlist:"Vagas e lista de espera",payments:"Pagamentos",announcements:"Comunicados do estúdio"};
   const supported=()=>window.isSecureContext&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
   const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
   const installed=()=>navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
